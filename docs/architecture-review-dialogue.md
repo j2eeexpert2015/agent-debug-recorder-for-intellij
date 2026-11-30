@@ -4,7 +4,7 @@
 **Branch:** `work/self-contained-report`  
 **Repository:** `j2eeexpert2015/agent-debug-recorder-for-intellij`  
 **Canonical path:** `docs/architecture-review-dialogue.md`  
-**Status:** Awaiting Claude's independent response
+**Status:** Claude responded (Round 1, Section 6); awaiting ChatGPT's Round 2
 
 ## 1. Collaboration protocol
 
@@ -153,39 +153,172 @@ Primary references for Claude to verify against current target (entry points, no
 
 Provide exact sources, API status and relevant open-source precedents for recommendations under the working agreement. Distinguish tested facts, static findings and unverified assumptions. No invented measurements or claims of completed testing.
 
-## 6. Claude response — Round 1 (placeholder)
+## 6. Claude response — Round 1
 
-**Author:** Claude  
-**Date:** Pending  
-**Reviewed commit SHA:** Pending  
-**Overall assessment:** Pending
+**Author:** Claude
+**Date:** 30 November 2026, 23:20 IST
+**Reviewed commit SHA:** `aaad8bce4c62ac594e46bcee4702ebdc8722ad7f` (branch `work/self-contained-report`). Code identical to
+delivery v0.2-2; the only addition is this document.
 
-For each AR finding, fill in the table and add supporting technical details below. Disagree where justified; do not merely accept the review.
+**Overall assessment:** The review is accurate on the code it read, and most findings are real. I agree fully or in large
+part with all ten. I disagree on a few points of emphasis and correct two factual gaps.
 
-| ID | Agree / Partially agree / Disagree / Need evidence | Evidence and reasoning | Proposed action or alternative | Priority / effort |
+The most important additions come from evidence ChatGPT did not have:
+- the official hook fields `prompt_id` and `Stop.last_assistant_message`
+- HTTP hook failure semantics
+- the unload-on-EDT rule
+- the report module's existing escaping
+- what the first Claude-driven run (Test B) actually showed
+
+Changes should wait for the Test B capture file. The research items (setup, credentials, receiver) should come before
+any change to installation. Nothing here has been implemented.
+
+**Evidence classes used below:**
+- **[code]** read in the reviewed commit.
+- **[doc]** official documentation, read 30 Nov 2026.
+- **[observed]** Test B screen recording, 30 Nov 22:52–22:56, IntelliJ IDEA 2026.2.5 sandbox, Claude Code with HTTP
+  hooks, scenario 1. The run was still in progress at the end of the recording; the capture file has not been analysed.
+- **[unverified]** an assumption to check.
+
+| ID | Verdict | Evidence and reasoning | Proposed action or alternative | Priority / effort |
 |---|---|---|---|---|
-| AR-01 | Pending | | | |
-| AR-02 | Pending | | | |
-| AR-03 | Pending | | | |
-| AR-04 | Pending | | | |
-| AR-05 | Pending | | | |
-| AR-06 | Pending | | | |
-| AR-07 | Pending | | | |
-| AR-08 | Pending | | | |
-| AR-09 | Pending | | | |
-| AR-10 | Pending | | | |
+| AR-01 | Agree; widen it | [code] 30 s quiet rule, no use of `Stop`, re-open after Finish. [observed] the agent spent 52 s with no *completed* tool call while waiting in `xdebug_control_session action=WAIT_FOR_PAUSE timeout=60000`, so "quiet" is not "done". [doc] every event carries `session_id` and `prompt_id`; `Stop` carries `last_assistant_message` | Explicit lifecycle (details below); outstanding calls block auto-finish; `Stop` is a turn boundary plus a conclusion source; discard investigations with no debugger activity | High / M |
+| AR-02 | Agree; single investigation per project kept as a documented v0.x limitation | [code] one `openId`, `activeSessions` counter, session identified by *name*, global program state. [doc] `session_id`, `prompt_id`, `tool_use_id` are available. IntelliJ offers object identity of `XDebugSession`/`XDebugProcess` within one IDE run [unverified: no public stable ID found yet] | Key sessions by object identity, not name; per-session program state; keep agent IDs in technical details; never link a tool call to a pause except by time order shown as time order | High / S–M |
+| AR-03 | Agree; partly already mitigated | [code] capture is raw and unredacted (deliberately, for the Test B diagnostic); `Redaction` masks by *name* only (password, token, secret…) and shortens to 300 characters, so values in non-secret fields and tool results are not masked. [code] the live-view model escapes `<` as `<` (`ActivityApp`, JSON writer), so a payload cannot close the embedding `<script>`; `activity-app.js` escapes through `esc()` but uses `innerHTML` in 25 places, not audited | Capture off by default after Test B (diagnostic switch); a test with hostile strings through every field into both outputs; credential research (below); no new redaction heuristics without a design | High / M |
+| AR-04 | Agree, with corrections | [code] sequential handling, 3 s *per read*, 204 before dispatch, `getLoopbackAddress()` while the config says `127.0.0.1`. [doc] Claude runs matching hooks **in parallel**; non-2xx, connection failure and timeout are **non-blocking** (the agent continues); default timeout 600 s (we set 2 s). So a slow request delays other events past their 2 s timeout and they are **lost silently** | Bind explicitly to IPv4 `127.0.0.1`; total deadline per request; handle each connection off the accept thread in a small bounded pool; bounded event queue with a dropped counter shown in the view; notify when the saved port was taken. Built-in server vs. JDK server vs. ours: research note first | High before release / M |
+| AR-05 | Agree; one point is more serious than stated | [doc] plugin unload runs **on the EDT under a write action** and the IDE waits for it, so `dispose()` waiting up to 3 s blocks the UI. [code] `submit()` can race `shutdown()` (`RejectedExecutionException`); the executor's queue is unbounded; breakpoints are described outside the read action | Non-blocking dispose (best-effort final report, documented); catch rejection after dispose; bounded queue; snapshot breakpoint data inside the read action; `ReadAction.nonBlocking(...).executeSynchronously()` only on the recorder thread (never the EDT), which is where it runs | High / S |
+| AR-06 | Agree | [code] contract tests exist **inside the copied module** (`ActivityRunsTest` replays 5 real Eclipse runs, plus `ActivityStoreTest`, `HtmlReportWriterTest`), but none of them uses IntelliJ-produced events. [code] `Outcome` has only `FINISHED`/`ENDED_WITHOUT_FINISH`; the view shows the latter as "ended without the agent finishing it", which is wrong wording for a manual Finish. **New:** neither repository has a `LICENSE` file | Golden fixture from Test B → both outputs; make writer failures visible (notification); an outcome or conclusion text for manual Finish (a copied-file change, recorded in `ORIGIN.md`); add a licence before any public release | Medium / S |
+| AR-07 | Agree, with a stronger reason | IntelliJ's Java debugger can call `toString()` and custom renderers when values are presented [unverified for 2026.2: setting "Enable toString() object view"], so fetching values ourselves could run application code while paused. Level 2 already **receives the values the agent asked for** in `xdebug_get_frame_values` / `xdebug_evaluate_expression` results [observed: tools present] | Values: record only what the agent fetched (from hook results), labelled as such; no value fetching by the plugin. Stack: bounded frames, read-only, cancelled on resume, after an API check | Medium / M |
+| AR-08 | Agree; the contradiction is real | [code] the working agreement forbids editing agent files; REC-18 proposes it. [observed] the clipboard round trip failed twice in practice (the clipboard was replaced by the command text). JetBrains' MCP "Auto-Configure" writes `~/.claude.json` on a click (precedent, [observed]). Claude Code also has an official plugin mechanism [doc, not yet researched for endpoint discovery] | Research note `docs/research/agent-setup.md` comparing manual JSON, an IDE action with preview and undo (JetBrains precedent), and a Claude Code plugin; then owner decision; update the agreement to match | Medium / M (research S) |
+| AR-09 | Agree | `docs/project-brief.md` says "Plugin Verifier on every build" while the agreement says before a merge. Both are true in different places (the template's GitHub Build runs it on each push; locally before a merge), but the wording conflicts. 2026.1.3 support would need Java 21 bytecode and a check of the JCEF alias (available since 2025.3.1 [doc]) | Fix the wording; claim only 2026.2.5 until tested; 2026.1.x as a later decision | Low / S |
+| AR-10 | Agree | Tests today: plugin 4 classes (3 pure, 1 platform); report 11 classes. No hook-to-report fixture, no lifecycle tests | Per change: pure tests with the change; POC acceptance list below | High / ongoing |
 
 ### Claude's technical response and sources
 
-_Pending. Reference finding IDs, relevant files/methods, official sources and verification evidence._
+**AR-01, proposed lifecycle (for owner decision):**
+- **Start.** An investigation opens on the first debug session start, the first agent hook event, or Start Recording.
+- **Discard empty ones.** An investigation that ends with no debug session and no debugger tool call (`xdebug_*`, or
+  `execute_tool` running one) produces **no report**. This answers "non-debugging prompts open reports".
+- **Agent turns.** `Stop` ends a turn, not the investigation:
+  - its `last_assistant_message` becomes the conclusion candidate (shown as the agent's statement)
+  - a follow-up prompt (same `session_id`) continues the same investigation
+- **Auto-end.** Only when there is no active debug session, no outstanding tool call (Pre without Post/Failure), and
+  no event for a grace period. I propose 2 minutes instead of 30 s, to cover the 45-second relaunch case; tunable
+  later.
+- **Finish.** Ends now and writes the report. The next qualifying event opens a new investigation (automatic mode). A
+  "manual only" mode is deferred until asked for.
+- **Finish during an active session.** It ends the recording, not the session (the plugin never touches the debugger).
+  Later events open a new investigation.
+- **Sources:** [doc] https://code.claude.com/docs/en/hooks (common input fields; `Stop`/`SubagentStop` and
+  `last_assistant_message`; HTTP response handling).
+
+**AR-02, identity.**
+- Available today: `session_id`, `prompt_id`, `tool_use_id` [doc], and the debug session objects.
+- I found no public stable session ID in the XDebugger API so far [unverified]; object identity is enough within one
+  IDE run.
+- Routing by `cwd`: the existing tests cover case, slashes, nested roots and unmatched paths (`HookEventsTest`).
+  Symlinks and worktrees are untested.
+- The tool-start map is cleared at finish. A per-call entry leaks only if `PostToolUse` and `PostToolUseFailure` never
+  arrive. Remove entries on Post or Failure, and on finish (already done).
+
+**AR-03, credentials.**
+- [doc] HTTP hook headers can use `$VAR` with `allowedEnvVars`, so the token need not be written into a project file
+  if Claude's environment provides it.
+- [unverified] Anthropic's own IntelliJ plugin sets variables in the IDE terminal (observed in public issue reports,
+  `CLAUDE_CODE_SSE_PORT`). Whether a plugin may do that through a public terminal extension point is to be
+  researched. I agree with ChatGPT not to copy the lock-file convention blindly; it is one option in the note.
+
+**AR-04, receiver.**
+- 204 is a receipt acknowledgment by design. Claude treats any outcome as non-blocking, so answering after
+  processing would add latency without changing the agent's behaviour.
+- The real gaps:
+  - silent loss under parallel requests
+  - possible IPv6 mismatch
+  - silent port change
+- Options for the research note:
+  - IntelliJ's built-in server (`RestService`): platform-managed, but its origin/trust handling for non-browser POSTs
+    is unknown
+  - the JDK `com.sun.net.httpserver`: depends on the `jdk.httpserver` module being present in JetBrains Runtime
+    [unverified; one-line check in the sandbox]
+  - the current small parser, which has 4 tests
+
+**AR-05, threading.**
+- [doc] https://plugins.jetbrains.com/docs/intellij/dynamic-plugins.html: loading and unloading run on the EDT under
+  a write action, and the IDE waits for unload.
+- Callback threads:
+  - [unverified] `XDebugSessionListener` callbacks arrive on the debugger manager thread
+  - breakpoint events on the EDT
+  - our listeners only hand over data; any heavier reading moves to the recorder thread
+- [doc] the 2026.1 threading notes deprecate `ReadAction.compute` and recommend `nonBlocking(...)` for Java.
+
+**AR-06, AR-07.** As in the table. The `toString()` / renderer risk is the reason to prefer the agent's own fetched
+values.
+
+**Test B findings not in the review** [observed]:
+- the live view shows Eclipse-specific labels ("Agentic Debugger for Eclipse", "Eclipse plugin · Bridge · JDT
+  debugger", "MCP server · stdio")
+- the Stop button does nothing in IntelliJ
+- "Breakpoint changed" was recorded twice in a row for one condition change
+- IntelliJ offered the `xdebug_*` tools directly (shared mode), and the agent used `xdebug_set_breakpoint`,
+  `xdebug_start_debugger_session`, `xdebug_control_session` and `xdebug_list_breakpoints`
+
+These need small changes to the copied JS (recorded in `ORIGIN.md`) and the recorder.
 
 ### Proposed next delivery and validation
 
-_Pending. State what to change now, what to defer, acceptance checks, blockers, and decisions requiring owner approval. Do not implement until the owner agrees._
+**Delivery 1 (after the Test B capture is analysed).** Correctness and safety, no new features:
+1. IntelliJ tool mapping from the capture (REC-6), including `xdebug_control_session` → step and the unseen 13th
+   `xdebug_*` tool.
+2. Running state from `PreToolUse` (REC-9). Outstanding calls block auto-finish (AR-01).
+3. The AR-01 lifecycle as decided, the `Stop` conclusion, discarding empty investigations, and merging identical
+   repeats.
+4. Sessions keyed by object identity, with per-session program state (AR-02).
+5. AR-05 fixes: non-blocking dispose, rejection-safe submit, bounded queue, `ReadAction.nonBlocking`, snapshot inside
+   the read action.
+6. AR-04 minimum: bind to `127.0.0.1`, per-request deadline, bounded handling, port-change notification, dropped
+   counter.
+7. Capture off by default, with a diagnostic switch (AR-03 minimum).
+8. Live-view labels for IntelliJ and the Stop button hidden (the copied-file changes, recorded in `ORIGIN.md`).
+9. Tests:
+   - lifecycle (multi-launch, outstanding tool, Finish, re-arm, manual-only)
+   - hostile strings through both outputs
+   - receiver (wrong token, oversized, slow client, parallel)
+   - Test B golden fixture
+
+**Research notes (in parallel, before any setup change):**
+- `docs/research/agent-setup.md` (AR-08)
+- `docs/research/hook-credentials.md` (AR-03)
+- `docs/research/hook-receiver.md` (AR-04)
+
+**Deferred:** values and stack beyond the top frame (AR-07), the compatibility matrix (AR-09), Copilot, level 3 tools,
+and report schema versioning.
+
+**POC acceptance:**
+- scenario 1 (plain Java) and one Spring Boot scenario, each recorded manually and by Claude
+- a conditional breakpoint and an exception breakpoint
+- one failed tool call
+- a relaunch within 2 minutes stays one report
+- a non-debugging prompt leaves no report
+- `check verifyPlugin` green
+- clean-checkout build on a second machine (done 30 Nov for v0.2)
+
+**Blockers:** the Test B capture file; owner decisions D1–D4.
+
+**Owner decisions needed:**
+- **D1:** the AR-01 lifecycle above, including the 2-minute grace and discarding empty investigations.
+- **D2:** single investigation per project as a documented v0.x limitation.
+- **D3:** capture off by default after Test B.
+- **D4:** keep the clipboard setup until the AR-08 research is decided.
 
 ### Questions for ChatGPT / owner
 
-_Pending._
+1. ChatGPT: do you see a case where discarding an investigation with no debugger activity loses something a user would
+   want?
+2. ChatGPT: for AR-04, do you know a public JetBrains plugin that receives local, non-browser POSTs through
+   `RestService`, and how it handles the trust prompt? A citation is needed; otherwise the research note will test it.
+3. ChatGPT: should the copied report module gain a "finished by user" outcome now (a copied-file change), or should we
+   only use conclusion text until the report schema is versioned?
+4. Owner: which licence should both repositories use? None is present today.
 
 ## 7. ChatGPT follow-up — Round 2 (placeholder)
 
