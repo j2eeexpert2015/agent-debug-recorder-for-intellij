@@ -1,4 +1,4 @@
-# Handoff (1 Dec 2026, 02:30)
+# Handoff (1 Dec 2026, drop 2)
 
 Read `docs/working-agreement.md` first, then this file, then `docs/local-commands.md`, `docs/testing.md` and
 `STATUS.md`. Decisions and the v0.3 plan: `docs/architecture-review-dialogue.md` (Section 8 decision log, Section 10
@@ -59,38 +59,54 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 
 ## 4. Done
 
+- 1 Dec: v0.3 drop 1 built (BUILD SUCCESSFUL) and Set Up Claude Code checked by hand, steps 1–4 (hook received at
+  02:14:25). Step 5 (Remove) is kept for the end of the next round, so the setup stays in place.
+- 1 Dec: rerun of scenario 1 with the new setup; its report (`BatchDiscountApp-v2.html`) showed ten defects, all
+  fixed in drop 2 (REC-26).
 - 1 Dec: decisions D1–D11 recorded (Section 8 of the review document); one-click setup researched
   (`docs/research/agent-setup.md`) and decided: key in the personal settings file, working agreement changed, hooks
   only for IntelliJ's tools. Apache 2.0 licence added.
 - 1 Dec: Test B capture analysed (`docs/research/claude-code-hook-payloads.md`): failure text is in `error`, durations
   in `duration_ms`, conclusion in `last_assistant_message`, two reply shapes, parallel calls; the 60 s cut-off is not
   ours.
-- 30 Nov: Test B run: 30 hook events received and recorded, report written. Claude's launch and build calls were cut
-  at about 60 s while the fresh sandbox was building.
+- 30 Nov: Test B run: 30 hook events received and recorded, report written.
 - 30 Nov: `report` copied from the Eclipse repository (commit `6b3aabd`); builds on both of Ayan's machines.
 - 30 Nov: v0.1.0 committed to `main` (`b0b1688`).
 
 ## 5. In flight
 
-**v0.3 drop 1 (`agent-debug-recorder-v0.3-1.zip`): one-click Claude Code setup plus the test setup.** To check:
+**v0.3 drop 2 (`agent-debug-recorder-v0.3-4.zip`): the ten report defects of the 1 Dec rerun, and the recording
+rules.**
 
-1. `regressionTest` (`docs/local-commands.md` 3). Expected: all green, except possibly `RuntimeCheckTest`, which is a
-   check, not a defect: it fails only if the IDE's runtime lacks `jdk.httpserver`, which decides D10. Send the test
-   report folders if anything is red.
-2. Manual check of Set Up Claude Code (`runIde`, then in the sandbox, with `agentic-debugging-demo-applications`
-   open):
-   1. Tools > Agent Debug Recorder > **Set Up Claude Code…**. The dialog shows the project folder, the settings file,
-      server name `idea`, the git line, "Listening on 127.0.0.1:<port>", "Now: Set up, but out of date" (because of
-      the pasted entries from Test B) and the change list. Press **Set Up**.
-   2. Open `.claude/settings.local.json`: five recorder groups, tool groups with `^mcp__idea__.*`, the old `mcp__.*`
-      groups gone, everything else unchanged. `.git/info/exclude` has the new line.
-   3. Run Set Up again: "Now: Set up", and pressing Set Up says nothing changed.
-   4. In the sandbox terminal, start `claude`, check `/hooks`, then give scenario 1's prompt. Tool calls appear in the
-      live view; Set Up's dialog now shows "Last hook from Claude Code: Received at …".
-   5. **Remove Claude Code Setup…**: only our groups go; the file's other content stays.
-3. Then the rest of v0.3 (Section 10.9 of the review document): hook parsing fixes from the capture, recording rules
-   (D1, 5-minute quiet period), debugger details, receiver hardening, report labels, editor-tab live view, the UI test
-   suite.
+| Defect (rerun report) | Fix |
+|---|---|
+| No conclusion; "Recording ended … 30 seconds" | The `Stop` hook's `last_assistant_message` is the conclusion (at most 4000 characters, cut text says how much), outcome Finished. If a debug session is still running, the end waits for it or for the quiet period |
+| Eclipse statements ("After it finishes…", "the agent passes it") and Eclipse labels in the diagram | Mode `RECORDED` wording in `ActivityPage` and `activity-app.js` (`report/ORIGIN.md`) |
+| Method `unknown` (`BatchPricingService.unknown:12`) | Named by the running JVM through the Java plugin's public debugger interface (`DebugSessionWatcher` extension point, `JvmPauseWatcher`); if not available, from the Java code (`FrameNamer`, `JavaFrameNamer`); otherwise the step says why. A "Method: …, from …" line on every pause; the debugger's frame text is kept as a technical line. Research: `docs/research/pause-method-name.md` |
+| Thread `"main"@1 in group "main": RUNNING` | Shown as `main` |
+| Variables cut at 300 characters | A JSON result is shown one field per line; multi-line fields kept (up to 3000 characters) |
+| "Breakpoint changed" twice | The same change in a row is one step |
+| Failed call without error text | "Error: …" from `error`; "Interrupted by the user." from `is_interrupt` |
+| Wrong kinds (run configurations as LAUNCH) | Tool catalogue in `Steps.kind(tool, input)` |
+| Steps in the order results came back | Running from `PreToolUse`, completed by the result |
+| Effort not shown | From `effort.level`, shown with the request |
+
+Recording rules (Section 8 provisional values): quiet period 5 minutes; a call with no reply for 5 minutes is closed as
+"outcome unknown"; a conversation with no debugging writes no report (unless started by you); raw capture off by
+default (registry key `agent.debug.recorder.capture.hooks`; Help > Find Action > Registry). The values are in
+`RecordingLimits`. After **Finish Recording**, the rest of the agent's turn (same `prompt_id`) is ignored, not
+turned into a new report; a new prompt or Start records again. Closing the project no longer waits to write a report
+(decision D11, best effort).
+
+To check:
+
+1. `regressionTest`. Expected: all green. New tests: R-01 to R-09 (`RecorderServiceTest`, including a replay of the
+   sanitized 1 Dec capture in `src/test/resources/fixtures`), U-20 to U-28, BR-03.
+2. `runIde`, then scenario 1's prompt in the sandbox terminal. In the report: the agent's conclusion, Finished, pause
+   at `BatchPricingService.price:12` with the line "Method: price, from the running program (JVM)", thread `main`, the failed WAIT_FOR_PAUSE
+   with its error, steps in call order, Effort shown, no "Eclipse" anywhere.
+3. Then step 5 of the setup check (Remove Claude Code Setup), and the rest of v0.3: receiver hardening (D10), editor-tab
+   live view and status strip (REC-22, REC-17), the UI test suite, Playwright limited to Chromium.
 
 ### On another machine
 
@@ -101,8 +117,7 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 
 ## 6. Not checked by the assistant
 
-The assistant did not build or run anything (Ayan runs builds). Not yet confirmed for v0.3 drop 1: compilation; the
-new Gradle tasks (`fastTest`, `browserTest`, `regressionTest`) and the JUnit Vintage engine with the IntelliJ test
-framework; Playwright on Ayan's Windows machine; the dialog layout; that the installed Claude Code applies the written
-hooks to a running session; the platform API calls (`LocalFileSystem.refreshIoFiles`, `findFileByNioFile`,
-`NotificationAction.createSimpleExpiring`, `FormBuilder`) against 2026.2.5.
+The assistant did not build or run anything (Ayan runs builds). Not yet confirmed for v0.3 drop 2: compilation; that
+the Java plugin's optional descriptor loads in the light test project (R-01 depends on it); `Registry.is` with the
+declared key; that `ReadAction.nonBlocking(...).executeSynchronously()` is allowed on the recorder's pooled thread;
+the BR-03 text check against the full report page; `JvmPauseWatcher` on a real session (compiles against `com.sun.jdi`, which the Java plugin provides; which of the two pause events arrives first).

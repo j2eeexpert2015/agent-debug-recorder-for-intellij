@@ -29,6 +29,24 @@ class HookEventsTest {
     }
 
     @Test
+    @DisplayName("U-27: failure, duration, conclusion and effort fields of Claude Code 2.1 payloads")
+    void parsesNewerFields() {
+        HookEvent failure = HookEvents.parse("{\"hook_event_name\":\"PostToolUseFailure\",\"tool_name\":\"mcp__idea__x\","
+                + "\"error\":\"Timed out\",\"is_interrupt\":true,\"duration_ms\":60012,\"prompt_id\":\"p1\","
+                + "\"effort\":{\"level\":\"high\"}}");
+        assertEquals("Timed out", failure.error());
+        assertTrue(failure.interrupted());
+        assertEquals(60012, failure.durationMs());
+        assertEquals("p1", failure.promptId());
+        assertEquals("high", failure.effort());
+
+        HookEvent stop = HookEvents.parse("{\"hook_event_name\":\"Stop\",\"last_assistant_message\":\"The discount is applied twice.\"}");
+        assertEquals("The discount is applied twice.", stop.lastMessage());
+        assertEquals(-1, stop.durationMs());
+        assertNull(stop.effort());
+    }
+
+    @Test
     void toleratesMissingFields() {
         HookEvent event = HookEvents.parse("{}");
         assertEquals("", event.event());

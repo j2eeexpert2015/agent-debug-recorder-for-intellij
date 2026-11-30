@@ -22,8 +22,10 @@ you exactly what changes.
 The **Agent Debug Recorder** tool window (bottom) shows the recording live. When it ends, an HTML report is written to
 the `debug-reports` folder of your project.
 
-A recording starts with the first debug session, the first agent event, or **Start Recording**. It ends with
-**Finish Recording**, or by itself after 30 seconds without a debug session or agent activity.
+A recording starts with the first debug session, the first agent event, or **Start Recording**. It ends when the
+agent finishes its turn (its final message becomes the report's conclusion), with **Finish Recording**, or by itself
+after 5 minutes without a debug session or agent activity. A conversation in which nothing was debugged writes no
+report.
 
 ## Installation
 
@@ -50,8 +52,9 @@ What the setup does and doesn't do:
 - **Remove Claude Code Setup…** takes only the recorder's entries out again.
 - Prefer to edit the file yourself? **Copy Claude Code Hook Configuration** copies the same entries.
 
-The hooks send events only to this IDE, on `127.0.0.1`, with the private token. Nothing leaves your machine. The raw
-events are also kept in `debug-reports/capture` while the plugin is a preview.
+The hooks send events only to this IDE, on `127.0.0.1`, with the private token. Nothing leaves your machine. To keep
+the raw events for diagnosis in `debug-reports/capture`, turn on the registry key
+`agent.debug.recorder.capture.hooks` (Help > Find Action > Registry); it is off by default.
 
 ## Building from source
 

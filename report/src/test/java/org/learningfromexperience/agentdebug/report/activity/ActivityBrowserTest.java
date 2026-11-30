@@ -122,4 +122,41 @@ class ActivityBrowserTest {
             page.close();
         }
     }
+
+    /** Every word a reader sees (text and tooltips), without the page's own script and styles. */
+    private static String visibleWords(Page page) {
+        return (String) page.evaluate("() => { const b = document.body.cloneNode(true);"
+                + " b.querySelectorAll('script,style').forEach(e => e.remove());"
+                + " const titles = Array.from(document.querySelectorAll('[title]')).map(e => e.getAttribute('title'));"
+                + " return b.textContent + ' ' + titles.join(' '); }");
+    }
+
+    @Test
+    @DisplayName("BR-03: a recorded investigation (IntelliJ) never mentions Eclipse, in the report or the live view")
+    void recordedModeSaysNothingAboutEclipse() {
+        List<String> problems = new ArrayList<>();
+        Page report = page(problems);
+        Page live = page(problems);
+        try {
+            report.setContent(ActivityApp.report(investigation(true), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            String words = visibleWords(report);
+            assertTrue(!words.contains("Eclipse"), "report: " + around(words, "Eclipse"));
+
+            live.setContent(ActivityApp.shell(false));
+            live.addScriptTag(new Page.AddScriptTagOptions()
+                    .setContent("window.adAction=function(){return '';};" + ActivityApp.update(investigation(false), 0, ZONE)));
+            words = visibleWords(live);
+            assertTrue(!words.contains("Eclipse"), "live view: " + around(words, "Eclipse"));
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            report.close();
+            live.close();
+        }
+    }
+
+    /** The text around the first occurrence of {@code word}, for the failure message. */
+    private static String around(String text, String word) {
+        int at = text.indexOf(word);
+        return at < 0 ? "" : text.substring(Math.max(0, at - 80), Math.min(text.length(), at + 80)).replaceAll("\\s+", " ");
+    }
 }

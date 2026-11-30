@@ -83,7 +83,7 @@ The look and the report format come from the author's earlier product, the Eclip
 |---|---|
 | `debugger/DebugSessionTracker` | Project listener (`XDebuggerManagerListener`). Per session: pause (file, line, top frame text, thread), resume, stop |
 | `debugger/BreakpointTracker` | Project listener (`XBreakpointListener`). Added, removed and changed breakpoints |
-| `recording/RecorderService` | Project service. Turns everything into the report's events on one background thread. Feeds the live view's `ActivityStore` and the `HtmlReportWriter` with the same events. A recording starts with a debug session, an agent event or Start, and ends with Finish or after 30 s of quiet |
+| `recording/RecorderService` | Project service. Turns everything into the report's events on one background thread. Feeds the live view's `ActivityStore` and the `HtmlReportWriter` with the same events. A recording starts with a debug session, an agent event or Start, and ends with the agent's Stop (its conclusion), Finish, or after 5 quiet minutes (`RecordingLimits`). No report when nothing was debugged |
 | `recording/Steps`, `ToolName` | Pure Java: step titles and detail lines in the report format; tool name → step kind |
 | `hooks/HookServer` | App service. Loopback HTTP receiver (`127.0.0.1`, port and token kept in IDE settings). Answers 204 at once, then routes the event to the project whose folder contains the payload's `cwd`; events from other folders are dropped |
 | `hooks/HookRequest`, `HookEvents`, `HookEvent`, `HookConfig`, `HookProtocol` | Pure Java: HTTP parsing, Claude Code payload parsing, the wanted hook entries (tool hooks only for IntelliJ's MCP server) |
@@ -120,7 +120,9 @@ The look and the report format come from the author's earlier product, the Eclip
 
 ## 6. In progress right now
 
-Ayan builds v0.3 drop 1, runs `regressionTest` and checks Set Up Claude Code by hand (`docs/handoff.md` section 5).
+Drop 1 is built and checked (1 Dec). Ayan builds v0.3 drop 2, runs `regressionTest` and reruns scenario 1
+(`docs/handoff.md` section 5). Drop 2 covers items 1, 2 (except late launch), 3 (except full frames and per-session
+state), capture off by default from 4, and 5 below.
 
 ## 7. Next, in order (v0.3, `docs/architecture-review-dialogue.md` 10.9)
 

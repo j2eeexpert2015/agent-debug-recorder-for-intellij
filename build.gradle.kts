@@ -27,6 +27,8 @@ dependencies {
         testFramework(TestFrameworkType.Platform)
         // Since 2026.2 the embedded browser (JCEF) is a bundled plugin; the live view uses it.
         bundledPlugin("com.intellij.modules.jcef")
+        // Optional at runtime (plugin.xml): names a pause's method from the Java code.
+        bundledPlugin("com.intellij.java")
     }
 }
 

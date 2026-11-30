@@ -557,7 +557,8 @@ public final class ActivityPage {
         out.append("</div>");
         if (model != null || effort != null || skill != null)
             out.append("<div class=\"dby-key\">").append(SAID)
-                    .append(" Reported by the agent itself; Eclipse cannot verify it</div>");
+                    .append(RECORDED.equals(inv.mode()) ? " Reported by the agent itself; the recorder cannot verify it</div>"
+                            : " Reported by the agent itself; Eclipse cannot verify it</div>");
         out.append("<div class=\"dby-more\">");
         String after = afterFinish(inv.mode());
         if (after != null) out.append("<div><b>After it finishes:</b> ").append(html(after)).append("</div>");
@@ -565,8 +566,8 @@ public final class ActivityPage {
             out.append("<div><b>Started:</b> ").append(html(dateTime(inv.startedAt(), zone))).append("</div>");
         if (inv.id() != null && !inv.id().isBlank())
             out.append("<div><b>Investigation ID:</b> <code title=\"").append(html(inv.id())).append("\">")
-                    .append(html(shortId(inv.id()))).append("</code> <span class=\"why\">identifies this investigation;"
-                    + " the agent passes it with its tool calls</span></div>");
+                    .append(html(shortId(inv.id()))).append("</code> <span class=\"why\">identifies this investigation"
+                    + (RECORDED.equals(inv.mode()) ? "" : "; the agent passes it with its tool calls") + "</span></div>");
         return out.append("</div></details>").toString();
     }
 
@@ -614,8 +615,14 @@ public final class ActivityPage {
     }
 
     /** The mode in plain words: what the end of the investigation does to the debug state. */
+    /**
+     * The mode of an investigation recorded by watching the IDE's own debugger (Agent Debug Recorder for IntelliJ):
+     * nothing is cleaned up by the tool, and the agent passes no investigation ID. Added in that project (ORIGIN.md).
+     */
+    static final String RECORDED = "RECORDED";
+
     static String afterFinish(String mode) {
-        if (mode == null) return null;
+        if (mode == null || RECORDED.equals(mode)) return null;
         return "CONTROLLED".equals(mode)
                 ? "its breakpoints and the paused debug session are kept, so you can inspect them."
                 : "the agent's own breakpoints are removed and the debug session it started is stopped."
@@ -1084,7 +1091,8 @@ public final class ActivityPage {
                 .append(" · Skill ").append(skill == null ? "none reported" : skill + " " + SAID)
                 .append(" · Effort ").append(effort == null ? "not stated" : effort + " " + SAID).append("  \n");
         if (model != null || effort != null || skill != null)
-            out.append(SAID).append(" reported by the agent itself; Eclipse cannot verify it  \n");
+            out.append(SAID).append(RECORDED.equals(inv.mode()) ? " reported by the agent itself; the recorder cannot verify it  \n"
+                    : " reported by the agent itself; Eclipse cannot verify it  \n");
         String after = afterFinish(inv.mode());
         if (after != null) out.append("**After it finishes:** ").append(after).append("  \n");
         if (inv.startedAt() != null) out.append("**Started:** ").append(dateTime(inv.startedAt(), zone)).append("  \n");

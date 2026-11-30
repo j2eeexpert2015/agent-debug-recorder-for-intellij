@@ -48,10 +48,19 @@ function srcLink(cls,line,label){return M&&M.live?'<a href="#" class="srcl" titl
 var clearedId=null,lastModel=null;
 function clearView(){if(!M||!M.id)return false;endClose();clearedId=M.id;rplStop();RPL.on=false;RPL.i=-1;openId=null;D=null;sheet();draw(0);window.scrollTo(0,0);return false;}
 function showLast(){clearedId=null;var m=lastModel;M=null;if(m)adUpdate(m);return false;}
+// Host wording (added in Agent Debug Recorder for IntelliJ, 1 Dec 2026; report/ORIGIN.md there). A model recorded by
+// watching IntelliJ IDEA's own debugger (mode RECORDED) names IntelliJ's parts instead of the Eclipse plugin's, says
+// nothing about a cleanup the recorder never does, and offers no Stop button: the recorder never controls the debugger.
+function isIJ(){return !!(M&&M.mode==='RECORDED');}
+function hostText(t){if(!isIJ())return t;return String(t).replace(/Agentic Debugger for Eclipse/g,'IntelliJ IDEA')
+  .replace(/Bridge &#183; JDT debugger/g,'IntelliJ IDEA debugger').replace(/stdio (&#183;|\u00b7) JSON-RPC/g,'built-in &#183; HTTP')
+  .replace(/Eclipse plugin/g,'Debugger').replace(/JDT debugger/g,'debugger');}
+function hostLinks(){var ij=isIJ();HOPN.plugin=ij?'debugger':'plugin';
+  LINK['mcp>plugin']=ij?'tool call':'Bridge';LINK['plugin>mcp']=ij?'result':'Bridge';LINK['plugin>vm']=ij?'debugger':'JDT debugger';LINK['vm>plugin']=ij?'debugger event':'JDT event';}
 function adUpdate(m){lastModel=m;noticeWatch(m);
   if(clearedId&&!m.none&&m.id===clearedId){M=m;D=null;draw(0);return;}   // cleared: wait for the next investigation
   clearedId=null;
-  var newId=!M||M.id!==m.id;M=m;D=m.none?null:build(m);
+  var newId=!M||M.id!==m.id;M=m;hostLinks();D=m.none?null:build(m);
   if(newId){endClose();finOpen=true;userScrolled=false;lastKey=null;promptAll=false;openId=null;hlKey=null;RPL.on=false;RPL.i=-1;rplStop();lastRowKey=null;seenRows=0;prevSumKey='';var a=document.getElementById('app');if(a)a.innerHTML='';}
   if(!RPL.on)draw(nowT());}
 
@@ -93,7 +102,7 @@ function nowLine(st){
   var bpl=Object.keys(st.bps).join(' or ')||'its breakpoints';
   if(st.fin){var oc=D.outcome;
     if(oc==='STOPPED')return {c:'done',chip:'STOPPED',what:'Stopped in Eclipse and cleaned up',why:'The agent\'s breakpoints were removed and its launch stopped.'};
-    if(oc&&oc!=='FINISHED')return {c:'done',chip:'ENDED',what:'Ended without the agent finishing it',why:(D.cleanup[0]||'Cleaned up automatically.')};
+    if(oc&&oc!=='FINISHED')return {c:'done',chip:'ENDED',what:'Ended without the agent finishing it',why:(D.cleanup[0]||(isIJ()?String(D.conclusion||''):'Cleaned up automatically.'))};
     return {c:'done',chip:'FINISHED',what:'',why:''};}   // the badge says it all; the Conclusion has the result
   var c=st.cur;
   if(c){
@@ -239,7 +248,7 @@ function card(st){
       if(i===stops.length-1&&st.done(r)&&!st.fin){h+='<div class="conn live" id="after"><span class="spin"></span><b>Program running</b> &#183; the agent has not asked to wait for another pause &#183; '+dur(st.T-r.end)+'</div>';curKey='after';}}
   });
   if(st.fin){curKey='fin';var a=an(),oc=D.outcome,fin='';
-    h+='<div class="conn">&#9632; '+(oc&&oc!=='FINISHED'?'Investigation ended':'Program ended &#183; cleaned up')+'</div>';
+    h+='<div class="conn">&#9632; '+(oc&&oc!=='FINISHED'?'Investigation ended':isIJ()?'The agent finished its turn':'Program ended &#183; cleaned up')+'</div>';
     var tv=a.trackedValue,seenAt=[];
     if(tv&&tv.name){var key=String(tv.name).split('.').pop();st.pauses.forEach(function(p,pi){(p.vars||[]).forEach(function(v){if(v[0]===tv.name||v[0]===key)seenAt.push([pi,v[0],v[2]]);});});}
     if(oc&&oc!=='FINISHED')fin+='<div class="prose" style="font-weight:600">'+(oc==='STOPPED'?'Stopped in Eclipse':'Ended without the agent finishing it')+'</div>';
@@ -278,7 +287,8 @@ function parts(st){var c=st.cur,P={};
   P.plugin=c&&!st.fin?(c.kind==='STOP'?['Waiting for a stop','busy',dur(st.T-c.start)]:['Processing '+toolOf(c),'busy',dur(st.T-c.start)]):['Ready','',''];
   var pr=st.program;P.vm=pr==='paused'?['Suspended · '+st.where,'','','sq']:pr==='running'?['Running','','','']:pr==='ended'?['Terminated','','','sq']:['Not running','','',''];
   if(c&&c.kind==='LAUNCH'&&!st.fin)P.vm=['Starting','busy','',''];return P;}
-function liveParts(st,cls){var P=parts(st),I=[['agent','Agent',D.agent.client,'var(--agent)'],['mcp','MCP server','stdio · JSON-RPC','var(--accent)'],['plugin','Eclipse plugin','JDT debugger','var(--ok)'],['vm','Target VM',D.title,'var(--warn)']];
+function liveParts(st,cls){return hostText(liveParts0(st,cls));}
+function liveParts0(st,cls){var P=parts(st),I=[['agent','Agent',D.agent.client,'var(--agent)'],['mcp','MCP server','stdio · JSON-RPC','var(--accent)'],['plugin','Eclipse plugin','JDT debugger','var(--ok)'],['vm','Target VM',D.title,'var(--warn)']];
   var h='<div class="'+cls+'">';I.forEach(function(x,k){var p=P[x[0]];if(k&&cls==='stage')h+='<div class="ar">&#8644;</div>';
     h+='<div class="pn '+p[1]+'" style="--c:'+x[3]+'"><div class="pt">'+x[1]+'<span class="pv">'+esc(x[2])+'</span></div><div class="ps">'+(p[1]==='busy'?'<span class="ldot" style="--d:var(--c)"></span>':'<i class="'+(p[3]||'')+'"></i>')+'<span class="px">'+esc(p[0])+'</span><span class="pe">'+(p[2]||'')+'</span></div></div>';});
   return h+'</div>';}
@@ -287,7 +297,7 @@ function facts(st){var bps=st.fin?[]:Object.keys(st.bps),v={bp:bps.length?bps.jo
   var f=function(k,l){var ch=prevFacts[k]!==undefined&&prevFacts[k]!==v[k];return '<span class="'+(ch?'chg':'')+'">'+l+': <b>'+esc(v[k])+'</b></span>';};
   var h='<div class="facts">'+f('bp','Agent breakpoints')+' &#183; '+f('inv','Investigation')+' &#183; '+f('rep','Report')+'</div>';prevFacts=v;return h;}
 function rows(st){var R=[],S=D.steps,mm=D.model||{};
-  if(mm.id){var ba=[];['mode','skill','model','effort'].forEach(function(x){if(mm[x])ba.push(x+': '+mm[x]);});if(mm.request)ba.push('request: '+mm.request);
+  if(mm.id&&!isIJ()){var ba=[];['mode','skill','model','effort'].forEach(function(x){if(mm[x])ba.push(x+': '+mm[x]);});if(mm.request)ba.push('request: '+mm.request);
     R.push({si:-1,at:-0.5,k:'req',dir:'&#8594;',kl:'Request',m:'begin_debug_investigation',route:'MCP client → MCP server → Eclipse plugin',src:'<span class="tag obs">OBSERVED</span> <span class="tag agent">FROM THE AGENT: request, skill, model, effort</span>',body:ba.join('\n'),d:''});
     R.push({si:-1,at:-0.25,k:'res',dir:'&#8592;',kl:'Response',m:'begin_debug_investigation',route:'Eclipse plugin → MCP server → MCP client',src:'<span class="tag obs">OBSERVED</span>',body:'investigationId: '+mm.id,d:''});}
   S.forEach(function(s,k){if(s.start>st.T)return;var tool=toolOf(s),args=s.args,a=[];
@@ -302,7 +312,7 @@ function rows(st){var R=[],S=D.steps,mm=D.model||{};
     else if(st.cur!==s)R.push({si:k,at:(S[k+1]?S[k+1].start:st.T)-1,k:'nr',dir:'&#215;',kl:'No response',m:tool,route:'Eclipse plugin → MCP server → MCP client',src:'<span class="tag obs">OBSERVED</span>',body:'This call never returned a result. A later call started while it was open.',d:''});
     var nx=S[k+1],gapEnd=nx?Math.min(nx.start,st.T):st.T;
     if(st.done(s)&&(!nx||nx.start>s.end)&&gapEnd-s.end>=3000&&!(st.fin&&!nx))R.push({si:k,at:s.end+1,k:'idle',dir:'&#8230;',kl:'Idle',m:'no request from the agent',route:'MCP client',src:'<span class="tag meas">MEASURED</span>',body:'No request for '+dur(gapEnd-s.end)+'.',d:dur(gapEnd-s.end)});});
-  R.sort(function(a,b){return a.at-b.at;});return R;}
+  R.forEach(function(r){r.route=hostText(r.route);});R.sort(function(a,b){return a.at-b.at;});return R;}
 var seenRows=0;
 function clk10(ms){ms=Math.max(0,ms);var s=ms/1000,m=Math.floor(s/60);s-=m*60;return m+':'+(s<10?'0':'')+s.toFixed(1);}
 function calllog(st,det){var R=rows(st),h='<div class="logbox"><div class="logsc" id="logsc"><ol class="lg">';
@@ -316,7 +326,7 @@ function chip(k,label,v){return '<span class="ach '+k+'"><span class="k">'+label
 function headHTML(){var q=String(D.request||''),long=q.length>150||q.split('\n').length>2,a=agentName();
   return '<div class="prompt'+(promptAll?' all':'')+'"><div class="lbl">Prompt'+(D.model&&D.model.requestExact===false?' <span class="pn2">as passed on by the agent</span>':'')+'</div><div class="ptxt">'+esc(q)+'</div>'
     +(long?'<button class="pm" onclick="promptAll=!promptAll;draw(window.__T);return false;">'+(promptAll?'show less &#9652;':'show all &#9662;')+'</button>':'')+'</div>'
-    +'<div class="ainfo" title="The agent reported these itself; Eclipse cannot verify them">'
+    +'<div class="ainfo" title="The agent reported these itself; '+(isIJ()?'the recorder':'Eclipse')+' cannot verify them">'
     +'<div class="arow">'+(a.name?chip('an','Agent',a.name+(a.ver?' '+a.ver:'')):'')+(D.agent.model?chip('md','Model',D.agent.model):'')+(D.agent.skill?chip('sk','Skill',D.agent.skill):'')+(D.agent.effort?chip('ef','Effort',D.agent.effort):'')+'</div>'
     +(M.dropped>0?'<span class="tag" style="color:var(--bad);margin-left:0">'+M.dropped+' EVENTS NOT RECORDED</span>':'')+'</div>';}
 function setTab(t){rightTab=t;draw(window.__T||0);return false;}
@@ -327,7 +337,8 @@ function blockOf(k){var S=D.steps,s=S[k];if(!s)return null;
   if(s.kind==='STOP')return s.cls?'p'+pi:(pi>=0?null:null);
   if(pi<0)return 'prep';return 'p'+pi;}
 function rowClick(key,si){var b=si<0?null:blockOf(si);hlKey=b;openD(key);var e=b&&document.getElementById(b);if(e)e.scrollIntoView({block:'nearest',behavior:'smooth'});return false;}
-function stageHTML(){return '<div class="stage'+(msgDots?' dots':'')+'" id="stage"><svg class="wire" id="wire" aria-hidden="true"></svg>'
+function stageHTML(){return hostText(stageHTML0());}
+function stageHTML0(){return '<div class="stage'+(msgDots?' dots':'')+'" id="stage"><svg class="wire" id="wire" aria-hidden="true"></svg>'
  +'<div class="lane a"><div class="lh">Agent</div><div class="nd" id="n-agent"><div class="nt">MCP client</div><div class="nv">'+esc(D.agent.client)+'</div><div class="nm">Model: '+esc(D.agent.model)+' <span class="fa">from the agent</span></div><div class="ns" id="st-agent"></div></div></div>'
  +'<div></div><div class="lane b"><div class="lh">Agentic Debugger for Eclipse</div>'
  +'<div class="nd" id="n-mcp"><div class="nt">MCP server</div><div class="nv">stdio &#183; JSON-RPC</div><div class="ns" id="st-mcp"></div></div>'
@@ -445,7 +456,7 @@ function draw(T){
   var st=state(T),n=nowLine(st);
   var tp=document.getElementById('top');if(!document.getElementById('nowh')){tp.innerHTML='<div id="nowh"></div><div id="scrub"></div>';}
   document.getElementById('nowh').innerHTML='<div class="nowbar now '+n.c+(n.what?'':' bare')+'"'+(CHIPC[n.chip]?' style="--kc:'+CHIPC[n.chip]+'"':'')+'><span class="chip'+(n.live?' live':'')+'">'+(n.c!=='done'?'<span class="ldot" style="--d:var(--onc)"></span>':'')+(RPL.on?'REPLAY &#183; ':'')+n.chip+'</span><span class="what" title="'+esc(n.what+' '+n.why)+'">'+esc(n.what)+(n.why?' <span class="why2">&#183; '+esc(n.why)+'</span>':'')+'</span><span class="tm">'+clk(Math.max(0,T))+'</span>'
-    +'<span class="tools">'+(st.fin||RPL.on||!M.live?'':'<button class="term" onclick="return stopInv()" title="Stops the agent\'s program, removes the agent\'s breakpoints and ends the investigation. Your own breakpoints and launches are left alone.">&#9632; Stop investigation &amp; clean up</button>')+'<span id="toast"></span>'+p1Controls(st)+(M.live&&D.finish!=null?(M.hasReport?'<button onclick="return adCall(\'openReport\')" title="Open the HTML report of this investigation">Open report</button>':'')+'<button onclick="return clearView()" title="Empty this view until the next investigation starts; the report and the history are not affected">Clear</button>':'')+(M.live?'<label><input type="checkbox" '+(follow?'checked':'')+' onchange="follow=this.checked"> Follow</label>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';
+    +'<span class="tools">'+(st.fin||RPL.on||!M.live||isIJ()?'':'<button class="term" onclick="return stopInv()" title="Stops the agent\'s program, removes the agent\'s breakpoints and ends the investigation. Your own breakpoints and launches are left alone.">&#9632; Stop investigation &amp; clean up</button>')+'<span id="toast"></span>'+p1Controls(st)+(M.live&&D.finish!=null?(M.hasReport?'<button onclick="return adCall(\'openReport\')" title="Open the HTML report of this investigation">Open report</button>':'')+'<button onclick="return clearView()" title="Empty this view until the next investigation starts; the report and the history are not affected">Clear</button>':'')+(M.live?'<label><input type="checkbox" '+(follow?'checked':'')+' onchange="follow=this.checked"> Follow</label>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';
   var c=card(st),app=document.getElementById('app');
   if(!document.getElementById('hd')){app.innerHTML='<div class="cl2"><div class="lcol"><section class="part" id="tc"><div class="phd" onclick="tcFolded=!tcFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>All tool calls</b><span class="secsub" id="tcn"></span><button id="tcx" class="tcx" onclick="event.stopPropagation();tcAll=!tcAll;draw(window.__T);return false;"></button></div><div id="tcb"></div></section><section class="part" id="dbg"><div class="phd2"><b>Debugging</b><span class="secsub">what the program did</span></div><div id="p2b"></div></section></div><div class="rcol"><div id="hd"></div><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh"><b>Call log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section></div></div>';}
   document.getElementById('hd').innerHTML=headHTML();
@@ -571,7 +582,7 @@ function cleanupText(){var out=[],ended=D.cleanup.some(function(c){return /^JVM 
   if(ended)out.push((launch||D.title)+' ended');return out;}
 function endNotice(){if(!D||D.finish==null||!M||!M.live)return;var old=document.getElementById('endn');if(old)old.remove();
   var oc=D.outcome,a=an(),rc=a.rootCause||{},at=new Date(M.finishedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
-    pauses=D.steps.filter(function(s){return s.kind==='STOP'&&s.cls;}).length,cl=cleanupText(),why=D.cleanup[0]||'',c,ic,title,sub,body,main;
+    pauses=D.steps.filter(function(s){return s.kind==='STOP'&&s.cls;}).length,cl=cleanupText(),why=D.cleanup[0]||(isIJ()?String(D.conclusion||''):''),c,ic,title,sub,body,main;
   var stats='<div class="stats"><div><b>'+dur(D.finish)+'</b><span>took</span></div><div><b>'+D.steps.length+'</b><span>tool call'+(D.steps.length===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
   var clean=cl.length?'<div class="cl"><div class="lbl">Cleaned up <span class="tag obs">OBSERVED</span></div><ul>'+cl.map(function(x){return '<li>'+esc(x.replace(/^Removed own breakpoint /,'breakpoint '))+'</li>';}).join('')+'</ul></div>':'';
   var rp=M.reportPath?String(M.reportPath):'',rn=rp.split(/[\/\\]/).pop();
@@ -585,7 +596,7 @@ function endNotice(){if(!D||D.finish==null||!M||!M.live)return;var old=document.
     body='<div class="why">Stopped with <b>Stop investigation &amp; clean up</b>. The agent may still reply in its terminal, but nothing more happens in Eclipse.</div>';main=['View what was done',null];}
   else{c='end';ic='&#8856;';title='Investigation ended';var closed=/closed the MCP connection/.test(why),down=/shutting down/.test(why),idle=oc==='EXPIRED';
     sub=(closed?'The agent closed the connection':down?'The MCP server shut down':idle?'No call from the agent for a while':'Ended without the agent finishing it')+' &#183; '+at;
-    body='<div class="why"><div class="lbl">Why</div>'+(closed?'The agent session ended before it finished (terminal closed, Ctrl+C or a new session).':down?'The agent&#39;s MCP server stopped before the agent finished.':idle?'The agent stopped calling, so Eclipse ended the investigation and cleaned up.':esc(why))+' No conclusion.</div>';
+    body='<div class="why"><div class="lbl">Why</div>'+(closed?'The agent session ended before it finished (terminal closed, Ctrl+C or a new session).':down?'The agent&#39;s MCP server stopped before the agent finished.':idle?'The agent stopped calling, so Eclipse ended the investigation and cleaned up.':esc(why))+(isIJ()?'':' No conclusion.')+'</div>';
     main=['View what was done',null];}
   var e=document.createElement('div');e.id='endn';e.setAttribute('role','dialog');e.setAttribute('aria-modal','true');
   e.innerHTML='<div class="card '+c+'"><button class="x" title="Close this message" onclick="return endClose()">&#215;</button><div class="top"><div class="ic">'+ic+'</div><div><h2>'+title+'</h2><div class="sub">'+sub+'</div></div></div>'

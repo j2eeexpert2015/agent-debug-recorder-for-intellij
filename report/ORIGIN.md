@@ -23,6 +23,8 @@ its own, without the Eclipse project.
 | Date | File | Change | Why |
 |---|---|---|---|
 | 1 Dec 2026 | `report/build.gradle.kts` (not a copied file) | Playwright test dependency; `test` excludes the tag `browser`; new task `browserTest` runs it | Browser tests of the page and report (`docs/testing.md`) |
-| 1 Dec 2026 | `src/test/java/.../activity/ActivityBrowserTest.java` (new, not in Eclipse) | Renders the report and the live view in headless Chromium; checks no script errors and that typed text never becomes HTML or script | Same reason; a candidate to copy back to Eclipse by hand |
+| 1 Dec 2026 | `src/main/java/.../activity/ActivityPage.java` | Constant `RECORDED`; for that mode: no "After it finishes" line, "the recorder cannot verify it" instead of "Eclipse cannot verify it" (page and Markdown), the Investigation ID text no longer says the agent passes it | The recorder only watches IntelliJ; the Eclipse wording was false there (rerun report, 1 Dec) |
+| 1 Dec 2026 | `src/main/resources/.../activity/activity-app.js` | `isIJ()`, `hostText()`, `hostLinks()`: in mode `RECORDED` the diagram, routes and labels name IntelliJ IDEA and its debugger, not the Eclipse plugin; no Stop button; no "Cleaned up automatically"; the end reason comes from the conclusion; "The agent finished its turn" | Same reason |
+| 1 Dec 2026 | `src/test/java/.../activity/ActivityBrowserTest.java` (new, not in Eclipse) | Renders the report and the live view in headless Chromium; checks no script errors and that typed text never becomes HTML or script | Same reason; a candidate to copy back to Eclipse by hand. BR-03 (1 Dec): a recorded investigation shows no "Eclipse" text |
 
 No copied file has been changed.

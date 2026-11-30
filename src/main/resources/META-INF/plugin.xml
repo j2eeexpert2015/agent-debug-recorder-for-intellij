@@ -20,14 +20,27 @@
     <depends>com.intellij.modules.xdebugger</depends>
     <!-- Since 2026.2 the embedded browser (JCEF) is the bundled Web Browser (JCEF) plugin; needed by the live view. -->
     <depends>com.intellij.modules.jcef</depends>
+    <!-- Optional: with the Java plugin, a pause is named by its method from the source code (JavaFrameNamer). -->
+    <depends optional="true" config-file="agentDebugRecorder-java.xml">com.intellij.java</depends>
 
     <resource-bundle>messages.AgentDebugRecorderBundle</resource-bundle>
+
+    <extensionPoints>
+        <!-- Names the method of a pause from the source code; one implementation per language plugin. -->
+        <extensionPoint name="frameNamer" dynamic="true"
+                        interface="org.learningfromexperience.agentdebugrecorder.debugger.FrameNamer"/>
+        <!-- Watches a debug session through a language's own debugger interface (Java: the method the JVM paused in). -->
+        <extensionPoint name="debugSessionWatcher" dynamic="true"
+                        interface="org.learningfromexperience.agentdebugrecorder.debugger.DebugSessionWatcher"/>
+    </extensionPoints>
 
     <extensions defaultExtensionNs="com.intellij">
         <toolWindow id="AgentDebugRecorder" anchor="bottom" icon="AllIcons.Actions.StartDebugger"
                     factoryClass="org.learningfromexperience.agentdebugrecorder.ui.RecorderToolWindowFactory"/>
         <postStartupActivity implementation="org.learningfromexperience.agentdebugrecorder.startup.RecorderStartupActivity"/>
         <notificationGroup id="Agent Debug Recorder" displayType="BALLOON" key="notification.group.recorder"/>
+        <registryKey key="agent.debug.recorder.capture.hooks" defaultValue="false" restartRequired="false"
+                     description="Agent Debug Recorder: keep every raw Claude Code hook event in debug-reports/capture (for diagnosis)."/>
     </extensions>
 
     <projectListeners>

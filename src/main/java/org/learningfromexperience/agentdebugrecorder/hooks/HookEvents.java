@@ -9,9 +9,11 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Reads Claude Code hook payloads (field names as documented for Claude Code hooks: {@code hook_event_name},
- * {@code session_id}, {@code cwd}, {@code tool_name}, {@code tool_use_id}, {@code tool_input}, {@code tool_response},
- * {@code prompt}) and finds the project an event belongs to. Plain Java: unit-tested without an IDE.
+ * Reads Claude Code hook payloads (field names as documented for Claude Code hooks and seen in the Test B captures:
+ * {@code hook_event_name}, {@code session_id}, {@code prompt_id}, {@code cwd}, {@code tool_name}, {@code tool_use_id},
+ * {@code tool_input}, {@code tool_response}, {@code prompt}, {@code error}, {@code is_interrupt}, {@code duration_ms},
+ * {@code last_assistant_message}, {@code effort.level}) and finds the project an event belongs to. Plain Java:
+ * unit-tested without an IDE.
  */
 public final class HookEvents {
 
@@ -26,9 +28,13 @@ public final class HookEvents {
         if (!(parsed instanceof Map<?, ?>)) throw new IllegalArgumentException("Hook payload is not a JSON object");
         Map<String, Object> m = Json.obj(parsed);
         String event = string(m.get("hook_event_name"));
-        return new HookEvent(event == null ? "" : event, string(m.get("session_id")), string(m.get("cwd")),
-                string(m.get("tool_name")), string(m.get("tool_use_id")), Json.obj(m.get("tool_input")),
-                m.get("tool_response"), string(m.get("prompt")));
+        Object duration = m.get("duration_ms");
+        return new HookEvent(event == null ? "" : event, string(m.get("session_id")), string(m.get("prompt_id")),
+                string(m.get("cwd")), string(m.get("tool_name")), string(m.get("tool_use_id")),
+                Json.obj(m.get("tool_input")), m.get("tool_response"), string(m.get("prompt")), string(m.get("error")),
+                Boolean.TRUE.equals(m.get("is_interrupt")),
+                duration instanceof Number n && n.doubleValue() >= 0 ? n.longValue() : -1,
+                string(m.get("last_assistant_message")), string(Json.obj(m.get("effort")).get("level")));
     }
 
     /**
