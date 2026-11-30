@@ -1,4 +1,4 @@
-package org.jetbrains.plugins.template
+package com.github.j2eeexpert2015.agentdebugrecorderforintellij
 
 import com.intellij.DynamicBundle
 import org.jetbrains.annotations.NonNls
