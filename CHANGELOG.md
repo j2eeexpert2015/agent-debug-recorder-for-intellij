@@ -10,3 +10,6 @@
 - HTML report in the project's `debug-reports` folder when a recording ends
 - Claude Code tool calls through HTTP hooks (Copy Claude Code Hook Configuration); raw events kept in `debug-reports/capture`
 - Start Recording, Finish Recording and Open Reports Folder actions
+
+### Changed
+- The report module (events, live view page, HTML report writer) is now part of this project, copied from the Eclipse Agentic Debugger; the build no longer needs that project

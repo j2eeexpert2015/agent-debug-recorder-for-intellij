@@ -5,3 +5,6 @@
 .kotlin
 build
 out
+
+# Files the copied report tests write relative to their folder (Maven layout)
+report/target

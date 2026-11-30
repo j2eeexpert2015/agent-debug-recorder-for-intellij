@@ -7,8 +7,9 @@ plugins {
 }
 
 dependencies {
-    // Shared with the Eclipse plugin: investigation events, live view page (activity-app.js) and HTML report writer.
-    implementation("org.learningfromexperience:agentic-debugger-report:1.0.0-SNAPSHOT")
+    // Investigation events, live view page (activity-app.js) and HTML report writer: the report subproject, a copy of
+    // the Eclipse Agentic Debugger's report module (report/ORIGIN.md).
+    implementation(project(":report"))
 
     testImplementation("junit:junit:4.13.2")
 

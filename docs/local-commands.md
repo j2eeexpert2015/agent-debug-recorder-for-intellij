@@ -1,25 +1,26 @@
 # Local commands (Windows, one line each)
 
-Repository: `C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij`. Eclipse project (for the shared `report` module):
-`C:\All_GitHub_Desktop\agentic-debugger-for-eclipse`. JDK 25 on `JAVA_HOME`. Gradle comes with the repository
-(`gradlew.bat`); nothing to install.
+Repository: `C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij`. JDK 25 on `JAVA_HOME`. Gradle comes with the
+repository (`gradlew.bat`); nothing else to install. The project builds on its own: the `report` module is part of it
+(`report/ORIGIN.md`).
 
-## 1. Put the shared report module into the local Maven repository (once, and after it changes)
-
-`cd /d C:\All_GitHub_Desktop\agentic-debugger-for-eclipse && call mvn -q -f report\pom.xml install -DskipTests`
-
-## 2. Build and open a sandbox IntelliJ IDEA with the plugin (normal check of a delivery, no tests)
+## 1. Build and open a sandbox IntelliJ IDEA with the plugin (normal check of a delivery, no tests)
 
 `cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat runIde`
 
-The first run downloads IntelliJ IDEA for the build (about 1–2 GB) and takes a while. The sandbox keeps its own
-settings and projects under `.intellijPlatform\sandbox` (ignored by Git).
+The first run downloads Gradle and IntelliJ IDEA for the build (about 1–2 GB) and takes a while. The sandbox keeps its
+own settings and projects under `.intellijPlatform\sandbox` (ignored by Git).
 
-## 3. All tests and the Plugin Verifier (before a merge)
+## 2. All tests and the Plugin Verifier (before a merge)
 
 `cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat check verifyPlugin`
 
-Reports: `build\reports\tests\test\index.html` and `build\reports\pluginVerifier`.
+Reports: `build\reports\tests\test\index.html`, `report\build\reports\tests\test\index.html` and
+`build\reports\pluginVerifier`.
+
+## 3. Only the report module's tests
+
+`cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat :report:test`
 
 ## 4. Build the installable zip
 

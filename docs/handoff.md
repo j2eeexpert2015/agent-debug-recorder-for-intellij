@@ -1,4 +1,4 @@
-# Handoff (30 Nov 2026, 21:30)
+# Handoff (30 Nov 2026, 21:45)
 
 Read `docs/working-agreement.md` first, then this file, then `docs/local-commands.md` and `STATUS.md`. The plan is the
 project doc `claude/intellij-plugin-development-plan.md` (version 3).
@@ -8,15 +8,16 @@ project doc `claude/intellij-plugin-development-plan.md` (version 3).
 Agent Debug Recorder (plugin ID `org.learningfromexperience.agentdebugrecorder`) records what happens when an agent
 debugs with IntelliJ IDEA's own debugger and agentic debugging tools, and shows it as the Eclipse Agentic Debugger's
 live view and HTML report. It only watches. Sister project: `j2eeexpert2015/agentic-debugger-for-eclipse`. Its
-`report` module (`org.learningfromexperience:agentic-debugger-report:1.0.0-SNAPSHOT`) is used as is, from the local
-Maven repository for now.
+`report` module is **copied into this repository** as the Gradle subproject `report` (decided 30 Nov: the project must
+build on its own). Where it came from, and every change made to it here, is in `report/ORIGIN.md`. The Eclipse project
+is never changed from here.
 
 ## 2. Environment
 
 | What | Value |
 |---|---|
 | Repository | `C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij`, GitHub `j2eeexpert2015/agent-debug-recorder-for-intellij` (public, from the JetBrains template) |
-| Build | Gradle (wrapper), IntelliJ Platform Gradle Plugin 2.20.1, target `intellijIdea("2026.2.5")`, since-build from the platform (262) |
+| Build | Gradle (wrapper), IntelliJ Platform Gradle Plugin 2.20.1, target `intellijIdea("2026.2.5")`, since-build from the platform (262). Two projects: the plugin (root) and `report` (plain Java library, release 21, JUnit 5) |
 | Code | Java only, in `src/main/java`. `RecorderStartupActivity` implements the platform's `ProjectActivity` (a Kotlin suspend interface) from Java, with the `Continuation` parameter |
 | Java | 25 for 2026.2 targets, chosen by the Gradle plugin's toolchain; JDK 25 on Ayan's machine |
 | Version | `0.1.0` (`gradle.properties`) |
@@ -45,6 +46,10 @@ Maven repository for now.
 
 ## 4. Done
 
+- 30 Nov 21:45: `report` copied from the Eclipse repository (commit `6b3aabd`) into the subproject `report`;
+  `mavenLocal()` and the Maven install step removed. Delivered as `agent-debug-recorder-v0.2-1.zip`, to be built.
+- 30 Nov 21:32: v0.1.0 committed to `main` (`b0b1688`). GitHub's Build workflow fails there because `report` was only
+  in local Maven repositories; fixed by the copy above.
 - 30 Nov 18:38: `-3` builds and runs. The sandbox IntelliJ 2026.2.5 shows the Agent Debug Recorder tool window with
   the JCEF page (WAITING) and its four title bar actions. Test A (manual debugging of scenario 1,
   `BatchPricingService.java:11` with condition `order.customerId().equals("CUST-0427")`) was run; its screenshots are
@@ -80,10 +85,9 @@ Maven repository for now.
 
 ### On another machine
 
-- JDK 25 on `JAVA_HOME`; Maven for the `report` module; clone this repo, `agentic-debugger-for-eclipse` and
-  `agentic-debugging-demo-applications`.
-- Install `report` into the local Maven repository (`docs/local-commands.md` 1), then `runIde` (2). The first run
-  downloads Gradle and IntelliJ IDEA again.
+- JDK 25 on `JAVA_HOME`. Clone this repository and `agentic-debugging-demo-applications` (for the test scenarios).
+  The Eclipse project and Maven are not needed.
+- `runIde` (`docs/local-commands.md` 1). The first run downloads Gradle and IntelliJ IDEA.
 - The sandbox, its settings and the MCP setup are per machine (`.intellijPlatform` is not in Git); set up MCP for
   Claude Code again in the sandbox.
 - The hook configuration (port and token) is per machine: copy it again there.
