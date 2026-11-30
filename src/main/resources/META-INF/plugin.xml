@@ -1,19 +1,55 @@
 <!-- Plugin Configuration File. Read more: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
 <idea-plugin>
-    <id>com.github.j2eeexpert2015.agentdebugrecorderforintellij</id>
-    <name>agent-debug-recorder-for-intellij</name>
-    <vendor>j2eeexpert2015</vendor>
+    <id>org.learningfromexperience.agentdebugrecorder</id>
+    <name>Agent Debug Recorder</name>
+    <vendor email="mrayandutta@gmail.com" url="https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij">Learning From Experience</vendor>
     <description><![CDATA[
-        <p><b>agent-debug-recorder-for-intellij</b> is a repository that provides a pure template to make it easier to create a new plugin project.</p>
-        <p>The main goal of this template is to speed up the setup phase of plugin development for both new and experienced developers by preconfiguring the project scaffold and CI, linking to the proper documentation pages, and keeping everything organized.</p>
+        <p>Records what happens when an AI agent (or you) debugs with the IntelliJ IDEA debugger, and shows it as a live
+        timeline and a self-contained HTML report.</p>
+        <ul>
+            <li>Watches debug sessions, pauses (file, line, method, thread) and breakpoint changes. It never steps,
+            evaluates or changes anything in the debugger.</li>
+            <li>Optionally receives Claude Code hook events, so every agent tool call appears in the call log.</li>
+            <li>Writes the report to the <code>debug-reports</code> folder of the project.</li>
+        </ul>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.xdebugger</depends>
+    <!-- Since 2026.2 the embedded browser (JCEF) is the bundled Web Browser (JCEF) plugin; needed by the live view. -->
+    <depends>com.intellij.modules.jcef</depends>
 
-    <resource-bundle>messages.MyBundle</resource-bundle>
+    <resource-bundle>messages.AgentDebugRecorderBundle</resource-bundle>
 
     <extensions defaultExtensionNs="com.intellij">
-        <toolWindow factoryClass="com.github.j2eeexpert2015.agentdebugrecorderforintellij.toolWindow.MyToolWindowFactory" id="MyToolWindow"/>
-        <postStartupActivity implementation="com.github.j2eeexpert2015.agentdebugrecorderforintellij.startup.MyProjectActivity" />
+        <toolWindow id="AgentDebugRecorder" anchor="bottom" icon="AllIcons.Actions.StartDebugger"
+                    factoryClass="org.learningfromexperience.agentdebugrecorder.ui.RecorderToolWindowFactory"/>
+        <postStartupActivity implementation="org.learningfromexperience.agentdebugrecorder.startup.RecorderStartupActivity"/>
+        <notificationGroup id="Agent Debug Recorder" displayType="BALLOON" key="notification.group.recorder"/>
     </extensions>
+
+    <projectListeners>
+        <listener class="org.learningfromexperience.agentdebugrecorder.debugger.DebugSessionTracker"
+                  topic="com.intellij.xdebugger.XDebuggerManagerListener"/>
+        <listener class="org.learningfromexperience.agentdebugrecorder.debugger.BreakpointTracker"
+                  topic="com.intellij.xdebugger.breakpoints.XBreakpointListener"/>
+    </projectListeners>
+
+    <actions>
+        <group id="AgentDebugRecorder.ToolsMenu" popup="true">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <action id="AgentDebugRecorder.Start"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.StartRecordingAction"
+                    icon="AllIcons.Actions.Execute"/>
+            <action id="AgentDebugRecorder.Finish"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.FinishRecordingAction"
+                    icon="AllIcons.Actions.Suspend"/>
+            <action id="AgentDebugRecorder.OpenReports"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.OpenReportsFolderAction"
+                    icon="AllIcons.Actions.MenuOpen"/>
+            <action id="AgentDebugRecorder.CopyClaudeHooks"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.CopyClaudeHookConfigAction"
+                    icon="AllIcons.Actions.Copy"/>
+        </group>
+    </actions>
 </idea-plugin>

@@ -1,45 +1,49 @@
-# agent-debug-recorder-for-intellij
+# Agent Debug Recorder
 
 ![Build](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/workflows/Build/badge.svg)
-[![Version](https://img.shields.io/jetbrains/plugin/v/MARKETPLACE_ID.svg)](https://plugins.jetbrains.com/plugin/MARKETPLACE_ID)
-[![Downloads](https://img.shields.io/jetbrains/plugin/d/MARKETPLACE_ID.svg)](https://plugins.jetbrains.com/plugin/MARKETPLACE_ID)
 
-## Template ToDo list
-- [x] Create a new [IntelliJ Platform Plugin Template][template] project.
-- [ ] Get familiar with the [template documentation][template].
-- [ ] Adjust the [group](./gradle.properties), as well as the [id](./src/main/resources/META-INF/plugin.xml), [name](./src/main/resources/META-INF/plugin.xml), and [sources package](./src/main/kotlin).
-- [ ] Adjust the plugin [description](./src/main/resources/META-INF/plugin.xml) (see [Tips][docs:plugin-description]) and this README to describe what your plugin does.
-- [ ] Review the [Legal Agreements](https://plugins.jetbrains.com/docs/marketplace/legal-agreements.html?from=IJPluginTemplate).
-- [ ] [Publish a plugin manually](https://plugins.jetbrains.com/docs/intellij/publishing-plugin.html?from=IJPluginTemplate) for the first time.
-- [ ] Set the `MARKETPLACE_ID` in the above README badges. You can obtain it once the plugin is published to JetBrains Marketplace.
-- [ ] Set the [Plugin Signing](https://plugins.jetbrains.com/docs/intellij/plugin-signing.html?from=IJPluginTemplate) related [secrets](https://github.com/JetBrains/intellij-platform-plugin-template#environment-variables).
-- [ ] Set the [Deployment Token](https://plugins.jetbrains.com/docs/marketplace/plugin-upload.html?from=IJPluginTemplate).
-- [ ] Click the <kbd>Watch</kbd> button on the top of the [IntelliJ Platform Plugin Template][template] to be notified about releases containing new features and fixes.
+Records what happens when an AI agent (or you) debugs with the IntelliJ IDEA debugger, and shows it as a live
+timeline and a self-contained HTML report.
 
-This Fancy IntelliJ Platform Plugin is going to be your implementation of the brilliant ideas that you have.
+IntelliJ IDEA's own debugger, and its agentic debugging tools for agents such as Claude Code, do all the debugging.
+Agent Debug Recorder only **watches and records**. It never steps, evaluates or changes anything, and it never edits
+IntelliJ's settings or your agent's configuration.
+
+> **Status: preview (0.1.0).** Not yet on JetBrains Marketplace. Tested on Windows only.
+
+## What it records
+
+- **Debug sessions, pauses and breakpoints.** Every pause with its class, method, line and thread. This works with
+  any agent, or when you debug by hand.
+- **Agent tool calls (optional).** With the Claude Code hook configuration in place, every MCP tool call the agent makes
+  appears in the call log with its arguments and result.
+
+The **Agent Debug Recorder** tool window (bottom) shows the recording live. When it ends, an HTML report is written to
+the `debug-reports` folder of your project.
+
+A recording starts with the first debug session, the first agent event, or **Start Recording**. It ends with
+**Finish Recording**, or by itself after 30 seconds without a debug session or agent activity.
 
 ## Installation
 
-- Using the IDE built-in plugin system:
+Download the zip from the [latest release](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases)
+and install it with **Settings > Plugins > ⚙ > Install Plugin from Disk…**
 
-  <kbd>Settings/Preferences</kbd> > <kbd>Plugins</kbd> > <kbd>Marketplace</kbd> > <kbd>Search for "agent-debug-recorder-for-intellij"</kbd> >
-  <kbd>Install</kbd>
+Requires IntelliJ IDEA 2026.2 or later.
 
-- Using JetBrains Marketplace:
+## Recording Claude Code's tool calls (optional)
 
-  Go to [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/MARKETPLACE_ID) and install it by clicking the <kbd>Install to ...</kbd> button in case your IDE is running.
+1. In IntelliJ IDEA, **Tools > Agent Debug Recorder > Copy Claude Code Hook Configuration**.
+2. Paste it into `.claude/settings.local.json` of the project you debug (personal settings, not committed: the block
+   holds a private token). If the file already has a `hooks` section, merge the entries into it.
+3. Restart Claude Code.
 
-  You can also download the [latest release](https://plugins.jetbrains.com/plugin/MARKETPLACE_ID/versions) from JetBrains Marketplace and install it manually using
-  <kbd>Settings/Preferences</kbd> > <kbd>Plugins</kbd> > <kbd>⚙️</kbd> > <kbd>Install plugin from disk...</kbd>
+The hooks send events only to this IDE, on `127.0.0.1`, with a private token. Nothing leaves your machine. The raw
+events are also kept in `debug-reports/capture` while the plugin is a preview.
 
-- Manually:
+## Building from source
 
-  Download the [latest release](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases/latest) and install it manually using
-  <kbd>Settings/Preferences</kbd> > <kbd>Plugins</kbd> > <kbd>⚙️</kbd> > <kbd>Install plugin from disk...</kbd>
-
+See [docs/local-commands.md](docs/local-commands.md).
 
 ---
-Plugin based on the [IntelliJ Platform Plugin Template][template].
-
-[template]: https://github.com/JetBrains/intellij-platform-plugin-template
-[docs:plugin-description]: https://plugins.jetbrains.com/docs/intellij/plugin-user-experience.html#plugin-description-and-presentation
+Plugin based on the [IntelliJ Platform Plugin Template](https://github.com/JetBrains/intellij-platform-plugin-template).
