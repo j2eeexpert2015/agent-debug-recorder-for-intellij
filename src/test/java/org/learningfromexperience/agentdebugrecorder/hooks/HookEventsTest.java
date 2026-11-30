@@ -1,20 +1,19 @@
 package org.learningfromexperience.agentdebugrecorder.hooks;
 
-import org.junit.Test;
-import org.learningfromexperience.agentdebug.report.format.Json;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class HookEventsTest {
+class HookEventsTest {
 
     @Test
-    public void parsesPostToolUse() {
+    void parsesPostToolUse() {
         HookEvent event = HookEvents.parse("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\","
                 + "\"cwd\":\"C:\\\\work\\\\demo\",\"tool_name\":\"mcp__idea__xdebug_resume\",\"tool_use_id\":\"t1\","
                 + "\"tool_input\":{\"session\":\"App\"},\"tool_response\":[{\"type\":\"text\",\"text\":\"ok\"}],"
@@ -30,34 +29,37 @@ public class HookEventsTest {
     }
 
     @Test
-    public void toleratesMissingFields() {
+    void toleratesMissingFields() {
         HookEvent event = HookEvents.parse("{}");
         assertEquals("", event.event());
         assertTrue(event.toolInput().isEmpty());
     }
 
     @Test
-    public void findsTheProjectOfTheWorkingFolder() {
+    @DisplayName("U-14: the project whose folder holds the agent's working folder; the deepest one when nested")
+    void findsTheProjectOfTheWorkingFolder() {
         List<String> bases = Arrays.asList("C:/work/demo", "C:/work/demo/sub", null, "C:/other");
-        assertEquals(0, HookEvents.projectIndex("C:\\Work\\demo", bases));
-        assertEquals(1, HookEvents.projectIndex("c:\\work\\demo\\sub\\module", bases));
-        assertEquals(3, HookEvents.projectIndex("C:/other/", bases));
-        assertEquals(-1, HookEvents.projectIndex("C:/elsewhere", bases));
-        assertEquals(-1, HookEvents.projectIndex("C:/work/demonstration", bases));
-        assertEquals(0, HookEvents.projectIndex("D:/anything", List.of("C:/only")));
-        assertEquals(0, HookEvents.projectIndex(null, List.of("C:/only")));
+        assertEquals(0, HookEvents.projectIndex("C:\\Work\\demo", bases, true));
+        assertEquals(1, HookEvents.projectIndex("c:\\work\\demo\\sub\\module", bases, true));
+        assertEquals(3, HookEvents.projectIndex("C:/other/", bases, true));
+        assertEquals(-1, HookEvents.projectIndex("C:/elsewhere", bases, true));
+        assertEquals(-1, HookEvents.projectIndex("C:/work/demonstration", bases, true));
     }
 
     @Test
-    public void claudeCodeConfigIsValidJson() {
-        String config = HookConfig.claudeCode(51234, "secret");
-        Map<String, Object> hooks = Json.obj(Json.obj(Json.parse(config)).get("hooks"));
-        assertTrue(hooks.containsKey("PostToolUse"));
-        Map<String, Object> group = Json.obj(Json.arr(hooks.get("PostToolUse")).get(0));
-        assertEquals("mcp__.*", group.get("matcher"));
-        Map<String, Object> hook = Json.obj(Json.arr(group.get("hooks")).get(0));
-        assertEquals("http", hook.get("type"));
-        assertEquals("http://127.0.0.1:51234/agent-debug-recorder/hook", hook.get("url"));
-        assertEquals("secret", Json.obj(hook.get("headers")).get(HookServer.TOKEN_HEADER_DISPLAY));
+    @DisplayName("U-14 / D2: a folder that is not open is never given to the only open project (privacy)")
+    void unmatchedFolderIsRejectedEvenWithOneProject() {
+        assertEquals(-1, HookEvents.projectIndex("D:/anything", List.of("C:/only"), true));
+        assertEquals(-1, HookEvents.projectIndex(null, List.of("C:/only"), true));
+        assertEquals(-1, HookEvents.projectIndex("  ", List.of("C:/only"), true));
+    }
+
+    @Test
+    @DisplayName("U-14: case matters where the file system cares (Linux, macOS), not on Windows")
+    void caseRulesFollowTheOperatingSystem() {
+        List<String> bases = List.of("/home/ayan/Demo");
+        assertEquals(-1, HookEvents.projectIndex("/home/ayan/demo", bases, false));
+        assertEquals(0, HookEvents.projectIndex("/home/ayan/Demo/module", bases, false));
+        assertEquals(0, HookEvents.projectIndex("/home/ayan/demo", bases, true));
     }
 }

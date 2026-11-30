@@ -1,22 +1,22 @@
 package org.learningfromexperience.agentdebugrecorder.hooks;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 
-public class HookRequestTest {
+class HookRequestTest {
 
     private static HookRequest read(String raw, int maxBody) throws IOException {
         return HookRequest.read(new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)), maxBody);
     }
 
     @Test
-    public void readsContentLengthBody() throws IOException {
+    void readsContentLengthBody() throws IOException {
         HookRequest request = read("POST /agent-debug-recorder/hook?x=1 HTTP/1.1\r\nHost: 127.0.0.1\r\n"
                 + "X-Agent-Debug-Recorder-Token: abc\r\nContent-Length: 2\r\n\r\n{}", 100);
         assertEquals("POST", request.method());
@@ -26,13 +26,13 @@ public class HookRequestTest {
     }
 
     @Test
-    public void readsChunkedBody() throws IOException {
+    void readsChunkedBody() throws IOException {
         HookRequest request = read("POST /p HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n{\"a\r\n4\r\n\":1}\r\n0\r\n\r\n", 100);
         assertEquals("{\"a\":1}", new String(request.body(), StandardCharsets.UTF_8));
     }
 
     @Test
-    public void refusesTooLargeBody() throws IOException {
+    void refusesTooLargeBody() throws IOException {
         try {
             read("POST /p HTTP/1.1\r\nContent-Length: 50\r\n\r\n", 10);
             fail("expected 413");
@@ -42,7 +42,7 @@ public class HookRequestTest {
     }
 
     @Test
-    public void refusesEmptyRequest() throws IOException {
+    void refusesEmptyRequest() throws IOException {
         try {
             read("", 10);
             fail("expected 400");

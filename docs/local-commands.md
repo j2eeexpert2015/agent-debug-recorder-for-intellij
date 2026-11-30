@@ -2,29 +2,29 @@
 
 Repository: `C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij`. JDK 25 on `JAVA_HOME`. Gradle comes with the
 repository (`gradlew.bat`); nothing else to install. The project builds on its own: the `report` module is part of it
-(`report/ORIGIN.md`).
+(`report/ORIGIN.md`). What each test suite covers: `docs/testing.md`.
 
-## 1. Build and open a sandbox IntelliJ IDEA with the plugin (normal check of a delivery, no tests)
+## 1. Build and open a sandbox IntelliJ IDEA with the plugin
 
 `cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat runIde`
 
 The first run downloads Gradle and IntelliJ IDEA for the build (about 1–2 GB) and takes a while. The sandbox keeps its
 own settings and projects under `.intellijPlatform\sandbox` (ignored by Git).
 
-## 2. All tests and the Plugin Verifier (before a merge)
+## 2. Fast tests (plain Java, seconds)
 
-`cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat check verifyPlugin`
+`cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat fastTest :report:test`
 
-Reports: `build\reports\tests\test\index.html`, `report\build\reports\tests\test\index.html` and
-`build\reports\pluginVerifier`.
+## 3. All automatic tests (plugin, platform, report, browser)
 
-## 3. Only the report module's tests
+`cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat regressionTest`
 
-`cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat :report:test`
+The first run downloads Chromium for the browser tests once. Reports: `build\reports\tests\test\index.html`,
+`report\build\reports\tests\test\index.html`, `report\build\reports\tests\browserTest\index.html`.
 
-## 4. Build the installable zip
+## 4. Before a merge: all tests, the Plugin Verifier and the zip
 
-`cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat buildPlugin`
+`cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat regressionTest verifyPlugin buildPlugin`
 
-Result: `build\distributions\agent-debug-recorder-for-intellij-0.1.0.zip` (install with Settings > Plugins > ⚙ >
-Install Plugin from Disk…).
+Verifier report: `build\reports\pluginVerifier`. Zip: `build\distributions\agent-debug-recorder-for-intellij-0.1.0.zip`
+(install with Settings > Plugins > ⚙ > Install Plugin from Disk…).

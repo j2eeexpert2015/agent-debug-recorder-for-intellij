@@ -1,20 +1,20 @@
 package org.learningfromexperience.agentdebugrecorder.recording;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.learningfromexperience.agentdebug.report.ReportEvent.StepKind;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class StepsTest {
+class StepsTest {
 
     @Test
-    public void javaFrameTextBecomesQualifiedFrame() {
+    void javaFrameTextBecomesQualifiedFrame() {
         assertEquals("com.example.orders.OrderService.quote:24",
                 Steps.frame("quote:24, OrderService (com.example.orders)", "OrderService.java", 24));
         assertEquals("demo.App.lambda$main$0:12", Steps.frame("lambda$main$0:12, App (demo)", "App.java", 12));
@@ -23,21 +23,21 @@ public class StepsTest {
     }
 
     @Test
-    public void otherFrameTextFallsBackToFileAndLine() {
+    void otherFrameTextFallsBackToFileAndLine() {
         assertEquals("OrderService.unknown:7", Steps.frame(null, "OrderService.java", 7));
         assertEquals("OrderService.unknown:7", Steps.frame("something else", "OrderService.java", 7));
         assertEquals("Unknown.unknown:0", Steps.frame(null, null, 0));
     }
 
     @Test
-    public void shortWhereKeepsClassMethodAndLine() {
+    void shortWhereKeepsClassMethodAndLine() {
         assertEquals("OrderService.quote:24", Steps.shortWhere("com.example.orders.OrderService.quote:24"));
         assertEquals("App.main:5", Steps.shortWhere("App.main:5"));
         assertEquals("OrderService.unknown:7", Steps.shortWhere("OrderService.unknown:7"));
     }
 
     @Test
-    public void pauseDetailsUseTheReportLines() {
+    void pauseDetailsUseTheReportLines() {
         List<String> details = Steps.pauseDetails("\"main\"@1", "demo.App.main:5", "App");
         assertEquals("Thread: \"main\"@1", details.get(0));
         assertEquals("Frames: demo.App.main:5", details.get(1));
@@ -45,7 +45,7 @@ public class StepsTest {
     }
 
     @Test
-    public void toolKindsFromNames() {
+    void toolKindsFromNames() {
         assertEquals(StepKind.BREAKPOINT, Steps.kind("xdebug_set_breakpoint"));
         assertEquals(StepKind.INSPECT, Steps.kind("xdebug_evaluate_expression"));
         assertEquals(StepKind.INSPECT, Steps.kind("xdebug_get_stack_frames"));
@@ -56,7 +56,7 @@ public class StepsTest {
     }
 
     @Test
-    public void toolNameSplitsServerAndTool() {
+    void toolNameSplitsServerAndTool() {
         assertEquals(new ToolName("idea", "xdebug_resume"), ToolName.of("mcp__idea__xdebug_resume"));
         assertEquals(new ToolName("my-server", "do_it"), ToolName.of("mcp__my-server__do_it"));
         assertEquals(new ToolName(null, "Read"), ToolName.of("Read"));
@@ -64,7 +64,7 @@ public class StepsTest {
     }
 
     @Test
-    public void toolTitleAndDetails() {
+    void toolTitleAndDetails() {
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("file", "OrderService.java");
         input.put("line", 24.0);
@@ -82,14 +82,14 @@ public class StepsTest {
     }
 
     @Test
-    public void failedResults() {
+    void failedResults() {
         assertTrue(Steps.failed(Map.of("isError", true)));
         assertFalse(Steps.failed(Map.of("isError", false)));
         assertFalse(Steps.failed("text"));
     }
 
     @Test
-    public void compactJson() {
+    void compactJson() {
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("a", 1.0);
         value.put("b", List.of("x\"y", true));

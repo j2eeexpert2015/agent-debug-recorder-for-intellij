@@ -1,33 +1,88 @@
 package org.learningfromexperience.agentdebugrecorder.hooks;
 
 import org.jetbrains.annotations.NotNull;
+import org.learningfromexperience.agentdebugrecorder.setup.StrictJson;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * The Claude Code hook settings that send events to this IDE: HTTP hooks (no process is started per call) posting to
- * the recorder's loopback address with its token. Tool hooks match only MCP tools ({@code mcp__.*}), never Read, Bash
- * and the like. The user pastes this into {@code .claude/settings.json} himself; the plugin never edits that file.
+ * the recorder's loopback address with its token. Tool hooks match only the tools of IntelliJ IDEA's own MCP server
+ * (decided by Ayan, 1 Dec 2026), never Read, Bash or other MCP servers' tools. Plain Java: unit-tested without an IDE.
+ *
+ * <p>Used by Set Up Claude Code (which merges these entries into the project's {@code .claude/settings.local.json})
+ * and by Copy Claude Code Hook Configuration (the manual fallback).
  */
 public final class HookConfig {
 
-    /** Seconds Claude Code waits for the recorder; it answers at once, so this only matters if the IDE hangs. */
-    static final int TIMEOUT_SECONDS = 2;
-    static final String MCP_TOOLS = "mcp__.*";
+    /** The name IntelliJ IDEA's MCP server usually has in Claude Code; the user can change it in the setup dialog. */
+    public static final String DEFAULT_SERVER = "idea";
+    /** The hook events the recorder uses, in the order they are written. */
+    public static final List<String> EVENTS = List.of("UserPromptSubmit", "PreToolUse", "PostToolUse",
+            "PostToolUseFailure", "Stop");
+    private static final Set<String> TOOL_EVENTS = Set.of("PreToolUse", "PostToolUse", "PostToolUseFailure");
+    /** Server names as Claude Code puts them in tool names; nothing that needs escaping in a matcher. */
+    private static final Pattern SERVER_NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
     private HookConfig() {
     }
 
-    public static @NotNull String claudeCode(int port, @NotNull String token) {
-        String hook = "{ \"type\": \"http\", \"url\": \"http://127.0.0.1:" + port + HookServer.PATH + "\", "
-                + "\"headers\": { \"" + HookServer.TOKEN_HEADER_DISPLAY + "\": \"" + token + "\" }, "
-                + "\"timeout\": " + TIMEOUT_SECONDS + " }";
-        return "{\n"
-                + "  \"hooks\": {\n"
-                + "    \"UserPromptSubmit\": [ { \"hooks\": [ " + hook + " ] } ],\n"
-                + "    \"PreToolUse\": [ { \"matcher\": \"" + MCP_TOOLS + "\", \"hooks\": [ " + hook + " ] } ],\n"
-                + "    \"PostToolUse\": [ { \"matcher\": \"" + MCP_TOOLS + "\", \"hooks\": [ " + hook + " ] } ],\n"
-                + "    \"PostToolUseFailure\": [ { \"matcher\": \"" + MCP_TOOLS + "\", \"hooks\": [ " + hook + " ] } ],\n"
-                + "    \"Stop\": [ { \"hooks\": [ " + hook + " ] } ]\n"
-                + "  }\n"
-                + "}\n";
+    public static boolean validServerName(@NotNull String name) {
+        return SERVER_NAME.matcher(name).matches();
+    }
+
+    /** The matcher for one MCP server's tools: tool names are {@code mcp__<server>__<tool>}. */
+    public static @NotNull String toolMatcher(@NotNull String server) {
+        if (!validServerName(server)) throw new IllegalArgumentException("Invalid MCP server name");
+        return "^mcp__" + server + "__.*";
+    }
+
+    /** One hook handler: an HTTP POST to the receiver with the token header. */
+    public static @NotNull Map<String, Object> handler(int port, @NotNull String token) {
+        Map<String, Object> headers = new LinkedHashMap<>();
+        headers.put(HookProtocol.TOKEN_HEADER, token);
+        Map<String, Object> handler = new LinkedHashMap<>();
+        handler.put("type", "http");
+        handler.put("url", HookProtocol.url(port));
+        handler.put("headers", headers);
+        handler.put("timeout", BigDecimal.valueOf(HookProtocol.TIMEOUT_SECONDS));
+        return handler;
+    }
+
+    /**
+     * The recorder's own matcher group for each event: event name to group ({@code matcher} for tool events, and a
+     * {@code hooks} list with the one handler). Ordered like {@link #EVENTS}.
+     */
+    public static @NotNull Map<String, Map<String, Object>> groups(int port, @NotNull String token, @NotNull String server) {
+        String matcher = toolMatcher(server);
+        Map<String, Map<String, Object>> groups = new LinkedHashMap<>();
+        for (String event : EVENTS) {
+            Map<String, Object> group = new LinkedHashMap<>();
+            if (TOOL_EVENTS.contains(event)) group.put("matcher", matcher);
+            List<Object> hooks = new ArrayList<>();
+            hooks.add(handler(port, token));
+            group.put("hooks", hooks);
+            groups.put(event, group);
+        }
+        return groups;
+    }
+
+    /** The whole {@code {"hooks": …}} block, for the clipboard. */
+    public static @NotNull String claudeCode(int port, @NotNull String token, @NotNull String server) {
+        Map<String, Object> hooks = new LinkedHashMap<>();
+        for (Map.Entry<String, Map<String, Object>> entry : groups(port, token, server).entrySet()) {
+            List<Object> list = new ArrayList<>();
+            list.add(entry.getValue());
+            hooks.put(entry.getKey(), list);
+        }
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("hooks", hooks);
+        return StrictJson.write(root);
     }
 }

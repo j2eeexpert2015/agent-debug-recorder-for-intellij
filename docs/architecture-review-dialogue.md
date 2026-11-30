@@ -4,7 +4,7 @@
 **Branch:** `work/self-contained-report`  
 **Repository:** `j2eeexpert2015/agent-debug-recorder-for-intellij`  
 **Canonical path:** `docs/architecture-review-dialogue.md`  
-**Status:** Claude responded (Round 1, Section 6); awaiting ChatGPT's Round 2
+**Status:** Round 3 (Section 10) done; owner decisions recorded in Section 8 (all except D2)
 
 ## 1. Collaboration protocol
 
@@ -401,7 +401,27 @@ No decisions are recorded as accepted until owner approves. Claude should respon
 
 | Date | Finding ID | Decision | Rationale / verification | Status |
 |---|---|---|---|---|
-| | | | | Awaiting review |
+| 1 Dec 2026 | D7 / AR-10 | Overridden by owner. No small staged deliveries. v0.3 is one delivery with internal milestones M0–M7 (Section 10.9). | Owner direction, Section 9 | Decided |
+| 1 Dec 2026 | D8 | IDE UI end-to-end tests (`src/testUi`) are written in Kotlin. Test-only, never shipped; the plugin stays Java. | Starter + Driver API is Kotlin-first (Section 10.4) | Decided |
+| 1 Dec 2026 | D9 | Playwright for Java for report and browser tests; Jest not adopted. | Section 10.4 | Decided |
+| 1 Dec 2026 | AR-01 (C3) | A tool call with no reply is marked "outcome unknown" after **5 minutes**, or earlier at the end of its turn (Stop). | Provisional value; see table below | Decided, revisable |
+| 1 Dec 2026 | AR-01 / AR-03 (C1, C8) | The agent conclusion is kept up to **4 000 characters**. Longer text is cut and visibly marked (no silent truncation). | Provisional value; see table below | Decided, revisable |
+| 1 Dec 2026 | D1 / AR-01 | Lifecycle approved as in Section 10.1, with the quiet period set to **5 minutes** (not 2). | Owner; provisional value, see table below | Decided, revisable |
+| 1 Dec 2026 | D3 / AR-03 | Raw capture (the test-only copy of every hook payload) is off by default. | Owner | Decided |
+| 1 Dec 2026 | D4 / AR-08 | Clipboard setup stays for now. Owner finds it too complicated: simplifying setup is the next research item (`docs/research/agent-setup.md`, REC-18) after v0.3 starts. | Owner | Decided; improvement pending |
+| 1 Dec 2026 | D5 | Approved. The recorder never places, changes or removes breakpoints; "duplicate breakpoint changes" only means a repeated identical change is shown once in the report. | Owner | Decided |
+| 1 Dec 2026 | D10 / AR-04 | Approved, conditional on the M0 check. | Owner | Decided |
+| 1 Dec 2026 | D11 / AR-05 | Approved: an unfinished recording may be lost if the IDE closes abruptly; documented as a known limit. | Owner | Decided |
+| 1 Dec 2026 | D6 / AR-06 | Licence: **Apache License 2.0** for this repository and the Eclipse repository (the owner applies it there; this project never changes the Eclipse repository). The JetBrains plugin template this repository came from is also Apache 2.0. | Owner | Decided |
+| 1 Dec 2026 | AR-08 / REC-18 | One-click Set Up Claude Code approved: the token stays in the project's personal, git-excluded `.claude/settings.local.json` (option A); the working-agreement rule changed to "agent configuration only on request"; tool hooks only for IntelliJ's MCP server. Built first in v0.3 (drop 1). | `docs/research/agent-setup.md` | Decided; built, waiting for build and manual check |
+
+**Provisional values (revisable).** These are starting points, not proven limits. In code each one is a single named constant in one class (`RecordingLimits`, created in v0.3); `docs/handoff.md` gets the same table in M7. Change a value in both places and record the change in this log.
+
+| Value | Setting | Why this value | Revisit when |
+|---|---|---|---|
+| No-reply call → "outcome unknown" | 5 min, or end of turn | Longer than the 60 s cut-offs seen in Test B and than normal tool calls; short enough that a lost reply doesn't hold a recording open | Real runs show legitimate calls longer than 5 min |
+| Agent conclusion length | 4 000 characters, cut with a visible "… (N characters not shown)" marker | No industry standard exists for this. Test B's conclusion was about 1 800 characters, so 4 000 keeps a full conclusion with margin and keeps report and live-view size bounded. The existing 300-character limit for other values is far too short for a conclusion. | Real conclusions are regularly cut |
+| Quiet period before auto-end (D1) | 5 min after the last relevant activity, with no active debug session | Owner's choice (1 Dec 2026), longer than the 2 min first proposed, so slow builds and agent thinking time don't split one investigation | Investigations end too late or get split |
 
 Append subsequent rounds after this section; preserve history. Keep STATUS.md and handoff.md synchronized only after an actual agreed change or verified milestone.
 
@@ -443,3 +463,280 @@ Use JUnit tags, Gradle test tasks/source sets or equivalent supported grouping a
 ### 9.4 Request to Claude
 
 Review this owner clarification together with Section 7. Respond in the same dialogue file under a new Round 3 heading after Section 9. Provide an actionable implementation-and-testing plan: existing test inventory, proposed tools with official references, group/task names and exact Windows commands, test cases mapped to findings, which tests run automatically at each gate, estimated relative runtime/cost, and any real blockers. Distinguish existing tasks from proposed tasks. Identify decisions still requiring owner approval; do not treat this clarification as blanket approval of D1–D6 or begin implementation without the agreed scope. Once scope is approved, implement tests alongside fixes, not after all development is complete. Larger coherent local deliveries are explicitly acceptable.
+
+## 10. Claude response — Round 3: implementation and automated testing plan
+
+**Author:** Claude  
+**Date:** 1 December 2026  
+**Reviewed commit:** `ae444141b1421b6237e13af1f577b2d4d3cc6902` (branch `work/self-contained-report`)  
+**New evidence since Round 2:** the Test B raw capture (30 events), analysed in `docs/research/claude-code-hook-payloads.md`, which the owner adds to the repository.  
+**Status:** Plan for owner approval. Nothing is implemented. This round is the plan to build from. One more review round is only needed if the owner rejects a decision in 10.8.
+
+### 10.1 Position on Round 2 and Section 9
+
+I accept Section 9 in full. Delivery v0.3 is one coherent delivery built from independently testable components (10.3), with tests written alongside each component. It replaces ChatGPT's small staged deliveries (D7).
+
+I accept ChatGPT's Round 2 corrections. These are the points where the capture or the code changes what we do.
+
+| Finding | Response |
+|---|---|
+| AR-01 orphaned calls | Accepted; this was my error. A PreToolUse without a Post cannot block the auto-end. A pending call expires when its turn ends (Stop) or after a bounded age (provisional 5 min), and is then shown as **"outcome unknown"**, never as "failed". |
+| AR-01 qualification | Accepted. A debugger tool call qualifies an investigation even when it failed: `xdebug_*`, `get_run_configurations`, `build_project` before a launch. The opening breakpoint snapshot and unrelated MCP calls do not qualify. An explicit Start always produces a report; an empty one says it is empty. |
+| AR-01 Finish | Accepted. Finish ends the recording. Events from the same in-flight turn (same `prompt_id`) are then ignored and counted, never opening a new report. The recorder re-arms on a new prompt (new `prompt_id`), a new debug session not tied to the finished turn, or Start. |
+| AR-01 late launch | Accepted, now evidenced. Test B shows the 60 s tool failure, then a session that started after the agent gave up. Three separate step types: launch requested, launch call failed or timed out, launch observed. A launch observed within the grace joins the investigation, marked "started after the agent's call failed". After the report is final, a late launch opens a new investigation titled as a continuation. The finished report is never rewritten. |
+| AR-02 | Accepted, including the correction that `pollFirst` leaves an empty map key and the `cwd` fallback bug (an unmatched `cwd` is now rejected). Calls are keyed by `session_id` + `tool_use_id`, with `prompt_id` when present. The capture confirms that parallel calls arrive interleaved (10.6, fixture F1). |
+| AR-03 | Accepted. Raw capture is off by default, with a setting, project scope and a git-ignored folder. Filtering and structured redaction happen before anything is stored or shown. The capture proves `transcript_path` and `scratchpad_dir` carry the OS user name; both are dropped at parsing. |
+| AR-04 | Accepted. Before writing more code we run a spike: does the IDE's bundled runtime include the standard JDK HTTP server (`com.sun.net.httpserver`, module `jdk.httpserver`)? If it does and the Plugin Verifier accepts it, it replaces our hand-written parser (decision D10). Either way the receiver will: bind to 127.0.0.1; check the token and validate the request, then admit it to a bounded queue, before sending 204; return non-2xx on rejection; count rejections; apply a deadline to the whole request; and close its sockets on disposal. |
+| AR-05 | Accepted, including the stronger condition. `dispose()` no longer waits. It stops accepting new work, cancels the scheduled check and queued work, closes sockets and timers, and releases disposables. It schedules no final report. Losing an unfinished recording on abrupt shutdown is documented as best effort (decision D11); a checkpoint journal is deferred. |
+| AR-06 / Q3 | Accepted. No new outcome enum. The end reason (`Finished by you`, `Ended after quiet period`, `IDE closed`) and the agent conclusion travel as technical-detail lines (`End reason: …`, `Agent conclusion: …`), which the report format already supports. The copied module only changes how that text is shown (10.3, C9), listed in `ORIGIN.md`. Old Eclipse fixtures must still pass. |
+| AR-07 | Accepted. No new value capture. Frame text: the file and line come from the source position, which is authoritative. The method comes from the frame presentation only when it can be parsed; otherwise it is left out, never guessed. When parsing fails, the raw presentation is logged once to `idea.log`, so a real 2026.2 sample becomes a fixture. The thread label is shown as "thread (as IntelliJ shows it)", separate from our own paused/running state. |
+| AR-08, AR-09 | No change: clipboard setup stays; the tested target stays 2026.2.5. |
+| Duplicate breakpoint | Accepted. Changes are deduplicated by breakpoint identity (type + file URL + line) plus a normalised state (enabled, condition, log, suspend policy). A platform test records the real callback sequence first (P-04). |
+
+The 60 s cut-off: the capture shows three calls ending at 60.0–60.5 s whatever `timeout` the agent passed. The documented Claude Code CLI default tool timeout is about 28 hours, so the cut-off is probably on the IntelliJ side; that is unconfirmed. We change no timeouts. The recorder simply reports the failure and the later launch truthfully.
+
+### 10.2 Existing test inventory (verified at `ae44414`)
+
+| Where | Framework | Content | Runs in |
+|---|---|---|---|
+| `src/test/.../hooks/HookRequestTest`, `HookEventsTest` | JUnit 4 | 8 tests: HTTP parsing, chunked body, hook parsing, config text | `test` |
+| `src/test/.../recording/StepsTest` | JUnit 4 | 9 tests: frame regex, kinds, titles | `test` |
+| `src/test/.../recording/RecorderServiceTest` | `BasePlatformTestCase` | 1 test: debugger + hook events → one investigation → report file | `test` |
+| `report/src/test/...` (12 classes) | JUnit 5 | ~74 tests: store, app, pages, HTML writer, format, async recorder, plus `ActivityRunsTest` replaying 5 recorded Eclipse runs | `:report:test` |
+| `.github/workflows/build.yml` | GitHub Actions | `buildPlugin`, `check`, `verifyPlugin` on push to `main` and on pull requests | CI |
+
+Gaps in the existing tests:
+- No hook fixture from IntelliJ or Claude.
+- No real-socket receiver test.
+- No lifecycle test with a controllable clock: `RecorderService` calls `Instant.now()` directly and schedules on the application executor.
+- No disposal test, no JavaScript or browser test, and no UI test.
+
+### 10.3 Delivery v0.3: components
+
+The main structural change is a pure **recording core** with no platform imports. It receives normalised debugger and hook events and an injected `Clock`. It emits `ActivityEvents`. `RecorderService`, `DebugSessionTracker`, `BreakpointTracker` and the receiver become thin adapters around it. This is what makes almost every rule testable in milliseconds.
+
+| ID | Component | Findings covered |
+|---|---|---|
+| C1 | **Hook model.** Parse `error`, `is_interrupt`, `duration_ms`, `last_assistant_message`, `mcp_server.name`, `prompt_id` (optional) and both `tool_response` shapes. Drop `transcript_path` and `scratchpad_dir`. Tolerate missing and unknown fields. | Test B defects; AR-03 |
+| C2 | **Tool catalogue.** Explicit mapping by server + tool + `action`; unknown tools are OTHER. A discovery call or a failed launch never sets the report title. | REC-6; Test B mapping |
+| C3 | **Pending calls.** Keyed by session + tool ID, bounded, with orphan expiry (status "outcome unknown") and no empty map keys. | AR-01; AR-02 |
+| C4 | **Investigation lifecycle.** A state machine on an injected clock: qualification, 2-minute grace after the last relevant activity, Finish hold, re-arm, late launch, continuation. | AR-01 (D1) |
+| C5 | **Debugger observation.** Recorder-local session IDs and per-session state; source-position frames with raw-presentation fallback; separate thread label; breakpoint identity and deduplication; snapshots taken in a non-blocking read action, never on the EDT. | AR-02, AR-05, AR-07; REC-9, REC-20 |
+| C6 | **Project routing.** Strict `cwd` match, longest root wins, case-insensitive only on Windows, no fallback. | AR-02 |
+| C7 | **Receiver.** As in 10.1 AR-04, with a port-change notification and the hook-config "repair" action reusing the existing copy action. | AR-04 |
+| C8 | **Privacy.** Capture off by default with a setting; structured redaction of nested values, errors and conclusions; a bounded conclusion of about 4 000 characters. | AR-03 (D3) |
+| C9 | **Copied report module, minimal changes.** Host branding and capability flags (IntelliJ labels; Stop and source controls hidden); end reason and conclusion shown; every change listed in `ORIGIN.md`. | AR-06 (D5); Test B labels and Stop |
+| C10 | **Disposal and threading.** As in 10.1 AR-05. The panel's update timer stays on the EDT but serialises a bounded model, with the time measured in a test. | AR-05 |
+| C11 | **Live view placement.** Full live view as an editor tab plus a compact status strip in the tool window. | REC-22, REC-17 (agreed) |
+| C12 | **Test infrastructure.** Section 10.4. | Section 9 |
+
+Out of scope for v0.3:
+- value capture and stack retrieval (AR-07, REC-7)
+- automatic agent configuration (AR-08, REC-18)
+- the credential redesign (REC-19 research only)
+- Copilot, level 3, new icon (REC-16), Marketplace
+
+The licence is the owner's decision (D6) and gates distribution, not v0.3.
+
+### 10.4 Test tooling
+
+I checked these against the official sources listed in 10.10.
+
+| Layer | Tool | Why | Language |
+|---|---|---|---|
+| Unit and component | JUnit 5 (Jupiter) with `@Tag`; the existing JUnit 4 tests are migrated | Already used by `report`. The pure core has no platform dependency. | Java |
+| Platform integration | IntelliJ test framework `TestFrameworkType.Platform` (`BasePlatformTestCase`, heavy tests where a real project is needed). It runs on the JUnit Platform through the Vintage engine; the documented FAQ workarounds (`opentest4j`, JUnit 4 runtime) are added only if the spike needs them. | The official, documented path; no new framework | Java |
+| Report rendering | **Playwright for Java**, headless Chromium, loading the same `ActivityApp.shell`/`update`/HTML the plugin produces | JCEF is Chromium, so this is the closest real-browser check to the live view, and it stays in Java and JUnit. **Jest is not adopted.** It would add Node and a second toolchain to test the same JavaScript in a simulated DOM. The logic `activity-app.js` exposes can be called from Playwright with `page.evaluate`. | Java |
+| IDE UI end-to-end | **IntelliJ Starter + Driver** (`TestFrameworkType.Starter`), using the `testUi` task and source set that the Gradle plugin provides since 2.20.0. JetBrains now uses it for new UI tests instead of Remote-Robot, which gets no further development. | The official tool. It starts the real sandbox IDE with our plugin and calls our services through `@Remote` interfaces. | **Kotlin** (D8): the Starter API is Kotlin coroutines, every official example is Kotlin, and Driver is experimental. Test-only and never shipped. |
+| Agent end-to-end | Deterministic **replay** of sanitised captures through the real receiver (component suite). Live Claude runs are a manual opt-in checklist that produces a new capture, which the sanitiser turns into a fixture. | No paid or networked dependency in any automatic suite | Java |
+
+Known limits, stated now so that no result is overstated:
+- Driver is not documented to see inside JCEF. UI tests therefore check what the plugin shows through our own service (`@Remote`), including the model the panel received. Pixel-level rendering is covered by Playwright plus one manual visual check per release.
+- Driving a real Java debug session from Driver (start the debug run configuration, wait for the pause) has to be proven in the M0 spike. `UiUtil.Debugger` exists but is marked unstable. If the spike fails, the nearest deterministic layer covers it: a platform test with a test debug process, P-03. The real-debugger scenario then stays a scripted manual check, recorded as such.
+
+### 10.5 Gradle tasks and Windows commands
+
+Tasks marked *existing* exist at `ae44414`; the others are proposed.
+
+| Task | Status | Contents | Gate |
+|---|---|---|---|
+| `test` | existing; changed | Root Jupiter tests tagged `unit` and `component`, including hook replay. No IDE, no browser, no network. | G1 |
+| `:report:test` | existing | The report module's own tests plus the new IntelliJ fixtures | G1 |
+| `platformTest` | new (`intellijPlatformTesting.testIde`) | `BasePlatformTestCase` and heavy tests (tag `platform`) | G2 |
+| `:report:browserTest` | new | Playwright tests (tag `browser`). The first run downloads Chromium once into the Playwright cache. | G2 |
+| `testUi` | new (Gradle plugin source set) | Starter + Driver scenarios in `src/testUi/kotlin` | G3 |
+| `regressionTest` | new aggregate | `test`, `:report:test`, `platformTest`, `:report:browserTest` | G2 |
+| `releaseCheck` | new aggregate | `clean`, `regressionTest`, `testUi`, `buildPlugin`, `verifyPlugin` | G3 |
+| `check`, `buildPlugin`, `verifyPlugin`, `runIde` | existing | unchanged | CI / manual |
+
+Every task fails on a failed test. No suite skips silently: an unavailable browser or IDE fails the task with the reason. Exclusions are listed in the delivery's test report.
+
+Commands, one per line:
+
+Fast tests:
+```
+cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && gradlew.bat test :report:test
+```
+
+Platform tests:
+```
+cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && gradlew.bat platformTest
+```
+
+Browser tests:
+```
+cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && gradlew.bat :report:browserTest
+```
+
+All deterministic regression tests:
+```
+cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && gradlew.bat regressionTest
+```
+
+UI tests:
+```
+cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && gradlew.bat testUi
+```
+
+Release check:
+```
+cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && gradlew.bat releaseCheck
+```
+
+Relative cost, estimated, to be replaced by measured times after M0:
+
+| Suite | Estimated time | One-time cost |
+|---|---|---|
+| fast | under 1 min warm | — |
+| platform | 1–3 min | — |
+| browser | about 1 min | about 150 MB Chromium |
+| UI | 5–15 min | first run prepares a sandbox IDE |
+| verifier | 5–10 min | IDE downloads |
+
+### 10.6 Fixtures
+
+- **F1 `hooks/test-b-2026-11-30.jsonl`:** the real Test B capture after `CaptureSanitizer` (a test utility).
+  - It drops `transcript_path` and `scratchpad_dir`.
+  - It replaces user and machine paths with placeholders.
+  - Demo source text is kept, because it is the public demo repository.
+  - It contains: interleaved parallel calls, both response shapes, three 60 s failures and a Stop carrying a conclusion.
+- **F2 synthetic fixtures** for cases the capture lacks: Pre without Post, `is_interrupt`, missing `prompt_id`, unknown event and fields, malformed JSON, oversized body, a `cwd` from another project, two Claude sessions, and a hostile string (`</script><img onerror>`, quotes, U+2028) in a prompt, an error and a conclusion.
+- **F3:** a second real capture with frames, variables, evaluate and step tools, from the warm-build Test B rerun. It blocks only the final mapping rows for those tools, not the start of work.
+- **F4:** the existing Eclipse `activity-runs`, kept unchanged as the backward-compatibility set for the copied module.
+
+Raw captures are never committed; only sanitised fixtures are.
+
+### 10.7 Test catalogue mapped to findings
+
+Prefix: U unit, C component, R report (Jupiter), B browser, P platform, UI end-to-end, A agent, K packaging.
+
+| ID | Finding | Expected behaviour | Suite |
+|---|---|---|---|
+| U-01 | Test B error text | A PostToolUseFailure shows `error`; `is_interrupt` gives "interrupted", not "failed"; `duration_ms` is used | test |
+| U-02 | tool_response shapes | A JSON string and content blocks both give readable text | test |
+| U-03 | REC-6 mapping | Each F1 tool maps per the research note; `control_session` maps by action; an unknown tool is OTHER; `get_run_configurations` is never LAUNCH | test |
+| U-04 | Report title | Discovery and a failed launch don't set the title; an observed launch does | test |
+| U-05 | AR-01 qualification | An unrelated prompt gives no report; a failed debugger call gives a report; a snapshot alone gives no report | test |
+| U-06 | AR-01 grace | With a fake clock: no end while a session is active or a call is pending; end exactly 2 min after the last relevant activity; an unrelated follow-up doesn't extend it | test |
+| U-07 | AR-01 orphan | Pre without Post expires at Stop or at the age limit as "outcome unknown" and never blocks the end | test |
+| U-08 | AR-01 Finish | After Finish, same-turn events are ignored and counted; a new prompt or Start re-arms | test |
+| U-09 | Late launch (Test B) | A launch fails, then a session within the grace joins and is labelled; after finalisation a continuation opens and the old report is unchanged | test |
+| U-10 | Conclusion | Stop's message is stored attributed, bounded and redacted; it is not marked as proof; it is not overwritten by an unrelated prompt; it is labelled stale when a session starts after Stop | test |
+| U-11 | End reason | Finish, quiet period and IDE close each give the right `End reason:` line; there is no FINISHED claim without an explicit finish | test |
+| U-12 | AR-02 identity | Two sessions with the same name stay separate; one ending doesn't end the other | test |
+| U-13 | AR-02 pairing | Same `tool_use_id` in two Claude sessions don't mix; no empty map keys remain; pending calls are bounded | test |
+| U-14 | AR-02 routing | Unmatched `cwd` is rejected; the longest root wins; case rules follow the OS | test |
+| U-15 | AR-03 privacy | Parsing drops the private paths; nested secrets in input or response are masked; the conclusion is bounded | test |
+| U-16 | AR-07 frame | Source position wins; a parseable presentation gives the method; an unparseable one gives `Class:line` with no invented method | test |
+| U-17 | Thread label | Thread presentation text never changes the paused/running state | test |
+| U-18 | Duplicate breakpoint | Repeated identical changes give one step; real condition or enable changes are kept; same file names in different folders stay distinct | test |
+| U-19 | No debugger control | A static check that the plugin calls no resume, step, evaluate or stop APIs (a class-reference scan in the test) | test |
+| C-01 | AR-04 | Real loopback POST with a good token → 204 and the event recorded; bad or missing token → 401 and not recorded | test |
+| C-02 | AR-04 | 20 parallel POSTs → all recorded, none lost | test |
+| C-03 | AR-04 | Malformed JSON, oversized body, slow sender and unknown project → non-2xx, counted, deadline applied | test |
+| C-04 | AR-04 | Port conflict → falls back to a new port and notifies; disposal closes the socket (connect is refused afterwards) | test |
+| C-05 | Replay | F1 through the real receiver gives the expected step list (golden semantic check, not a byte snapshot) | test |
+| C-06 | AR-03 | With capture off no file is written; with capture on the file lands only in the configured git-ignored folder | test |
+| R-01 | AR-06 | All F4 Eclipse runs are unchanged (existing `ActivityRunsTest`) | :report:test |
+| R-02 | AR-06 | IntelliJ F1 model: the live model equals the HTML model; end reason and conclusion appear | :report:test |
+| B-01 | Labels (Test B) | The rendered live and HTML pages contain no "Eclipse", "JDT" or "stdio" text when the host is IntelliJ; the Eclipse host keeps its labels | browserTest |
+| B-02 | Stop button | Unsupported controls are absent from the DOM for IntelliJ | browserTest |
+| B-03 | AR-03 | F2 hostile strings render as text; no script runs (console and DOM checks) | browserTest |
+| B-04 | Failure and conclusion | Failed, interrupted and unknown calls look different; the conclusion block renders | browserTest |
+| B-05 | Theme | The light and dark variables apply | browserTest |
+| P-01 | Wiring | Listeners are registered; services are per project; a second project is isolated | platformTest |
+| P-02 | REC-20 / AR-05 | Breakpoint snapshot via the non-blocking read action; no deprecated read API (also `-Xlint` clean) | platformTest |
+| P-03 | Debugger events | A test debug session drives paused, resumed and stopped through the real `XDebuggerManager` listener path | platformTest |
+| P-04 | Breakpoint callbacks | Records the real add/change sequence for a conditional breakpoint; feeds U-18 | platformTest |
+| P-05 | AR-05 disposal | Project close and service dispose return promptly with queued work, cancel the check and close the receiver; nothing runs after dispose | platformTest |
+| P-06 | AR-05 unload | Dynamic unload if the harness supports it; otherwise a documented manual check | platformTest / manual |
+| UI-01 | Smoke | The sandbox IDE starts with the plugin; the tool window and strip are present | testUi |
+| UI-02 | C11 | Opening the live view opens the editor tab; only one per project | testUi |
+| UI-03 | Manual debug | A Java demo with a breakpoint: pause and resume appear in the strip and the model; Finish writes the report | testUi (if M0 proves it) |
+| UI-04 | Conditional and exception breakpoints | As UI-03 | testUi (if M0 proves it) |
+| UI-05 | Hook replay in a live IDE | F1 POSTed to the sandbox receiver; the model matches C-05 | testUi |
+| A-01 | Live agent | Claude + IntelliJ MCP on the warm demo: the report contains a real pause and a conclusion; whether Claude found the bug with evidence is judged manually, not claimed by tests | manual opt-in |
+| K-01 | Packaging | `buildPlugin` and `verifyPlugin` on 2026.2.5; clean build from a fresh checkout | releaseCheck |
+
+### 10.8 Gates
+
+| Gate | When | Who | Suites |
+|---|---|---|---|
+| G1 | Each component during development, and every delivery before reporting back | Owner runs, Claude fixes from the output | `test :report:test` |
+| G2 | Delivery acceptance | Owner | `regressionTest` |
+| G3 | Before merging to `main` or tagging a release | Owner | `releaseCheck`, then a manual checklist: P-06 if manual, the real-debugger UI cases if not automated, one visual check of the live view and report, and A-01 when a live agent run is wanted |
+| CI | Push and pull request | GitHub | existing `check` + `verifyPlugin`; `browserTest` added once stable on Windows and Linux |
+
+### 10.9 Work order inside v0.3
+
+These are milestones inside one delivery, not review rounds.
+
+- **M0: harness, sent first as a small build-only drop.** It answers questions that decide the tooling, and running it is the only thing needed from the owner before M1.
+  - Gradle tasks from 10.5.
+  - JUnit 4 → 5 migration.
+  - Playwright smoke test.
+  - Starter smoke test UI-01.
+  - Platform task with P-01.
+  - Three spikes: `jdk.httpserver` in the bundled runtime with the verifier's opinion; Driver starting a debug session; the test debug process for P-03.
+- **M1:** C1, C2, C3, C6, C8 with U-01 to U-04, U-13 to U-15, F1, F2.
+- **M2:** C4 lifecycle with U-05 to U-11, U-09 included.
+- **M3:** C5 + C10 with U-12, U-16 to U-18, P-02 to P-05.
+- **M4:** C7 receiver with C-01 to C-06.
+- **M5:** C9 report changes with R-01, R-02, B-01 to B-05, plus `ORIGIN.md`.
+- **M6:** C11 editor tab and strip with UI-02, UI-05 (and UI-03, UI-04 if M0 allows).
+- **M7:** update `STATUS.md`, `handoff.md`, `project-brief.md`, `CHANGELOG.md`, and add the test guide `docs/testing.md` (suites, commands, exclusions, manual checklist).
+
+M1–M7 ship as one delivery. Each milestone's tests ship with its code. The owner may run G1 at any milestone, and G2 once at the end.
+
+### 10.10 Blockers and decisions
+
+**Real blockers (none stops the start of work):**
+1. Driver's ability to start a debug session (M0); its fallback is in 10.4.
+2. Whether `jdk.httpserver` is available (M0); otherwise we keep and harden our own parser.
+3. Fixture F3 from the warm-build rerun, for the last mapping rows.
+
+**Decisions for the owner.** D1–D6 are as ChatGPT proposed in 7.5, with my refinements in 10.1. D7 is superseded by Section 9.
+
+| ID | Decision | Recommendation |
+|---|---|---|
+| D1 | Lifecycle | Approve 10.1 AR-01 rows: 2-minute provisional grace, orphan expiry of 5 min, Finish hold, late-launch continuation |
+| D2 | One investigation per project in v0.x, labelled; no `cwd` fallback | Approve |
+| D3 | Raw capture off by default | Approve |
+| D4 | Keep clipboard setup | Approve |
+| D5 | Host labels, hidden Stop, end-reason and conclusion lines, breakpoint deduplication | Approve |
+| D6 | Licence | Owner's choice; gates distribution, not v0.3 |
+| D8 | Kotlin for `src/testUi` only (test-only, never shipped) | Approve; the official framework requires it in practice |
+| D9 | Playwright (Java) for browser tests; Jest not adopted | Approve |
+| D10 | Replace the hand-written HTTP parser with the JDK HTTP server if the M0 spike passes | Approve, conditional on the spike |
+| D11 | Best-effort loss of an unfinished recording on abrupt shutdown, documented; checkpoint deferred | Approve |
+
+The owner records approvals in Section 8. Implementation starts at M0 once D1–D5 and D8–D11 are approved; D6 stays open.
+
+**Official sources checked on 1 December 2026:**
+- JetBrains: [Integration tests intro](https://plugins.jetbrains.com/docs/intellij/integration-tests-intro.html) (Starter is JUnit 5 only; `testUi` task since Gradle plugin 2.20.0)
+- JetBrains: [UI testing with Driver](https://plugins.jetbrains.com/docs/intellij/integration-tests-ui.html) (no JCEF coverage documented)
+- JetBrains: [API interaction](https://plugins.jetbrains.com/docs/intellij/integration-tests-api.html) (`@Remote` with a plugin ID)
+- JetBrains: [Gradle plugin types](https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-types.html) and [FAQ](https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-faq.html) (opentest4j and JUnit 4 workarounds)
+- JetBrains Platform forum, [Remote-Robot long-term support](https://platform.jetbrains.com/t/intellij-ui-test-robot-long-term-support/2139): Starter and Driver are used for new UI tests
+- Playwright: [Playwright for Java](https://playwright.dev/java/docs/intro) (1.64.0, headless by default, Windows 11+)
+- Claude Code: [hooks reference](https://code.claude.com/docs/en/hooks), checked against the F1 capture

@@ -13,6 +13,7 @@ import com.intellij.openapi.project.ProjectManager;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.learningfromexperience.agentdebugrecorder.recording.RecorderService;
+import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupService;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -27,9 +28,10 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Receives agent hook events on the loopback interface and hands each one to the recorder of the project the agent
- * works in. One receiver per IDE; its port and token are kept in the IDE's own settings (not shared, not roaming), so
- * the hook configuration a user pasted keeps working after a restart.
+ * Receives agent hook events on {@code 127.0.0.1} and hands each one to the recorder of the project the agent works in.
+ * One receiver per IDE; its port and token are kept in the IDE's own settings (not shared, not roaming), so the hook
+ * settings written by Set Up Claude Code keep working after a restart. If the saved port is taken by another program,
+ * another port is used and {@link #portChanged()} tells the startup activity to offer an update of the setup.
  *
  * <p>Never in the agent's way: every request is answered at once with 204 before the event is recorded, and the
  * agent's hook gives up after a short timeout if the IDE does not answer. Requests without the token are refused.
@@ -40,9 +42,9 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
 
     private static final Logger LOG = Logger.getInstance(HookServer.class);
 
-    public static final String PATH = "/agent-debug-recorder/hook";
+    public static final String PATH = HookProtocol.PATH;
     /** The token header as written in the hook configuration; HTTP header names are not case-sensitive. */
-    public static final String TOKEN_HEADER_DISPLAY = "X-Agent-Debug-Recorder-Token";
+    public static final String TOKEN_HEADER_DISPLAY = HookProtocol.TOKEN_HEADER;
     static final int MAX_BODY = 4 * 1024 * 1024;
     private static final int READ_TIMEOUT_MS = 3_000;
 
@@ -56,6 +58,7 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
     private ServerSocket server;
     private volatile boolean stopped;
     private volatile String problem;
+    private volatile boolean portChanged;
 
     public static @NotNull HookServer getInstance() {
         return ApplicationManager.getApplication().getService(HookServer.class);
@@ -76,14 +79,16 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
         if (server != null || stopped) return;
         try {
             if (settings.token == null || settings.token.isBlank()) settings.token = newToken();
-            ServerSocket socket = bind(settings.port);
+            int saved = settings.port;
+            ServerSocket socket = bind(saved);
             settings.port = socket.getLocalPort();
+            portChanged = saved > 0 && saved != settings.port;
             server = socket;
             problem = null;
             Thread thread = new Thread(() -> serve(socket), "Agent Debug Recorder hook receiver");
             thread.setDaemon(true);
             thread.start();
-            LOG.info("Agent Debug Recorder: hook receiver on 127.0.0.1:" + settings.port);
+            LOG.info("Agent Debug Recorder: hook receiver on " + HookProtocol.HOST + ":" + settings.port);
         } catch (IOException | RuntimeException e) {
             problem = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             LOG.warn("Agent Debug Recorder: hook receiver could not start", e);
@@ -100,6 +105,11 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
 
     public synchronized @NotNull String token() {
         return settings.token == null ? "" : settings.token;
+    }
+
+    /** True when the saved port was taken at start, so hook settings written earlier point at the old port. */
+    public boolean portChanged() {
+        return portChanged;
     }
 
     /** Why the receiver is not running, or null. */
@@ -124,9 +134,12 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
         }
     }
 
-    /** The saved port again, so pasted hook settings stay valid; any free port if it is taken. */
+    /**
+     * The saved port again, so written hook settings stay valid; any free port if it is taken. Bound to the IPv4
+     * loopback address explicitly, because the hook settings name {@code 127.0.0.1}.
+     */
     private static ServerSocket bind(int savedPort) throws IOException {
-        InetAddress loopback = InetAddress.getLoopbackAddress();
+        InetAddress loopback = InetAddress.getByAddress(HookProtocol.HOST, new byte[]{127, 0, 0, 1});
         if (savedPort > 0) {
             try {
                 return new ServerSocket(savedPort, 50, loopback);
@@ -207,6 +220,7 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
         }
         Project project = open[index];
         if (project.isDisposed()) return;
+        ClaudeSetupService.getInstance(project).hookReceived();
         RecorderService.getInstance(project).hook(body, event);
     }
 

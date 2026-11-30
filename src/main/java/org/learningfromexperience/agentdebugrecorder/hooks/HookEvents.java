@@ -15,6 +15,8 @@ import java.util.Map;
  */
 public final class HookEvents {
 
+    private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+
     private HookEvents() {
     }
 
@@ -31,16 +33,21 @@ public final class HookEvents {
 
     /**
      * The index of the project the agent works in: the one whose base folder contains {@code cwd} (the deepest one
-     * when folders are nested). Without a match, the only open project when there is exactly one; otherwise -1.
-     * Folder names are compared without regard to case and slash direction (Windows).
+     * when folders are nested); -1 when none does. An agent working in a folder that is not open in this IDE is never
+     * routed to some other project (decision D2, 1 Dec 2026: before, the only open project took it). Folder names are
+     * compared without regard to slash direction, and without regard to case on Windows only.
      */
     public static int projectIndex(@Nullable String cwd, @NotNull List<String> basePaths) {
+        return projectIndex(cwd, basePaths, WINDOWS);
+    }
+
+    static int projectIndex(@Nullable String cwd, @NotNull List<String> basePaths, boolean ignoreCase) {
         int best = -1;
         int bestLength = -1;
         if (cwd != null && !cwd.isBlank()) {
-            String folder = normal(cwd);
+            String folder = normal(cwd, ignoreCase);
             for (int i = 0; i < basePaths.size(); i++) {
-                String base = basePaths.get(i) == null ? null : normal(basePaths.get(i));
+                String base = basePaths.get(i) == null ? null : normal(basePaths.get(i), ignoreCase);
                 if (base == null || base.isEmpty()) continue;
                 boolean inside = folder.equals(base) || folder.startsWith(base + "/");
                 if (inside && base.length() > bestLength) {
@@ -49,12 +56,12 @@ public final class HookEvents {
                 }
             }
         }
-        if (best < 0 && basePaths.size() == 1) return 0;
         return best;
     }
 
-    private static String normal(String path) {
-        String p = path.strip().replace('\\', '/').toLowerCase(Locale.ROOT);
+    private static String normal(String path, boolean ignoreCase) {
+        String p = path.strip().replace('\\', '/');
+        if (ignoreCase) p = p.toLowerCase(Locale.ROOT);
         while (p.length() > 1 && p.endsWith("/")) p = p.substring(0, p.length() - 1);
         return p;
     }

@@ -20,4 +20,9 @@ its own, without the Eclipse project.
 
 ## Changes made here since the copy
 
-None.
+| Date | File | Change | Why |
+|---|---|---|---|
+| 1 Dec 2026 | `report/build.gradle.kts` (not a copied file) | Playwright test dependency; `test` excludes the tag `browser`; new task `browserTest` runs it | Browser tests of the page and report (`docs/testing.md`) |
+| 1 Dec 2026 | `src/test/java/.../activity/ActivityBrowserTest.java` (new, not in Eclipse) | Renders the report and the live view in headless Chromium; checks no script errors and that typed text never becomes HTML or script | Same reason; a candidate to copy back to Eclipse by hand |
+
+No copied file has been changed.

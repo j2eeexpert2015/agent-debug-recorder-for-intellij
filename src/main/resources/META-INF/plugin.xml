@@ -9,7 +9,9 @@
         <ul>
             <li>Watches debug sessions, pauses (file, line, method, thread) and breakpoint changes. It never steps,
             evaluates or changes anything in the debugger.</li>
-            <li>Optionally receives Claude Code hook events, so every agent tool call appears in the call log.</li>
+            <li>Optionally receives Claude Code hook events, so every call to IntelliJ IDEA's MCP tools appears in the
+            call log. <b>Set Up Claude Code</b> writes the hooks into the project's personal Claude Code settings after
+            showing exactly what changes.</li>
             <li>Writes the report to the <code>debug-reports</code> folder of the project.</li>
         </ul>
     ]]></description>
@@ -47,6 +49,13 @@
             <action id="AgentDebugRecorder.OpenReports"
                     class="org.learningfromexperience.agentdebugrecorder.actions.OpenReportsFolderAction"
                     icon="AllIcons.Actions.MenuOpen"/>
+            <separator/>
+            <action id="AgentDebugRecorder.SetUpClaude"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.SetUpClaudeCodeAction"
+                    icon="AllIcons.General.Settings"/>
+            <action id="AgentDebugRecorder.RemoveClaudeSetup"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.RemoveClaudeCodeSetupAction"
+                    icon="AllIcons.Actions.GC"/>
             <action id="AgentDebugRecorder.CopyClaudeHooks"
                     class="org.learningfromexperience.agentdebugrecorder.actions.CopyClaudeHookConfigAction"
                     icon="AllIcons.Actions.Copy"/>
