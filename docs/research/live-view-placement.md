@@ -1,6 +1,8 @@
 # Research: where the live view goes (full view in an editor tab)
 
-*1 Dec 2026. Decision asked for: option C, full live view in an editor tab plus a compact status strip in the tool
+*1 Dec 2026. Built in v0.3 drop 3 (zip v0.3-7): `RecordingVirtualFile`, `RecordingFileEditorProvider`, `RecordingFileEditor`, `LiveView`, `RecorderStatusPanel`, `OpenFullViewAction`; opens by itself on start (registry key `agent.debug.recorder.open.on.start`, on by default). Layout checked at the editor-tab sizes with `docs/tools/ide-view-simulator.html` and browser test BR-04.*
+
+*Decision asked for: option C, full live view in an editor tab plus a compact status strip in the tool
 window. Ayan agreed to C on 1 Dec 00:11, subject to this research.*
 
 ## Problem

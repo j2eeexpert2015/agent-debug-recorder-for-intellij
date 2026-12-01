@@ -23,9 +23,15 @@ public final class HookConfig {
 
     /** The name IntelliJ IDEA's MCP server usually has in Claude Code; the user can change it in the setup dialog. */
     public static final String DEFAULT_SERVER = "idea";
-    /** The hook events the recorder uses, in the order they are written. */
+    /**
+     * The hook events the recorder uses, in the order they are written. SessionEnd, StopFailure and Notification
+     * (v0.3-16, docs/research/agent-lifecycle.md) tell the live view when the agent's session ends, its turn fails on
+     * an API error, or it waits for the user. All accept HTTP hooks; SessionStart does not, so it is not used.
+     */
     public static final List<String> EVENTS = List.of("UserPromptSubmit", "PreToolUse", "PostToolUse",
-            "PostToolUseFailure", "Stop");
+            "PostToolUseFailure", "Stop", "StopFailure", "Notification", "SessionEnd");
+    /** Only the notifications that say the agent waits for the user; Claude Code has many others. */
+    public static final String NOTIFICATION_MATCHER = "permission_prompt|idle_prompt";
     private static final Set<String> TOOL_EVENTS = Set.of("PreToolUse", "PostToolUse", "PostToolUseFailure");
     /** Server names as Claude Code puts them in tool names; nothing that needs escaping in a matcher. */
     private static final Pattern SERVER_NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
@@ -65,6 +71,7 @@ public final class HookConfig {
         for (String event : EVENTS) {
             Map<String, Object> group = new LinkedHashMap<>();
             if (TOOL_EVENTS.contains(event)) group.put("matcher", matcher);
+            else if (event.equals("Notification")) group.put("matcher", NOTIFICATION_MATCHER);
             List<Object> hooks = new ArrayList<>();
             hooks.add(handler(port, token));
             group.put("hooks", hooks);

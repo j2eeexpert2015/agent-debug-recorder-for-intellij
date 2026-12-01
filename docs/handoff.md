@@ -40,8 +40,8 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
   (`^mcp__idea__.*` by default). Copy Claude Code Hook Configuration (manual fallback) uses the same entries.
 - `recording/RecorderService`: one per project. It turns everything into the shared report events on one background
   thread: the `ActivityStore` for the live view and the `HtmlReportWriter` for the report get the same events.
-  Recording starts with a debug session, an agent event or Start Recording, and ends with Finish Recording or after
-  30 s without a session or event (to change in v0.3: decision D1). Raw hook payloads go to
+  Recording starts with your prompt to Claude Code and writes the report at each answer of Claude, with the program's
+  status; a reply in the same Claude conversation continues it, SessionEnd or Mark as Finished ends it (v0.3-28, REC-62). Raw hook payloads go to
   `debug-reports/capture/claude-hooks-<date>.jsonl` (to be off by default in v0.3: D3).
 - `ui/ActivityPanel`: JCEF page from `ActivityApp.shell`, updated with `ActivityApp.update` when the store changes.
 - Format rules taken from the report module: a pause is a `STOP` step "Paused at Class.method:line" with `Thread:` and
@@ -75,6 +75,84 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 
 ## 5. In flight
 
+**v0.3-16: the agent's lifecycle** (docs/research/agent-lifecycle.md). New hooks SessionEnd, StopFailure, Notification;
+`AgentLifecycle` (reducer), `RecorderService.agentLifecycle()`/`finishAfterAgent()`, status line in activity-app.js,
+startup offers to update old setups. To check: Set Up Claude Code again (or accept the update), restart Claude, run
+the BatchDiscountApp prompt, then `/clear` while the program is still paused: the live view shows SESSION ENDED and the
+recording ends when the program ends. Esc: not detected (no mod, Ayan 17:00).
+
+**v0.3-15: two fixes to the tabs (`agent-view.js`).** (1) The message arrow in the Communication tab stopped short
+(Ayan's screenshot, 16:34): the page keeps a drawn arrow while the message is the same, so after the diagram moved or
+changed size (tab switch, tool window resized) it pointed at the old place. Now the arrow is dropped and drawn again
+whenever the diagram is not where it was; this also fixes the same case in the one-page view. (2) Found while testing
+(1) with a real report from `ActivityApp`: in a saved report the page drew before the tab script ran, so the report
+showed no tabs. The tab script now draws once when it loads. Test BR-07.
+
+**v0.3-14 (`agent-debug-recorder-v0.3-14.zip`): tabs like the Profiler, the view at the bottom, Open in Editor / Separate Window.**
+- Tabs: since v0.3-26 the Eclipse page's own (in `activity-app.js`, REC-58); `agent-view.js/.css` removed. Default Tabs in IntelliJ; One page / Tabs switch.
+- Tool window: `ToolWindowView` (strip + `ActivityPanel` once there is a recording); `LiveView.openOnStart` shows it.
+- `OpenInEditorAction` (replaces `OpenFullViewAction`, deleted by the command), `OpenInSeparateWindowAction`,
+  `LiveViewWindow` (non-modal DialogWrapper). Research: docs/research/live-view-window.md.
+- Checked by the assistant in Chrome: each tab with three recorded runs at 1300x280, 855x520, 1023x418, 1600x900,
+  510x418; no script error, nothing cut off.
+- Still parked: the page fixes not covered by the Eclipse layout (list in the chat of 1 Dec 15:32), SessionEnd and Esc.
+
+**v0.3-13 (`agent-debug-recorder-v0.3-13.zip`): the Eclipse layout of 1 Dec and the conclusion headings.**
+- Page synced to Eclipse `e3d030d` (branch `work/layout-change`, with #5); IntelliJ changes kept; see report/ORIGIN.md.
+  Checked by the assistant in Chrome with four recorded runs at 510, 700, 855, 1023, 1363 and 1918 px: no script
+  error, nothing cut off, no sideways scrolling (one rule added for 510 px).
+- Theme: report written in IntelliJ's look, live view follows a theme change (REC-46).
+- Conclusion headings (REC-47).
+- The parked page fixes (saved outside the repo) are checked one by one against the new layout next.
+
+**v0.3-11 (`agent-debug-recorder-v0.3-11.zip`), from the 1 Dec 13:41 run (DebuggingDemoApplication-v2, order
+confirmation).** v0.3-10 confirmed there: every breakpoint at start, merged breakpoint lines, late launch, JVM
+variables in Spring Boot.
+- Conclusion keeps every turn's reply (REC-41); background-task message is not a prompt (REC-42).
+- Call stack folds JDK and framework frames (REC-43); `$` kept in generated names, java.time and UUID values
+  (REC-44).
+- To check: `regressionTest` (new J-03, U-34–U-36, R-13); the order scenario again, then "stop the debug session" as
+  a follow-up: the conclusion must still start with the analysis.
+
+**v0.3-10 (`agent-debug-recorder-v0.3-10.zip`), from the 1 Dec 10:49 run of v0.3-9.** That run confirmed the JVM
+route (method, frames, variables), the merge of breakpoint changes into the agent's call, the late-launch line and
+Remove Claude Code Setup (file left as `{}`).
+- Plain values for BigDecimal, BigInteger, boxed primitives and enums (`KnownValues`, REC-36).
+- "Relocated line breakpoint to …" for a moved breakpoint (REC-37).
+- Every breakpoint at start, by kind, disabled marked (REC-38): IntelliJ's own exception breakpoints now show.
+- Live view count of breakpoints fixed for the merged changes (REC-39); one function in `activity-app.js`, on top of
+  the drop 3 page (the parked page fixes are not in it).
+- To check: `regressionTest` (new J-01, J-02, U-32, U-33, R-12, BR-05); scenario 1 again: `rate` 0.05,
+  `merchandiseTotal=175.00`, "Breakpoints at start" listing the exception breakpoints, Preparation counting the
+  agent's breakpoints.
+
+**v0.3 combined drop (`agent-debug-recorder-v0.3-9.zip`): the remaining v0.3 features in one drop.**
+
+- Receiver on the JDK `HttpServer` (D10; `HookRequest` removed), off switch `agent.debug.recorder.receiver.enabled`
+  (restart). Capture files redacted (`CaptureRedaction`). README "Security and privacy" (REC-19 done).
+- Pauses: call stack (20 frames) and top-frame variables from the JVM (REC-7); Java debugger found with retries for
+  10 s, logged in `idea.log` as "Agent Debug Recorder" (REC-35).
+- Steps: titles for six more tools (REC-33); the agent's set/remove breakpoint call holds IntelliJ's added/changed
+  lines; late launch labelled (REC-32).
+- Tool window strip: Recent reports (REC-31). Browser tests: Chromium only (REC-34).
+- Not in this drop: the parked live-view page fixes (`activity-app.js`/`.css`, BR-04 sizes 700 and 855), REC-30, and
+  the Kotlin UI tests (Starter + Driver), which get their own drop.
+- To check: `regressionTest` (new: H-01, H-02, C-01–C-03, UI-02, UI-03, U-30, U-31, R-10, R-11); `runIde` and scenario
+  1: pause with "Frames: … < …" and the variables table; set-breakpoint step with "Seen in the IntelliJ debugger:";
+  Recent reports in the strip; then `findstr "Agent Debug Recorder"` on the sandbox `idea.log`.
+
+**v0.3 drop 3 (`agent-debug-recorder-v0.3-7.zip`): live view in an editor tab, page layout for IDE sizes.**
+
+- Open in Editor (was Open Full View; Tools > Agent Debug Recorder, and the tool window's title bar) opens the live view as an editor tab;
+  it also opens by itself when an investigation starts, without taking the keyboard focus (registry key
+  `agent.debug.recorder.open.on.start`). Double-click the tab to maximize; drag it out for its own window.
+- The tool window is a status strip: Not recording / Recording · title, where the program is paused, Open full view.
+- The page: conclusion first (top of the right column), nothing cut off from 510×418 to 1918×968, Markdown tables and
+  code blocks in the conclusion, failed calls FAILED, a failed launch not shown as a running program. Checked with
+  `docs/tools/ide-view-simulator.html` and BR-04.
+- Still open from the 1 Dec runs: JVM method route (needs the `idea.log` lines), plain titles for six more tools,
+  variables read while paused shown in the pause, Set/added/changed merged, late launch labelled.
+
 **v0.3 drop 2 (`agent-debug-recorder-v0.3-4.zip`): the ten report defects of the 1 Dec rerun, and the recording
 rules.**
 
@@ -91,12 +169,17 @@ rules.**
 | Steps in the order results came back | Running from `PreToolUse`, completed by the result |
 | Effort not shown | From `effort.level`, shown with the request |
 
-Recording rules (Section 8 provisional values): quiet period 5 minutes; a call with no reply for 5 minutes is closed as
-"outcome unknown"; a conversation with no debugging writes no report (unless started by you); raw capture off by
-default (registry key `agent.debug.recorder.capture.hooks`; Help > Find Action > Registry). The values are in
-`RecordingLimits`. After **Finish Recording**, the rest of the agent's turn (same `prompt_id`) is ignored, not
-turned into a new report; a new prompt or Start records again. Closing the project no longer waits to write a report
-(decision D11, best effort).
+Recording rules (v0.3-25, Ayan 1 Dec: "Claude starts, we start; Claude answers, we stop"): your prompt starts a
+recording; each answer of Claude (Stop) writes the report, in place, with "When Claude answered: program ..." as its
+last step; a reply in the same conversation (hook `session_id`) continues it; a prompt from another conversation starts
+a new one; debugging without a prompt is not recorded. A call with no reply for 5 minutes is closed as "outcome unknown"; a
+conversation with no debugging writes no report; only explicit signals end an investigation (v0.3-28, REC-62): Claude Code's
+SessionEnd ("Investigation ended (SessionEnd - clear)", the reason as sent) and Mark as Finished ("Investigation ended
+(from recorder - Mark as Finished)"); the report is written once more, FINISHED if Claude answered, ENDED if not. A
+prompt from another conversation without a SessionEnd only starts a new investigation; the last one stays as written at
+Claude's answer. Until it ends, a report says CLAUDE ANSWERED, not FINISHED (REC-60); raw capture off by default (registry key
+`agent.debug.recorder.capture.hooks`). The values are in `RecordingLimits`. Closing the project does not wait (D11):
+the report is as written at Claude's last answer.
 
 To check:
 
@@ -116,6 +199,11 @@ To check:
 - The sandbox, its MCP setup and the receiver's port and token are per machine: run Set Up Claude Code there.
 
 ## 6. Not checked by the assistant
+
+v0.3-9: compilation of `HookServer`, `JvmPauseWatcher`, `RecorderService`, `RecorderStatusPanel` and the platform tests
+against the IDE (only `Steps`, `CaptureRedaction` and `RecentReports` were compiled and tried in plain Java);
+`installChromium` on Windows; the receiver switch and recent-reports links in the sandbox.
+
 
 The assistant did not build or run anything (Ayan runs builds). Not yet confirmed for v0.3 drop 2: compilation; that
 the Java plugin's optional descriptor loads in the light test project (R-01 depends on it); `Registry.is` with the

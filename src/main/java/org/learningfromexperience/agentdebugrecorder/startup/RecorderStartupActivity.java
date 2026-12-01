@@ -30,11 +30,13 @@ public final class RecorderStartupActivity implements ProjectActivity {
     public @Nullable Object execute(@NotNull Project project, @NotNull Continuation<? super Unit> continuation) {
         HookServer server = HookServer.getInstance();
         server.ensureStarted();
-        if (server.running() && server.portChanged()
-                && ClaudeSetupService.getInstance(project).inspect(server.port(), server.token())
+        // A setup that points at an old port, or lacks hooks a newer version uses (v0.3-16: SessionEnd, StopFailure,
+        // Notification), is offered an update; the file is never rewritten without asking.
+        if (server.running() && ClaudeSetupService.getInstance(project).inspect(server.port(), server.token())
                 == ClaudeHookSettings.State.NEEDS_UPDATE) {
+            String message = AgentDebugRecorderBundle.message(server.portChanged() ? "setup.port.changed" : "setup.hooks.outdated");
             NotificationGroupManager.getInstance().getNotificationGroup("Agent Debug Recorder")
-                    .createNotification(AgentDebugRecorderBundle.message("setup.port.changed"), NotificationType.WARNING)
+                    .createNotification(message, NotificationType.WARNING)
                     .addAction(NotificationAction.createSimpleExpiring(
                             AgentDebugRecorderBundle.message("setup.port.changed.action"),
                             () -> ClaudeSetupFlow.configure(project)))

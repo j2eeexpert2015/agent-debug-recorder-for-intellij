@@ -134,7 +134,7 @@ public final class HtmlReportWriter implements DebugReportListener {
                 start(inv), zone, taken);
         taken.add(file);
         if (file.getParent() != null) Files.createDirectories(file.getParent());
-        Files.writeString(file, ActivityApp.report(inv, store.droppedEvents(), zone, projectName), StandardCharsets.UTF_8);
+        Files.writeString(file, ActivityApp.report(inv, store.droppedEvents(), zone, projectName, IdeLook.dark()), StandardCharsets.UTF_8);
         written.add(file);
         if (keepEvents && events.containsKey(id)) Files.write(eventsFile(file), events.get(id), StandardCharsets.UTF_8);
     }

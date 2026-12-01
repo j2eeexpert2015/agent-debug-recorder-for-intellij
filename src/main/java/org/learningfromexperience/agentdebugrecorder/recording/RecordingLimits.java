@@ -11,9 +11,12 @@ import java.time.Duration;
  */
 public final class RecordingLimits {
 
-    /** A recording ends by itself after this long with no debug session and no relevant activity (D1). */
+    /**
+     * A debug session that starts within this long after the agent's launch call failed is explained as that launch,
+     * started late (D1; until v0.3-25 also the quiet period that ended a recording, which Claude's answer does now).
+     */
     public static final Duration QUIET = Duration.ofMinutes(5);
-    /** A tool call with no reply for this long is shown as "outcome unknown" when the recording ends. */
+    /** A tool call with no reply for this long is closed as "outcome unknown". */
     public static final Duration NO_REPLY = Duration.ofMinutes(5);
     /** The agent's conclusion is kept up to this many characters; longer text is cut with a visible marker. */
     public static final int CONCLUSION_MAX_CHARS = 4000;

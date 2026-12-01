@@ -17,8 +17,9 @@ import java.util.stream.Stream;
 
 /**
  * The recorder inside a light test project: debugger and hook input become one investigation, which the live view's
- * store shows and the report writer writes as HTML. Each test ends the investigation it opened (the light project,
- * and so the recorder, is shared between tests).
+ * store shows and the report writer writes as HTML at each answer of Claude. An investigation starts with a prompt and
+ * stays open for a reply; {@code setUp} forgets whatever an earlier test left open (the light project, and so the
+ * recorder and its store, is shared between tests).
  */
 public class RecorderServiceTest extends BasePlatformTestCase {
 
@@ -44,13 +45,41 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         return investigation;
     }
 
+    /** A prompt in Claude conversation {@code s1}, the one the tests use unless they say otherwise. */
+    private void prompt(String text) {
+        prompt("s1", text);
+    }
+
+    private void prompt(String session, String text) {
+        hook("{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"" + session + "\",\"prompt\":\"" + text + "\"}");
+    }
+
+    private void stop(String answer) {
+        hook("{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\",\"last_assistant_message\":\"" + answer + "\"}");
+    }
+
+    /** Leaves the open investigation the way the recorder does for a prompt from another conversation, and returns it. */
+    private ActivityStore.Investigation closeByAnotherConversation() throws Exception {
+        recorder.awaitRecorded();
+        String id = current().id();
+        prompt("s-other", "Something else");
+        recorder.awaitRecorded();
+        return recorder.store().investigations().stream().filter(i -> i.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    private static ActivityStore.Step step(ActivityStore.Investigation investigation, String titleStart) {
+        return investigation.steps().stream().filter(s -> s.title().startsWith(titleStart)).findFirst()
+                .orElseThrow(() -> new AssertionError("no step \"" + titleStart + "...\" in " + investigation.steps().stream()
+                        .map(ActivityStore.Step::title).toList()));
+    }
+
     private List<Path> reports() throws Exception {
         try (Stream<Path> files = Files.list(folder)) {
             return files.filter(f -> f.getFileName().toString().endsWith(".html")).toList();
         }
     }
 
-    /** R-01: without a Java debugger, the method of a pause is read from the code, never from the frame text alone. */
+    /** R-01: without a Java debugger, the method of a pause is read from the code; Claude's answer writes the report. */
     public void testDebuggerAndHookEventsBecomeOneInvestigationWithReport() throws Exception {
         VirtualFile file = myFixture.configureByText("OrderService.java", """
                 package com.example.orders;
@@ -61,7 +90,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
                 }
                 """).getVirtualFile();
 
-        hook("{\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"Why is the total wrong?\"}");
+        prompt("Why is the total wrong?");
         recorder.sessionStarted("OrdersApplication");
         recorder.paused("OrdersApplication", file, 4, "frame text in a format nobody knows",
                 "\"main\"@1 in group \"main\": RUNNING");
@@ -69,26 +98,26 @@ public class RecorderServiceTest extends BasePlatformTestCase {
                 + "\"tool_use_id\":\"t1\",\"tool_input\":{\"action\":\"RESUME\"}}");
         hook("{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"mcp__idea__xdebug_control_session\","
                 + "\"tool_use_id\":\"t1\",\"tool_input\":{\"action\":\"RESUME\"},\"tool_response\":\"resumed\"}");
-        recorder.sessionStopped("OrdersApplication");
-        recorder.finishByUser();
+        stop("The quantity is doubled.");
         recorder.awaitRecorded();
 
         ActivityStore.Investigation investigation = current();
-        assertTrue(investigation.finished());
+        assertFalse("open for your reply", investigation.finished());
         assertEquals("Why is the total wrong?", investigation.request());
-        ActivityStore.Step pause = investigation.steps().stream()
-                .filter(s -> s.title().startsWith("Paused at")).findFirst().orElseThrow();
+        ActivityStore.Step pause = step(investigation, "Paused at");
         assertEquals("Paused at OrderService.quote:4", pause.title());
         assertTrue(pause.details().contains("Thread: main"));
         assertTrue(pause.details().contains("Frames: com.example.orders.OrderService.quote:4"));
         assertTrue(pause.details().contains(
-                "Method: quote, from the source code at line 4 (not a Java debug session, so the running program is not asked)"));
+                "Method: quote, from the source code at line 4 (not a Java debug session)"));
         assertTrue(investigation.steps().stream().anyMatch(s -> s.title().equals("Resume the program")));
+        step(investigation, "When Claude answered: program paused at OrderService.quote:4");
         assertEquals(1, reports().size());
+        assertTrue(Files.readString(reports().get(0)).contains("\"outcome\":\"FINISHED\""));
         assertFalse("capture is off by default", Files.exists(folder.resolve("capture")));
     }
 
-    /** R-02: Test B of 1 Dec 2026, replayed: conclusion, FINISHED, order, kinds, error text and effort. */
+    /** R-02: Test B of 1 Dec 2026, replayed: Claude's answer, the calls in order, error text and effort. */
     public void testReplayOfTestBGivesTheAgentsConclusionAndTheCallsInOrder() throws Exception {
         Registry.get(RecorderService.CAPTURE_KEY).setValue(true, getTestRootDisposable());
         List<String> lines;
@@ -109,15 +138,14 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         recorder.awaitRecorded();
 
         ActivityStore.Investigation investigation = current();
-        assertEquals("FINISHED", investigation.outcome());
         assertNotNull(conclusion);
-        assertEquals(conclusion.strip(), investigation.conclusion());
+        assertEquals(Steps.messageTitle(true, conclusion), step(investigation, "Claude: ").title());
         assertEquals("medium", investigation.effort());
 
-        List<String> agentCalls = investigation.steps().stream()
-                .filter(s -> !s.title().startsWith("Breakpoints at start") && !s.title().startsWith("Debug session")
-                        && !s.title().startsWith("Program ended"))
-                .map(ActivityStore.Step::title).toList();
+        List<String> agentCalls = investigation.steps().stream().map(ActivityStore.Step::title)
+                .filter(t -> !t.startsWith("Breakpoints at start") && !t.startsWith("Debug session") && !t.startsWith("Program ended")
+                        && !t.startsWith("You: ") && !t.startsWith("Claude: ") && !t.startsWith("When Claude answered"))
+                .toList();
         assertEquals("List run configurations", agentCalls.get(0));
         assertTrue(agentCalls.get(1), agentCalls.get(1).startsWith("Set breakpoint BatchPricingService.java:12"));
         assertEquals("Start debugging BatchDiscountApp", agentCalls.get(2));
@@ -127,17 +155,15 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals("Stop the debug session", agentCalls.get(6));
         assertEquals("Remove the agent's breakpoints", agentCalls.get(7));
 
-        ActivityStore.Step failed = investigation.steps().stream()
-                .filter(s -> s.title().equals("Wait for the program to pause")).findFirst().orElseThrow();
+        ActivityStore.Step failed = step(investigation, "Wait for the program to pause");
         assertEquals("FAILED", failed.status());
         assertTrue(failed.details().stream().anyMatch(d -> d.startsWith("Error: Unable to determine the target project")));
-        ActivityStore.Step start = investigation.steps().stream()
-                .filter(s -> s.title().equals("Start debugging BatchDiscountApp")).findFirst().orElseThrow();
+        ActivityStore.Step start = step(investigation, "Start debugging BatchDiscountApp");
         assertEquals("LAUNCH", start.kind());
         assertEquals(34783, start.durationMs());
-        assertEquals("OTHER", investigation.steps().stream()
-                .filter(s -> s.title().equals("List run configurations")).findFirst().orElseThrow().kind());
+        assertEquals("OTHER", step(investigation, "List run configurations").kind());
         assertTrue(investigation.steps().stream().noneMatch(ActivityStore.Step::running));
+        step(investigation, "When Claude answered: program ended");
 
         assertEquals(1, reports().size());
         try (Stream<Path> files = Files.list(folder.resolve("capture"))) {
@@ -145,123 +171,417 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         }
     }
 
-    /** R-03: a conversation in which nothing was debugged writes no report, and the live view says so. */
+    /** R-03: a conversation in which nothing was debugged writes no report. */
     public void testNoReportWithoutDebugging() throws Exception {
-        hook("{\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"What does this project do?\"}");
+        prompt("What does this project do?");
         hook("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__idea__read_file\",\"tool_use_id\":\"r1\","
                 + "\"tool_input\":{\"filePath\":\"README.md\"}}");
         hook("{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"mcp__idea__read_file\",\"tool_use_id\":\"r1\","
                 + "\"tool_input\":{\"filePath\":\"README.md\"},\"tool_response\":\"# Demo\"}");
-        hook("{\"hook_event_name\":\"Stop\",\"last_assistant_message\":\"It is a demo.\"}");
+        stop("It is a demo.");
         recorder.awaitRecorded();
 
-        ActivityStore.Investigation investigation = current();
-        assertEquals("FINISHED", investigation.outcome());
-        assertTrue(investigation.conclusion(), investigation.conclusion().endsWith(RecorderService.NOT_DEBUGGED));
+        assertEquals("Claude: It is a demo.", step(current(), "Claude: ").title());
+        assertTrue(current().steps().stream().noneMatch(s -> s.title().startsWith("When Claude answered")));
         assertTrue(reports().isEmpty());
+        assertNull(recorder.reportFileForTest());
     }
 
     /** R-04: the same breakpoint change reported twice is one step. */
     public void testRepeatedBreakpointChangeIsOneStep() throws Exception {
-        recorder.startByUser();
+        prompt("Debug the tier check");
         recorder.breakpoint("changed", "BatchPricingService.java:12 if tier == null");
         recorder.breakpoint("changed", "BatchPricingService.java:12 if tier == null");
-        recorder.finishByUser();
         recorder.awaitRecorded();
 
         assertEquals(1, current().steps().stream().filter(s -> s.title().startsWith("Breakpoint changed")).count());
-        assertEquals("started by you: reported", 1, reports().size());
     }
 
-    /** R-05: a quiet period ends the recording; a call with no reply is closed first, as "outcome unknown". */
-    public void testQuietPeriodEndsTheRecording() throws Exception {
+    /** R-05: a call with no reply for {@link RecordingLimits#NO_REPLY} is closed as "outcome unknown"; nothing ends. */
+    public void testCallWithNoReplyIsClosed() throws Exception {
         hook("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__idea__xdebug_evaluate_expression\","
                 + "\"tool_use_id\":\"e1\",\"tool_input\":{\"expression\":\"total\"}}");
         recorder.awaitRecorded();
-        Instant later = Instant.now().plus(RecordingLimits.NO_REPLY).plusSeconds(1);
-        recorder.checkQuietAt(later);
+        recorder.checkStaleAt(Instant.now().plus(RecordingLimits.NO_REPLY).plusSeconds(1));
 
         ActivityStore.Investigation investigation = current();
-        assertEquals("ENDED_WITHOUT_FINISH", investigation.outcome());
-        assertTrue(investigation.conclusion(), investigation.conclusion().contains("5 minutes"));
-        ActivityStore.Step call = investigation.steps().stream()
-                .filter(s -> s.title().equals("Evaluate total")).findFirst().orElseThrow();
+        assertFalse(investigation.finished());
+        ActivityStore.Step call = step(investigation, "Evaluate total");
         assertEquals("INFO", call.status());
         assertTrue(call.details().get(0).contains("outcome is unknown"));
     }
 
-    /** R-06: after Finish, the rest of the agent's turn opens no new report; a new prompt does. */
-    public void testFinishHoldsTheRestOfTheTurn() throws Exception {
-        hook("{\"hook_event_name\":\"UserPromptSubmit\",\"prompt_id\":\"p1\",\"prompt\":\"Debug it\"}");
-        hook("{\"hook_event_name\":\"PreToolUse\",\"prompt_id\":\"p1\",\"tool_name\":\"mcp__idea__xdebug_set_breakpoint\","
+    /**
+     * R-06: your reply in the same Claude conversation continues the investigation (Ayan, 1 Dec 2026: Claude asks you
+     * to send a request, you say "done"); a prompt from another conversation starts a new one and leaves the last one as
+     * written at Claude's answer, without saying it ended (nothing said so; Ayan, 1 Dec 23:34).
+     */
+    public void testReplyContinuesAndAnotherConversationStartsANewOne() throws Exception {
+        prompt("Debug it");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"mcp__idea__xdebug_set_breakpoint\","
                 + "\"tool_use_id\":\"b1\",\"tool_input\":{}}");
-        recorder.finishByUser();
-        hook("{\"hook_event_name\":\"PostToolUse\",\"prompt_id\":\"p1\",\"tool_name\":\"mcp__idea__xdebug_set_breakpoint\","
+        hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\",\"tool_name\":\"mcp__idea__xdebug_set_breakpoint\","
                 + "\"tool_use_id\":\"b1\",\"tool_input\":{},\"tool_response\":\"ok\"}");
+        stop("Send the request now.");
+        recorder.sessionStarted("App");
+        recorder.paused("App", null, 9, null, "http-nio-8080-exec-1");
+        prompt("done, I sent it");
         recorder.awaitRecorded();
-        ActivityStore.Investigation finished = current();
-        assertTrue(finished.finished());
-        assertEquals("Debug it", finished.request());
+        ActivityStore.Investigation first = current();
+        assertEquals("Debug it", first.request());
+        assertFalse(first.finished());
+        List<String> titles = first.steps().stream().map(ActivityStore.Step::title).toList();
+        assertTrue(titles.toString(), titles.indexOf("Claude: Send the request now.") < titles.indexOf("You: done, I sent it"));
+        assertTrue("the pause between the turns is kept", titles.stream().anyMatch(t -> t.startsWith("Paused at")));
 
-        hook("{\"hook_event_name\":\"UserPromptSubmit\",\"prompt_id\":\"p2\",\"prompt\":\"Try again\"}");
+        prompt("s2", "Try again");
         recorder.awaitRecorded();
         ActivityStore.Investigation next = current();
+        assertFalse(first.id().equals(next.id()));
         assertEquals("Try again", next.request());
-        assertFalse(next.finished());
-        recorder.finishByUser();
-        recorder.awaitRecorded();
+        step(next, "At the start: program paused at");
+        ActivityStore.Investigation closed = recorder.store().investigations().stream()
+                .filter(i -> i.id().equals(first.id())).findFirst().orElseThrow();
+        assertEquals("FINISHED", closed.outcome());
+        assertEquals("Send the request now.", closed.conclusion());
+        assertTrue("no step says it ended", closed.steps().stream().noneMatch(s -> s.title().startsWith(Steps.ENDED_TITLE)));
+        String report = Files.readString(reports().get(0));
+        assertTrue("the report stays as written at Claude's answer", report.contains("Send the request now.")
+                && !report.contains(Steps.ENDED_TITLE) && !report.contains("done, I sent it"));
     }
 
     /** R-07: in a Java session the method comes from the running program (JVM), and the step says so. */
     public void testMethodFromTheRunningProgram() throws Exception {
-        recorder.startByUser();
+        prompt("Debug the batch");
         recorder.sessionStarted("BatchDiscountApp");
         recorder.jvmWatched("BatchDiscountApp");
-        recorder.jvmPaused("BatchDiscountApp", "org.example.batch.BatchPricingService", "lambda$price$0", 12);
+        recorder.jvmPaused("BatchDiscountApp", "org.example.batch.BatchPricingService", "lambda$price$0", 12,
+                List.of("org.example.batch.BatchPricingService.price:12", "org.example.batch.BatchDiscountApp.main:20"),
+                List.<String[]>of(new String[]{"order", "CustomerOrder", "CustomerOrder[customerId=\"CUST-0427\", membershipTier=\"GOLD \"]"}));
         recorder.paused("BatchDiscountApp", null, 12, "text in an unknown format", "main");
         recorder.awaitRecorded();
 
-        ActivityStore.Step pause = current().steps().stream()
-                .filter(s -> s.title().startsWith("Paused at")).findFirst().orElseThrow();
+        ActivityStore.Step pause = step(current(), "Paused at");
         assertEquals("Paused at BatchPricingService.price:12", pause.title());
-        assertTrue(pause.details().contains("Frames: org.example.batch.BatchPricingService.price:12"));
+        assertTrue(pause.details().contains(
+                "Frames: org.example.batch.BatchPricingService.price:12 < org.example.batch.BatchDiscountApp.main:20"));
+        assertTrue(pause.details().stream().anyMatch(d -> d.startsWith("Variable") && d.contains("Type") && d.endsWith("Value")));
+        assertTrue(pause.details().stream().anyMatch(d -> d.startsWith("order") && d.contains("membershipTier=\"GOLD \"")));
         assertTrue(pause.details().contains("Method: a lambda in price, from the running program (JVM)"));
         assertTrue(pause.details().contains("Frame text: text in an unknown format"));
-        recorder.sessionStopped("BatchDiscountApp");
-        recorder.finishByUser();
-        recorder.awaitRecorded();
     }
 
     /** R-08: when the JVM's report comes just after the platform's pause, the pause waits for it. */
     public void testPauseWaitsBrieflyForTheJvm() throws Exception {
-        recorder.startByUser();
+        prompt("Debug the app");
         recorder.sessionStarted("App");
         recorder.jvmWatched("App");
         recorder.paused("App", null, 7, null, "main");
-        recorder.jvmPaused("App", "demo.Outer$Inner", "<init>", 7);
+        recorder.jvmPaused("App", "demo.Outer$Inner", "<init>", 7, List.of(), List.of());
         Thread.sleep(RecorderService.JVM_WAIT_MS + 500);
         recorder.awaitRecorded();
 
-        ActivityStore.Step pause = current().steps().stream()
-                .filter(s -> s.title().startsWith("Paused at")).findFirst().orElseThrow();
+        ActivityStore.Step pause = step(current(), "Paused at");
         assertEquals("Paused at Inner.init:7", pause.title());
         assertTrue(pause.details().contains("Method: the constructor, from the running program (JVM)"));
-        recorder.sessionStopped("App");
-        recorder.finishByUser();
-        recorder.awaitRecorded();
     }
 
     /** R-09: nothing names the method: the step says why, instead of a bare "unknown". */
     public void testMethodNotFoundSaysWhy() throws Exception {
-        recorder.startByUser();
+        prompt("Debug the app");
         recorder.paused("App", null, 3, null, "main");
         recorder.awaitRecorded();
 
-        ActivityStore.Step pause = current().steps().stream()
-                .filter(s -> s.title().startsWith("Paused at")).findFirst().orElseThrow();
+        ActivityStore.Step pause = step(current(), "Paused at");
         assertEquals("Paused at an unknown file:3 (method not found)", pause.title());
         assertTrue(pause.details().stream().anyMatch(d -> d.startsWith("Method: not found (not a Java debug session")));
-        recorder.finishByUser();
+    }
+
+    /** R-10: the agent's breakpoint call and the debugger's "added" and "changed" are one step. */
+    public void testBreakpointCallAndItsObservationsAreOneStep() throws Exception {
+        prompt("Set a breakpoint");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__idea__xdebug_set_breakpoint\",\"tool_use_id\":\"b1\","
+                + "\"tool_input\":{\"filePath\":\"src/BatchPricingService.java\",\"line\":12}}");
+        recorder.breakpoint("added", "BatchPricingService.java:12");
+        recorder.breakpoint("changed", "BatchPricingService.java:12 if tier == null");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"mcp__idea__xdebug_set_breakpoint\",\"tool_use_id\":\"b1\","
+                + "\"tool_input\":{\"filePath\":\"src/BatchPricingService.java\",\"line\":12},\"tool_response\":\"ok\"}");
+        recorder.breakpoint("removed", "BatchPricingService.java:12 if tier == null");
         recorder.awaitRecorded();
+
+        List<ActivityStore.Step> steps = current().steps();
+        ActivityStore.Step set = step(current(), "Set breakpoint");
+        assertTrue(set.details().contains("Seen in the IntelliJ debugger:"));
+        assertTrue(set.details().contains("  Breakpoint added: BatchPricingService.java:12"));
+        assertTrue(set.details().contains("  Breakpoint changed: BatchPricingService.java:12 if tier == null"));
+        assertTrue(set.details().indexOf("Seen in the IntelliJ debugger:") < set.details().indexOf(Steps.TECH));
+        assertEquals(0, steps.stream().filter(s -> s.title().startsWith("Breakpoint added")).count());
+        assertEquals("a change outside an agent call is still its own step", 1,
+                steps.stream().filter(s -> s.title().startsWith("Breakpoint removed")).count());
+    }
+
+    /** R-11: a session that starts during or after the agent's launch call says so (late launch). */
+    public void testLateLaunchIsExplained() throws Exception {
+        hook("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"l1\","
+                + "\"tool_input\":{\"configurationName\":\"BatchDiscountApp\"}}");
+        hook("{\"hook_event_name\":\"PostToolUseFailure\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"l1\","
+                + "\"tool_input\":{\"configurationName\":\"BatchDiscountApp\"},\"error\":\"The operation timed out.\"}");
+        recorder.sessionStarted("BatchDiscountApp");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"l2\","
+                + "\"tool_input\":{\"configurationName\":\"BatchDiscountApp\"}}");
+        recorder.sessionStarted("BatchDiscountApp (1)");
+        recorder.awaitRecorded();
+
+        List<ActivityStore.Step> started = current().steps().stream()
+                .filter(s -> s.title().startsWith("Debug session started")).toList();
+        assertTrue(started.get(0).details().toString(), started.get(0).details().stream()
+                .anyMatch(d -> d.matches("Started \\d+ s after Claude's launch call for it timed out\\.")));
+        assertTrue(started.get(1).details().stream().anyMatch(d -> d.startsWith("Started while Claude's launch call for it was still waiting")));
+    }
+
+    /** R-12: a set_breakpoint call that moved a breakpoint ends with IntelliJ's "Relocated line breakpoint" title. */
+    public void testRelocatedBreakpointKeepsIntelliJsWords() throws Exception {
+        prompt("Set a breakpoint");
+        String input = "\"tool_input\":{\"breakpointId\":\"line|file://C:/p/OrderFileReader.java|25\","
+                + "\"filePath\":\"src/OrderFileReader.java\",\"line\":24}";
+        hook("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__idea__xdebug_set_breakpoint\",\"tool_use_id\":\"m1\"," + input + "}");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"mcp__idea__xdebug_set_breakpoint\",\"tool_use_id\":\"m1\"," + input
+                + ",\"tool_response\":\"{\\\"previousBreakpointId\\\":\\\"line|file://C:/p/OrderFileReader.java|25\\\","
+                + "\\\"message\\\":\\\"Relocated line breakpoint to new file/line.\\\"}\"}");
+        recorder.awaitRecorded();
+        List<ActivityStore.Step> steps = current().steps();
+        assertTrue(steps.stream().anyMatch(s -> s.title().equals("Relocated line breakpoint to OrderFileReader.java:24 (was 26)")
+                && !s.running()));
+        assertEquals("no step is left running under the start title", 0,
+                steps.stream().filter(s -> s.title().startsWith("Set breakpoint")).count());
+    }
+
+    /**
+     * R-13: every turn's reply is kept, in order, under what it answered (1 Dec, DebuggingDemoApplication-v1 of 14:23:
+     * "ready, send the request" - "done" - a background task ends while the agent works - the analysis - "stop the
+     * session"). A background-task message during a turn is a step, not a prompt, and does not change the heading.
+     */
+    public void testEveryTurnsReplyIsKeptAndBackgroundTasksAreNotPrompts() throws Exception {
+        prompt("I tried to confirm an order, but it failed.");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"s1\","
+                + "\"tool_input\":{\"configurationName\":\"DebuggingDemoApplication\"}}");
+        recorder.sessionStarted("DebuggingDemoApplication");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"s1\","
+                + "\"tool_input\":{\"configurationName\":\"DebuggingDemoApplication\"},\"tool_response\":\"ok\"}");
+        stop("The app is running. Send the request now.");
+        prompt("done");
+        hook("{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"s1\",\"prompt\":\"<task-notification>\\n<task-id>b4</task-id>\\n"
+                + "<status>completed</status>\\n<summary>Background command finished</summary>\\n</task-notification>\"}");
+        stop("Root cause: the audit call fails and the transaction rolls back.");
+        prompt("stop the session");
+        stop("I stopped the debug session.");
+        recorder.sessionStopped("DebuggingDemoApplication");
+
+        ActivityStore.Investigation investigation = closeByAnotherConversation();
+        assertEquals("FINISHED", investigation.outcome());
+        assertEquals("""
+                **After your request:**
+
+                The app is running. Send the request now.
+
+                **After your follow-up \u201cdone\u201d:**
+
+                Root cause: the audit call fails and the transaction rolls back.
+
+                **After your follow-up \u201cstop the session\u201d:**
+
+                I stopped the debug session.""", investigation.conclusion());
+        List<String> titles = investigation.steps().stream().map(ActivityStore.Step::title).toList();
+        assertTrue(titles.toString(), titles.contains("Background task completed: Background command finished"));
+        assertEquals(3, titles.stream().filter(t -> t.startsWith("You: ")).count());
+        assertEquals(3, titles.stream().filter(t -> t.startsWith("Claude: ")).count());
+        assertEquals("one report, written again in place", 1, reports().size());
+    }
+
+    /** R-14: a background task that ends after the agent's turn starts a turn of its own, headed as such. */
+    public void testBackgroundTaskAfterTheTurnHeadsItsReply() throws Exception {
+        prompt("Debug the batch.");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"s1\","
+                + "\"tool_input\":{\"configurationName\":\"App\"}}");
+        recorder.sessionStarted("App");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"s1\","
+                + "\"tool_input\":{\"configurationName\":\"App\"},\"tool_response\":\"ok\"}");
+        stop("Analysis.");
+        hook("{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"s1\",\"prompt\":\"<task-notification><status>completed</status>"
+                + "<summary>Tests finished</summary></task-notification>\"}");
+        stop("The tests passed.");
+        recorder.sessionStopped("App");
+
+        assertEquals("**After your request:**\n\nAnalysis.\n\n**After a background task finished:**\n\nThe tests passed.",
+                closeByAnotherConversation().conclusion());
+    }
+
+    private void agentStartsDebugging(String app) {
+        prompt("Debug " + app + ".");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"s1\","
+                + "\"tool_input\":{\"configurationName\":\"" + app + "\"}}");
+        recorder.sessionStarted(app);
+        hook("{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"s1\","
+                + "\"tool_input\":{\"configurationName\":\"" + app + "\"},\"tool_response\":\"ok\"}");
+    }
+
+    /**
+     * R-15 (Ayan, 1 Dec 23:30): /clear (SessionEnd) ends the investigation of its conversation: "Investigation ended
+     * (SessionEnd - clear)", the report written; ENDED as Claude never answered. Later events of that conversation are
+     * ignored until the next prompt.
+     */
+    public void testSessionEndEndsTheInvestigation() throws Exception {
+        agentStartsDebugging("App");
+        hook("{\"hook_event_name\":\"SessionEnd\",\"session_id\":\"s1\",\"reason\":\"clear\"}");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"mcp__idea__xdebug_get_debugger_status\","
+                + "\"tool_use_id\":\"q1\",\"tool_input\":{}}");
+        recorder.awaitRecorded();
+        ActivityStore.Investigation closed = current();
+        assertTrue(closed.finished());
+        assertEquals("ENDED_WITHOUT_FINISH", closed.outcome());
+        assertEquals("Claude did not answer before the investigation ended (SessionEnd - clear).", closed.conclusion());
+        ActivityStore.Step last = closed.steps().get(closed.steps().size() - 1);
+        assertEquals("Investigation ended (SessionEnd - clear)", last.title());
+        assertEquals("Claude Code sent SessionEnd with reason clear (/clear).", last.details().get(0));
+        assertTrue("nothing after it", closed.steps().stream().noneMatch(s -> s.title().startsWith("Check the debugger")));
+        assertEquals(1, reports().size());
+        assertTrue(Files.readString(reports().get(0)).contains("Investigation ended (SessionEnd - clear)"));
+    }
+
+    /**
+     * R-22 (Ayan, 1 Dec 23:30): every SessionEnd reason is shown as sent; a SessionEnd of another conversation (a second
+     * terminal) changes nothing; one Claude answered is FINISHED.
+     */
+    public void testSessionEndReasonAsSent() throws Exception {
+        agentStartsDebugging("App");
+        stop("Found it.");
+        hook("{\"hook_event_name\":\"SessionEnd\",\"session_id\":\"s-other\",\"reason\":\"other\"}");
+        recorder.awaitRecorded();
+        assertFalse("another conversation's end changes nothing", current().finished());
+        hook("{\"hook_event_name\":\"SessionEnd\",\"session_id\":\"s1\",\"reason\":\"prompt_input_exit\"}");
+        recorder.awaitRecorded();
+        ActivityStore.Investigation closed = current();
+        assertEquals("FINISHED", closed.outcome());
+        assertEquals("Found it.", closed.conclusion());
+        ActivityStore.Step last = closed.steps().get(closed.steps().size() - 1);
+        assertEquals("Investigation ended (SessionEnd - prompt_input_exit)", last.title());
+        assertEquals("Claude Code sent SessionEnd with reason prompt_input_exit (exit from the prompt (/exit, Ctrl+C twice)).",
+                last.details().get(0));
+        assertEquals("Claude Code sent SessionEnd with reason resume (/resume to another conversation).", Steps.sessionEndInWords("resume"));
+        assertEquals("Claude Code sent SessionEnd with reason logout (logout).", Steps.sessionEndInWords("logout"));
+        assertEquals("an unknown value as sent", "Claude Code sent SessionEnd with reason new_thing.", Steps.sessionEndInWords("new_thing"));
+    }
+
+    /** R-16: the report is written at each answer, in place: one file, the newest answer in it. */
+    public void testReportIsWrittenAgainInPlaceAfterAReply() throws Exception {
+        agentStartsDebugging("App");
+        stop("Please send the request.");
+        recorder.awaitRecorded();
+        Path first = recorder.reportFileForTest();
+        assertNotNull(first);
+        step(current(), "When Claude answered: program running");
+
+        prompt("done");
+        recorder.paused("App", null, 5, null, "main");
+        stop("The tier has a trailing space.");
+        recorder.awaitRecorded();
+        assertEquals(first, recorder.reportFileForTest());
+        assertEquals(1, reports().size());
+        assertTrue(Files.readString(first).contains("The tier has a trailing space."));
+        assertEquals(2, current().steps().stream().filter(s -> s.title().startsWith("When Claude answered")).count());
+    }
+
+    /** R-17 (v0.3-16): an API error ends the turn like an answer: Claude's message FAILED, the report written. */
+    public void testStopFailureEndsTheTurn() throws Exception {
+        agentStartsDebugging("App");
+        hook("{\"hook_event_name\":\"StopFailure\",\"error\":\"rate_limit\",\"error_details\":\"429\"}");
+        recorder.awaitRecorded();
+
+        ActivityStore.Step failed = step(current(), "Claude: The turn ended with an API error: rate_limit.");
+        assertEquals("FAILED", failed.status());
+        assertTrue(failed.details().contains("Message: from Claude, " + Steps.MESSAGE_FAILED));
+        assertEquals(1, reports().size());
+        assertTrue(closeByAnotherConversation().conclusion().contains("The turn ended with an API error: rate_limit."));
+    }
+
+    /** R-18 (v0.3-16): Claude asking for permission is its message, once, and ends nothing. */
+    public void testPermissionNotificationIsClaudesMessage() throws Exception {
+        agentStartsDebugging("App");
+        String waiting = "{\"hook_event_name\":\"Notification\",\"notification_type\":\"permission_prompt\","
+                + "\"message\":\"Claude needs your permission to use Bash\"}";
+        hook(waiting);
+        hook(waiting);
+        hook("{\"hook_event_name\":\"Notification\",\"notification_type\":\"idle_prompt\",\"message\":\"Claude is waiting for your input\"}");
+        recorder.awaitRecorded();
+
+        assertFalse(current().finished());
+        assertEquals(1, current().steps().stream().filter(s -> s.title().equals("Claude: Claude needs your permission to use Bash")).count());
+        assertTrue("waiting for your input is not recorded", current().steps().stream().noneMatch(s -> s.title().contains("waiting for your input")));
+        assertTrue(step(current(), "Claude: Claude needs").details().contains("Message: from Claude, " + Steps.MESSAGE_PERMISSION));
+    }
+
+    /** R-19: debugging without a prompt is not recorded; a prompt then starts with the program's state. */
+    public void testDebuggingWithoutAPromptIsNotRecorded() throws Exception {
+        // The store keeps the investigations of earlier tests (and only the newest ones): compare the newest.
+        ActivityStore.Investigation newest = recorder.store().current();
+        long revision = recorder.store().revision();
+        recorder.sessionStarted("App");
+        recorder.paused("App", null, 3, null, "main");
+        recorder.breakpoint("added", "App.java:3");
+        recorder.awaitRecorded();
+        assertEquals("nothing recorded", revision, recorder.store().revision());
+        assertEquals(newest == null ? null : newest.id(), recorder.store().current() == null ? null : recorder.store().current().id());
+
+        prompt("Why is it paused?");
+        recorder.awaitRecorded();
+        assertEquals("Why is it paused?", current().request());
+        step(current(), "At the start: program paused at an unknown file:3 (method not found)");
+        assertTrue(current().steps().stream().noneMatch(s -> s.title().startsWith("Paused at")));
+    }
+
+    /** R-20: your prompts and Claude's answers are messages: their own steps, marked for the page. */
+    public void testConversationIsMarkedAsMessages() throws Exception {
+        prompt("Find the bug");
+        stop("Which order fails?");
+        prompt("Order 1001");
+        recorder.awaitRecorded();
+
+        List<ActivityStore.Step> steps = current().steps();
+        assertTrue(step(current(), "You: Find the bug").details().contains("Message: from you, " + Steps.MESSAGE_PROMPT));
+        assertTrue(step(current(), "Claude: Which order fails?").details().contains("Message: from Claude, " + Steps.MESSAGE_ANSWER));
+        assertTrue(step(current(), "You: Order 1001").details().contains("Message: from you, " + Steps.MESSAGE_REPLY));
+        assertEquals("Find the bug", steps.stream().filter(s -> s.title().equals("You: Find the bug")).findFirst().orElseThrow().details().get(0));
+    }
+
+    /**
+     * R-21 (Ayan, 1 Dec 23:10): Mark as Finished ends the investigation now: the report written one last time as
+     * finished, with what happened after Claude's answer; the rest of Claude's turn is ignored; the next prompt starts
+     * a new recording. The program is not touched.
+     */
+    public void testMarkAsFinished() throws Exception {
+        agentStartsDebugging("App");
+        stop("I couldn't start it.");
+        recorder.sessionStarted("App (late)");
+        recorder.awaitRecorded();
+        Path file = recorder.reportFileForTest();
+        assertFalse("written at the answer, without the late session", Files.readString(file).contains("App (late)"));
+
+        recorder.markFinished();
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"mcp__idea__xdebug_get_debugger_status\","
+                + "\"tool_use_id\":\"q1\",\"tool_input\":{}}");
+        recorder.awaitRecorded();
+        ActivityStore.Investigation finished = current();
+        assertTrue("finished in the live view", finished.finished());
+        assertEquals("FINISHED", finished.outcome());
+        assertEquals("Investigation ended (from recorder - Mark as Finished)", finished.steps().get(finished.steps().size() - 1).title());
+        assertTrue("the rest of the turn is ignored", finished.steps().stream().noneMatch(s -> s.title().startsWith("Check the debugger")));
+        String report = Files.readString(file);
+        assertTrue("one file, written again", reports().size() == 1 && report.contains("App (late)"));
+        assertTrue("the final step is in the report", report.contains("Investigation ended (from recorder - Mark as Finished)"));
+
+        prompt("Next question");
+        recorder.awaitRecorded();
+        assertFalse(finished.id().equals(current().id()));
+        assertEquals("Next question", current().request());
     }
 }

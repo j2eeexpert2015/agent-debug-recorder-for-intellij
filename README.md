@@ -52,9 +52,21 @@ What the setup does and doesn't do:
 - **Remove Claude Code Setup…** takes only the recorder's entries out again.
 - Prefer to edit the file yourself? **Copy Claude Code Hook Configuration** copies the same entries.
 
-The hooks send events only to this IDE, on `127.0.0.1`, with the private token. Nothing leaves your machine. To keep
-the raw events for diagnosis in `debug-reports/capture`, turn on the registry key
-`agent.debug.recorder.capture.hooks` (Help > Find Action > Registry); it is off by default.
+## Security and privacy
+
+- **Listening only.** The recorder never starts, pauses, steps or changes your program. Variables shown in a pause are
+  read from the JVM as values; no method of your program (not even `toString()`) is called.
+- **Local only.** The hook receiver listens on `127.0.0.1` only and accepts a request only with the private token from
+  the setup. Nothing is sent anywhere else; the reports are files in the project's `debug-reports` folder.
+- **The token** is kept in `.claude/settings.local.json`, your personal Claude Code settings, which the setup keeps out
+  of git (`.git/info/exclude`). Don't paste it into chats or issues; run Set Up Claude Code again to get a new one.
+- **Turning the receiver off.** Registry key `agent.debug.recorder.receiver.enabled` (Help > Find Action > Registry),
+  then restart the IDE. Debug sessions are still recorded; Claude Code's tool calls are not.
+- **Capture files** (for diagnosing the recorder) are off by default: registry key `agent.debug.recorder.capture.hooks`.
+  When on, each hook event is kept in `debug-reports/capture` without the transcript and scratchpad paths, background
+  tasks and session crons, and with your home folder written as `~`. Tool inputs and replies are kept as they are.
+- **Reports contain what you debugged**: class and file names, variable values and the agent's messages. Read a report
+  before sharing it outside your team.
 
 ## Building from source
 

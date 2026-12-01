@@ -47,6 +47,22 @@ class HookEventsTest {
     }
 
     @Test
+    @DisplayName("U-37: lifecycle fields of SessionEnd, StopFailure and Notification (v0.3-16)")
+    void lifecycleFields() {
+        assertEquals("clear", HookEvents.parse("{\"hook_event_name\":\"SessionEnd\",\"reason\":\"clear\"}").reason());
+        HookEvent failure = HookEvents.parse("{\"hook_event_name\":\"StopFailure\",\"error\":\"server_error\","
+                + "\"error_details\":\"529 overloaded\",\"last_assistant_message\":\"Checking\"}");
+        assertEquals("server_error", failure.error());
+        assertEquals("529 overloaded", failure.errorDetails());
+        assertEquals("Checking", failure.lastMessage());
+        HookEvent note = HookEvents.parse("{\"hook_event_name\":\"Notification\",\"notification_type\":\"idle_prompt\","
+                + "\"message\":\"Claude is waiting for your input\"}");
+        assertEquals("idle_prompt", note.notificationType());
+        assertEquals("Claude is waiting for your input", note.message());
+        assertNull(HookEvents.parse("{}").reason());
+    }
+
+    @Test
     void toleratesMissingFields() {
         HookEvent event = HookEvents.parse("{}");
         assertEquals("", event.event());

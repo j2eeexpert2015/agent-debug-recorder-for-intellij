@@ -8,6 +8,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.learningfromexperience.agentdebug.report.ReportEvent;
 import org.learningfromexperience.agentdebug.report.format.ReportFormat;
 
 /**
@@ -114,5 +115,70 @@ class ActivityAppTest {
         assertFalse(ActivityApp.update(inv(false, steps(true)), 0, ZONE).contains("reportPath"), "no report yet");
         assertFalse(ActivityApp.report(inv(true, steps(false)), 0, ZONE, "Agentic Debugger for Eclipse").contains("\"reportPath\""),
                 "not inside the report itself");
+    }
+
+    @Test
+    @DisplayName("AA-U6: the script finds the line about breakpoints kept out of a generated class by the text the MCP server writes (OPEN-85)")
+    void aaU6() {
+        String page = ActivityApp.shell(false);
+        assertTrue(page.contains("var SKIP_PRE='" + ReportEvent.SKIPPED_GENERATED + "'"), "same text in Java and in the script");
+        assertTrue(page.contains("function skipsOf(") && page.contains("skipNote("), "Preparation and All tool calls show it");
+    }
+
+    @Test
+    @DisplayName("AA-U7: All tool calls marks the running call (live) and, with nothing running, the newest row (last); live only")
+    void aaU7() {
+        String page = ActivityApp.shell(false);
+        assertTrue(page.contains("var live=!!(M&&M.live)&&!st.fin&&!RPL.on;"), "never in a report, a finished run or a replay");
+        assertTrue(page.contains("(live&&st.cur===s?' live':'')") && page.contains("(live&&!st.cur&&k===L.length-1?' last':'')"),
+                "the running call, else the newest row");
+        assertTrue(page.contains("#tcb tr.live td{animation:tclive") && page.contains("body.still #tcb tr.live td"),
+                "glows, and stops with Animation unticked");
+    }
+
+    @Test
+    @DisplayName("AA-U8: no small scroll bars: the call log and every other section take the height they need, the page scrolls")
+    void aaU8() {
+        String page = ActivityApp.shell(false);
+        assertTrue(page.contains(".rcol #p1log #logsc{max-height:none!important;overflow:visible!important}"), "call log full length");
+        assertFalse(page.contains("max-height:440px"), "no 440 px window any more");
+        assertTrue(page.contains("html,body{height:auto!important;overflow:visible!important}"), "the page scrolls");
+        assertTrue(page.contains(".lcol #dbg,#tcb,.flowcol{max-height:none!important;overflow:visible!important"), "timeline");
+        assertTrue(page.contains("#top{position:sticky!important;top:0"), "the status bar stays in view");
+        assertFalse(page.contains("LG_MAX"), "no fixed window cut to whole entries any more");
+    }
+
+    @Test
+    @DisplayName("AA-U9: the report opens light or dark as asked; the page can follow a new look in place (adLook)")
+    void aaU9() {
+        ActivityStore.Investigation done = inv(true, List.of());
+        assertTrue(ActivityApp.report(done, 0, ZONE, "P").contains("</head><body class=\"light\">"), "light by default");
+        assertTrue(ActivityApp.report(done, 0, ZONE, "P", false).contains("</head><body class=\"light\">"));
+        assertTrue(ActivityApp.report(done, 0, ZONE, "P", true).contains("</head><body>"), "dark");
+        assertTrue(ActivityApp.shell(false).contains("function adLook(dark){"), "the live page follows without loading again");
+    }
+
+    @Test
+    @DisplayName("AA-U10: one Timeline box holds the tool calls by step (All calls: the flat list); every section folds (Runtime sequence and Agent details start folded); two columns from 760 px")
+    void aaU10() {
+        String page = ActivityApp.shell(false);
+        assertFalse(page.contains("id=\"tc\""), "no separate All tool calls box");
+        assertTrue(page.contains("<b>Timeline</b><span class=\"secsub\">what the agent asked and what the program did, step by step"));
+        assertTrue(page.contains("function timeline(st,c)") && page.contains("function groupOf(s,A)") && page.contains(">By step</button>")
+                && page.contains(">All calls</button>"), "calls inside their step, or all in one list");
+        assertTrue(page.contains("id=\"tcb\""), "the rows stay in #tcb (the UI test counts them there)");
+        assertTrue(page.contains("tlFolded=!tlFolded") && page.contains("lgFolded=!lgFolded") && page.contains("p1Folded=!p1Folded")
+                && page.contains("rsFolded=!rsFolded"), "Timeline, Call log, Agent and debugger, Runtime sequence fold");
+        assertTrue(page.indexOf("id=\"rs\"") < page.indexOf("id=\"ad\""), "Runtime sequence above Agent and debugger");
+        assertTrue(page.contains("rsFolded=true") && page.contains("agFolded=true"), "Runtime sequence and Agent details start folded");
+        assertTrue(page.contains("<b>Agent details</b>") && page.contains("function agentDetails(a)"), "the agent's facts in a section of their own");
+        assertTrue(page.contains("<div class=\"lcol\"><div id=\"hd\"></div><section class=\"part\" id=\"dbg\">"),
+                "left: prompt and Agent details on top, then the Timeline");
+        assertTrue(page.contains("<div class=\"rcol\"><div id=\"cc\"></div><section class=\"part\" id=\"rs\">"),
+                "right: the Conclusion on top, then Runtime sequence");
+        assertTrue(page.contains("finCard='<div class=\"card fin'") && page.contains("Go to the Conclusion"),
+                "the Conclusion is drawn on the right; the Timeline points to it");
+        assertTrue(page.contains("@media (min-width:760px)") && !page.contains("880px") && !page.contains(">=880"),
+                "two columns from 760 px");
     }
 }

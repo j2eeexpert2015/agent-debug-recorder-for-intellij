@@ -26,7 +26,7 @@ import org.learningfromexperience.agentdebug.report.ReportEvent.StepStatus;
 import org.learningfromexperience.agentdebug.report.format.ReportFormat;
 
 /**
- * JUnit 5 unit tests for {@link HtmlReportWriter} (HW-U1 to HW-U5, OPEN-30 and OPEN-38 step 4): the debugging session
+ * JUnit 5 unit tests for {@link HtmlReportWriter} (HW-U1 to HW-U7, OPEN-30 and OPEN-38 step 4): the debugging session
  * report as the same page as the Agent Activity view, one self-contained file per investigation.
  *
  * @author Ayan Dutta
@@ -197,6 +197,29 @@ class HtmlReportWriterTest {
         try (var files = Files.list(plain)) {
             assertEquals(List.of("r.html"), files.map(p -> p.getFileName().toString()).toList(),
                     "without the setting (real users): no events file");
+        }
+    }
+
+    @Test
+    @DisplayName("HW-U7 the report opens in the IDE's look: dark when Eclipse said dark, light when it said light or nothing")
+    void hwU7() throws Exception {
+        try {
+            for (String said : new String[] {null, "{\"status\":\"success\",\"ideLook\":\"dark\"}",
+                    "{\"status\":\"success\",\"ideLook\":\"light\"}"}) {
+                IdeLook.reset();
+                IdeLook.seen(said);
+                HtmlReportWriter w = writer();
+                bootQuote(w, "inv-look");
+                Path chosen = folder.resolve("Look_" + (said == null ? "none" : said.contains("dark") ? "dark" : "light") + ".html");
+                w.investigationFinished(new ReportEvent.InvestigationFinished("inv-look", at(10), Outcome.FINISHED,
+                        "Done.", List.of(), chosen));
+                w.close();
+                String html = Files.readString(chosen, StandardCharsets.UTF_8);
+                boolean light = html.contains("</head><body class=\"light\">");
+                assertEquals(said == null || said.contains("light"), light, "said " + said);
+            }
+        } finally {
+            IdeLook.reset();
         }
     }
 }

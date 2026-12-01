@@ -40,6 +40,11 @@ class HookConfigTest {
         assertEquals("2", hook.get("timeout").toString());
         assertFalse(obj(arr(hooks.get("Stop")).get(0)).containsKey("matcher"), "Stop has no tool matcher");
         assertFalse(obj(arr(hooks.get("UserPromptSubmit")).get(0)).containsKey("matcher"));
+        // v0.3-16: the lifecycle events; no SessionStart (Claude Code takes no HTTP hook there)
+        assertEquals("permission_prompt|idle_prompt", obj(arr(hooks.get("Notification")).get(0)).get("matcher"));
+        assertFalse(obj(arr(hooks.get("SessionEnd")).get(0)).containsKey("matcher"));
+        assertFalse(obj(arr(hooks.get("StopFailure")).get(0)).containsKey("matcher"));
+        assertFalse(hooks.containsKey("SessionStart"));
     }
 
     @Test

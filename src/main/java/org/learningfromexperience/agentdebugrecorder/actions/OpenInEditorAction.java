@@ -5,15 +5,15 @@ import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
 import org.jetbrains.annotations.NotNull;
-import org.learningfromexperience.agentdebugrecorder.recording.RecorderService;
+import org.learningfromexperience.agentdebugrecorder.ui.LiveView;
 
-/** Finishes the open recording now and writes its HTML report. Only records; nothing in the debugger is touched. */
-public final class FinishRecordingAction extends DumbAwareAction {
+/** Opens the live view in an editor tab, or brings it to the front (was "Open Full View" until v0.3-13). */
+public final class OpenInEditorAction extends DumbAwareAction {
 
     @Override
     public void actionPerformed(@NotNull AnActionEvent e) {
         Project project = e.getProject();
-        if (project != null) RecorderService.getInstance(project).finishByUser();
+        if (project != null) LiveView.getInstance(project).open();
     }
 
     @Override

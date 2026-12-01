@@ -1,6 +1,7 @@
 package org.learningfromexperience.agentdebug.report.activity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.ZoneId;
@@ -158,5 +159,394 @@ class ActivityBrowserTest {
     private static String around(String text, String word) {
         int at = text.indexOf(word);
         return at < 0 ? "" : text.substring(Math.max(0, at - 80), Math.min(text.length(), at + 80)).replaceAll("\\s+", " ");
+    }
+
+    /**
+     * The sizes the page gets in an IntelliJ editor tab (docs/tools/ide-view-simulator.html shows the same); 700 and
+     * 855 px are Ayan's tab of 1 Dec, which the Eclipse layout of 1 Dec (two columns from 760 px) now covers.
+     */
+    private static final int[][] TAB_SIZES = {{510, 418}, {700, 520}, {855, 520}, {1023, 418}, {1363, 618}, {1580, 730},
+            {1918, 968}};
+
+    /** Problems a reader would see: the page scrolling sideways, or a status, time or title that is cut off. */
+    private static final String LAYOUT_PROBLEMS = "() => {const bad=[];const root=document.scrollingElement;"
+            + "if(root.scrollWidth>root.clientWidth+1)bad.push('page scrolls sideways');"
+            + "for(const sel of ['.stage .ns .tx','table.c td','.phd b','.phd2 b','.lg .d','.lg .t','.nowbar .tm','.blk .at']){"
+            + "document.querySelectorAll(sel).forEach(e=>{if(e.offsetParent===null)return;const cs=getComputedStyle(e);"
+            + "if(e.scrollWidth>e.clientWidth+1&&(cs.overflow!=='visible'||cs.textOverflow==='ellipsis'))bad.push(sel+': '+e.textContent.trim().slice(0,40));});}"
+            + "document.querySelectorAll('.lcol,.rcol,#tcb,#dbg').forEach(e=>{if(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX!=='visible')"
+            + "bad.push('sideways in '+(e.id||e.className));});return bad;}";
+
+    private static ActivityStore.Investigation finishedWithTable() {
+        ActivityStore.Investigation i = investigation(true);
+        return new ActivityStore.Investigation(i.id(), i.mode(), i.client(), i.request(), i.requestExact(), i.startedAt(),
+                i.steps(), i.droppedSteps(), "FINISHED", "The tier is \"GOLD \".\n\n| Value | Seen at runtime |\n|---|---|\n"
+                + "| `rate` | `0.05` |\n\n```\nCUST-0427,GOLD ,175.00\n```", i.cleanup(), i.reportFile(), i.finishedAt(),
+                i.program(), i.programWhere(), i.lastActivity(), i.analysis(), i.skill(), i.model(), "medium");
+    }
+
+    /**
+     * Fails with what the page looks like when the tab bar is missing, instead of a click timing out: the script errors,
+     * whether the page holds the tabs script at all, and the state the tabs code reads (1 Dec 2026, BR-04/06/07 on
+     * Ayan's machine).
+     */
+    private static void assertTabBar(Page page, String html, List<String> problems, String at) {
+        if (((Number) page.evaluate("() => document.querySelectorAll('#avbar').length")).intValue() == 1) return;
+        Object state = page.evaluate("() => JSON.stringify({body: document.body.className, M: typeof window.M,"
+                + " mode: window.M ? window.M.mode : null, draw: typeof window.draw, avIn: window.__avIn,"
+                + " scripts: document.scripts.length, app: (document.getElementById('app') || {innerHTML: 'no #app'})"
+                + ".innerHTML.slice(0, 300)})");
+        throw new AssertionError(at + ": no tab bar (#avbar). Page has the tabs script: " + html.contains("TABS=[")
+                + ", page length " + html.length() + ", script errors " + problems + ", state " + state);
+    }
+
+    @Test
+    @DisplayName("BR-04: at every editor-tab size nothing is cut off or scrolls sideways; the conclusion comes first")
+    void editorTabSizes() throws Exception {
+        java.nio.file.Path shots = java.nio.file.Files.createDirectories(java.nio.file.Path.of("build", "screenshots"));
+        String report = ActivityApp.report(finishedWithTable(), 0, ZONE, "Agent Debug Recorder for IntelliJ");
+        String live = "window.adAction=function(){return '';};" + ActivityApp.update(investigation(false), 0, ZONE);
+        for (int[] size : TAB_SIZES) {
+            String at = size[0] + "x" + size[1];
+            for (boolean isReport : new boolean[]{true, false}) {
+                List<String> problems = new ArrayList<>();
+                Page page = browser.newPage(new Browser.NewPageOptions().setViewportSize(size[0], size[1]));
+                page.onPageError(error -> problems.add("page error: " + error));
+                try {
+                    if (isReport) page.setContent(report);
+                    else {
+                        page.setContent(ActivityApp.shell(false));
+                        page.addScriptTag(new Page.AddScriptTagOptions().setContent(live));
+                    }
+                    page.evaluate("() => {const e=document.getElementById('endn');if(e)e.remove();}");
+                    assertTabBar(page, isReport ? report : live, problems, (isReport ? "report " : "live view ") + at);
+                    page.click(ONE_PAGE);   // this test is about the one-page view; BR-06 the tabs
+                    @SuppressWarnings("unchecked")
+                    List<String> bad = (List<String>) page.evaluate(LAYOUT_PROBLEMS);
+                    problems.addAll(bad);
+                    if (isReport) {
+                        assertEquals(Boolean.TRUE, page.evaluate("() => {const f=document.getElementById('fin'),a=document.getElementById('ad');"
+                                + "return !!f&&!!f.closest('.rcol')&&!!(f.compareDocumentPosition(a)&Node.DOCUMENT_POSITION_FOLLOWING);}"),
+                                at + ": the conclusion is at the top of the right column");
+                        assertEquals(1, ((Number) page.evaluate("() => document.querySelectorAll('#fin table.mdt').length")).intValue(),
+                                at + ": the agent's Markdown table is a table");
+                    }
+                    page.screenshot(new Page.ScreenshotOptions().setPath(shots.resolve((isReport ? "report-" : "live-") + at + ".png")));
+                    assertEquals(List.of(), problems, (isReport ? "report " : "live view ") + at);
+                } finally {
+                    page.close();
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("BR-05: the breakpoint count reads the agent's calls (\"Seen in the IntelliJ debugger\") and active breakpoints at start")
+    void breakpointCountReadsMergedChanges() {
+        List<String> problems = new ArrayList<>();
+        Page live = page(problems);
+        try {
+            live.setContent(ActivityApp.shell(false));
+            live.addScriptTag(new Page.AddScriptTagOptions()
+                    .setContent("window.adAction=function(){return '';};" + ActivityApp.update(investigation(false), 0, ZONE)));
+            String steps = "[{title:'Breakpoints at start: 0 active (2 disabled)',reader:['Java Exception Breakpoints: Any exception (disabled)']},"
+                    + "{title:'Set breakpoint A.java:12',reader:['Seen in the IntelliJ debugger:','  Breakpoint added: A.java:12',"
+                    + "'  Breakpoint changed: A.java:12 if x']},"
+                    + "{title:'Set breakpoint B.java:3',reader:['Seen in the IntelliJ debugger:','  Breakpoint added: B.java:3']}]";
+            assertEquals(2, ((Number) live.evaluate("() => bpCount(" + steps + ")")).intValue(), "two set by the agent");
+            assertEquals(0, ((Number) live.evaluate("() => bpCount([{title:'Breakpoints at start: 2 active (2 line, 0 other)',reader:[]},"
+                    + "{title:\"Remove the agent's breakpoints\",reader:['  Breakpoint removed: A','  Breakpoint removed: B']}])")).intValue(),
+                    "both removed");
+            assertEquals(1, ((Number) live.evaluate("() => bpCount([{title:'Breakpoint added: C.java:5',reader:['C.java:5']}])")).intValue(),
+                    "a change of yours is still its own step");
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
+
+    @Test
+    @DisplayName("BR-09: a long wait reads in hours, and the call log's duration column grows instead of pushing the page sideways")
+    void longWaitInTheCallLog() {
+        List<String> problems = new ArrayList<>();
+        Page live = browser.newPage(new Browser.NewPageOptions().setViewportSize(855, 520));
+        live.onPageError(error -> problems.add("page error: " + error));
+        try {
+            live.setContent(ActivityApp.shell(false));
+            live.addScriptTag(new Page.AddScriptTagOptions()
+                    .setContent("window.adAction=function(){return '';};" + ActivityApp.update(investigation(false), 0, ZONE)));
+            assertEquals("1 min 29 s", live.evaluate("() => dur(89000)"), "under an hour: minutes and seconds");
+            assertEquals("18 h 41 min", live.evaluate("() => dur((18*3600+41*60+56)*1000)"), "an hour or more: hours and minutes");
+            assertEquals("100 h 0 min", live.evaluate("() => dur(100*3600*1000)"), "days of waiting stay in hours");
+            live.click(ONE_PAGE);
+            // the recording's last pause was on 30 Nov, so the Idle row at the end has waited many hours
+            assertEquals(Boolean.TRUE, live.evaluate("() => Array.from(document.querySelectorAll('.lg .c-idle .d')).some(d => / h /.test(d.textContent))"),
+                    "the last Idle row reads in hours");
+            assertEquals(List.of(), live.evaluate("() => Array.from(document.querySelectorAll('.lg .d'))"
+                    + ".filter(d => d.offsetParent!==null && d.scrollWidth>d.clientWidth+1).map(d => d.textContent)"),
+                    "no duration is wider than its column");
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.scrollingElement.scrollWidth<=document.scrollingElement.clientWidth+1"),
+                    "the page doesn't scroll sideways");
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
+
+    /** Tabs in Ayan's order (1 Dec 2026), each with the one part of the page it shows. */
+    /** The tabs of the Eclipse page taken over in v0.3-26 (Ayan, 1 Dec 21:35), and the parts each one shows. */
+    private static final String[][] TABS = {{"Timeline", "#dbg"}, {"Communication and call log", "#ad .p1l,#ad .p1r"},
+            {"Runtime sequence", "#rs"}, {"Prompt", "#hd .prompt"}, {"Conclusion", "#cc"}, {"Agent details", "#ag"}};
+    /** The One page | Tabs switch, and a tab by its name (the page's buttons have no IDs of their own). */
+    private static final String ONE_PAGE = "#avbar .avsw button:has-text('One page')";
+
+    private static String tab(String name) {
+        return "#avbar .avt:has-text('" + name + "')";
+    }
+
+    @Test
+    @DisplayName("BR-06: tabs (the Eclipse page's set): by default for a recording, one part per tab, nothing cut off at any size")
+    void tabs() {
+        String report = ActivityApp.report(finishedWithTable(), 0, ZONE, "Agent Debug Recorder for IntelliJ");
+        // the tool window at the bottom (wide and low), Ayan's tab, a laptop editor tab, a separate window
+        for (int[] size : new int[][]{{1300, 280}, {855, 520}, {1023, 418}, {1600, 900}}) {
+            String at = size[0] + "x" + size[1];
+            List<String> problems = new ArrayList<>();
+            Page page = browser.newPage(new Browser.NewPageOptions().setViewportSize(size[0], size[1]));
+            page.onPageError(error -> problems.add("page error: " + error));
+            try {
+                page.setContent(report);
+                assertTabBar(page, report, problems, "tabs " + at);
+                assertEquals(List.of("Timeline", "Communication and call log", "Runtime sequence", "Prompt", "Conclusion",
+                                "Agent details"),
+                        page.evaluate("() => Array.from(document.querySelectorAll('#avbar .avt')).map(b => b.firstChild.textContent)"),
+                        at + ": the tabs, in order, shown by default for a recording");
+                for (String[] tab : TABS) {
+                    page.click(tab(tab[0]));
+                    String shown = (String) page.evaluate("() => ['#ad .p1l','#dbg','#ad .p1r','#rs','#cc','#hd .prompt','#ag']"
+                            + ".filter(s => {const e=document.querySelector(s);return e&&e.offsetParent!==null&&e.offsetHeight>0;}).join(',')");
+                    assertEquals(tab[1], shown, at + ": tab " + tab[0] + " shows its own part only");
+                    @SuppressWarnings("unchecked")
+                    List<String> bad = (List<String>) page.evaluate(LAYOUT_PROBLEMS);
+                    for (String b : bad) problems.add(tab[0] + ": " + b);
+                }
+                page.click(ONE_PAGE);
+                assertEquals(0, ((Number) page.evaluate("() => document.querySelectorAll('#avbar .avt').length")).intValue(),
+                        at + ": One page hides the tabs");
+                assertEquals(Boolean.TRUE, page.evaluate("() => document.getElementById('dbg').offsetParent!==null"
+                        + "&&document.getElementById('cc').offsetParent!==null"), at + ": and shows every part again");
+                assertEquals(List.of(), problems, "tabs " + at);
+            } finally {
+                page.close();
+            }
+        }
+    }
+
+    /** Where the message arrow starts and ends, against the diagram's boxes: "ok" when both ends touch a box. */
+    private static final String ARROW_ENDS = "() => {const l=document.querySelector('#wire line');if(!l)return 'no arrow';"
+            + "const st=document.getElementById('stage').getBoundingClientRect();"
+            + "const xs=[+l.getAttribute('x1')+st.left,+l.getAttribute('x2')+st.left];"
+            + "const boxes=Array.from(document.querySelectorAll('.stage .nd')).map(n=>n.getBoundingClientRect());"
+            + "return xs.every(x=>boxes.some(b=>x>=b.left-4&&x<=b.right+4))?'ok':'arrow ends off the boxes: '+xs.map(Math.round);}";
+
+    @Test
+    @DisplayName("BR-07: the message arrow reaches its boxes after the window is resized and after a tab change (1 Dec 16:34)")
+    void arrowFollowsTheDiagram() {
+        List<String> problems = new ArrayList<>();
+        Page page = browser.newPage(new Browser.NewPageOptions().setViewportSize(900, 400));
+        page.onPageError(error -> problems.add("page error: " + error));
+        try {
+            String report = ActivityApp.report(finishedWithTable(), 0, ZONE, "Agent Debug Recorder for IntelliJ");
+            page.setContent(report);
+            assertTabBar(page, report, problems, "arrow");
+            page.click(tab("Communication and call log"));
+            // a replayed message, standing still, so the arrow stays drawn
+            page.evaluate("() => {animOn=false;for(let i=rplRows().length-1;i>=0;i--){rplShow(i);if(document.querySelector('#wire line'))break;}}");
+            assertEquals("ok", page.evaluate(ARROW_ENDS), "drawn in the tab");
+            page.setViewportSize(1357, 400);
+            page.waitForTimeout(300);
+            assertEquals("ok", page.evaluate(ARROW_ENDS), "after the window grew");
+            page.click(tab("Timeline"));
+            page.setViewportSize(1000, 400);
+            page.click(tab("Communication and call log"));
+            assertEquals("ok", page.evaluate(ARROW_ENDS), "after a tab change at another size");
+            page.click(ONE_PAGE);
+            page.setViewportSize(1400, 500);
+            page.waitForTimeout(300);
+            assertEquals("ok", page.evaluate(ARROW_ENDS), "in the one-page view too");
+            assertEquals(List.of(), problems);
+        } finally {
+            page.close();
+        }
+    }
+
+    /** The live investigation with one more step and the program in the given state. */
+    private static ActivityStore.Investigation liveWith(ActivityStore.Step extra, String program) {
+        ActivityStore.Investigation i = investigation(false);
+        List<ActivityStore.Step> steps = new ArrayList<>(i.steps());
+        if (extra != null) steps.add(extra);
+        return new ActivityStore.Investigation(i.id(), i.mode(), i.client(), i.request(), i.requestExact(), i.startedAt(),
+                steps, i.droppedSteps(), null, null, i.cleanup(), i.reportFile(), null, program, null, i.lastActivity(),
+                i.analysis(), i.skill(), i.model(), i.effort());
+    }
+
+    /** A message as the recorder writes it ("Message: from Claude, ..." or "Message: from you, ..."). */
+    private static ActivityStore.Step messageStep(boolean fromClaude, String text, String status, String kind) {
+        return messageStep(fromClaude, text, status, kind, "2026-11-30T17:25:10Z");
+    }
+
+    /** The same, at the given time (the live view only lets a message glow for two minutes after it). */
+    private static ActivityStore.Step messageStep(boolean fromClaude, String text, String status, String kind, String at) {
+        return new ActivityStore.Step("OTHER", (fromClaude ? "Claude: " : "You: ") + text, status,
+                List.of(text, ReportFormat.TECHNICAL_DETAILS, "Message: " + (fromClaude ? "from Claude, " : "from you, ") + kind,
+                        "Source: agent hook, sent by Claude Code"), 0, at, at);
+    }
+
+    private static Page liveView(List<String> problems, ActivityStore.Investigation inv) {
+        Page live = page(problems);
+        live.setContent(ActivityApp.shell(false));
+        live.addScriptTag(new Page.AddScriptTagOptions()
+                .setContent("window.adAction=function(){return '';};" + ActivityApp.update(inv, 0, ZONE)));
+        return live;
+    }
+
+    @Test
+    @DisplayName("BR-08: the status line says who has to act, from the newest message; never 'working' for ever")
+    void agentLifecycleStatus() {
+        Object[][] cases = {
+                {messageStep(true, "Please send the request.", "INFO", "Claude's answer, waiting for you"), "YOUR TURN"},
+                {messageStep(true, "Claude needs your permission to use Bash", "INFO", "Claude asks for your permission"), "NEEDS YOU"},
+                {messageStep(true, "The turn ended with an API error: rate_limit.", "FAILED", "Claude's turn failed"), "TURN FAILED"},
+                {messageStep(false, "done, I sent it", "INFO", "your reply"), "AGENT WORKING"},
+                {null, "NO ACTIVITY"}};   // the steps are from 30 Nov: long without any event
+        for (Object[] c : cases) {
+            List<String> problems = new ArrayList<>();
+            Page live = liveView(problems, liveWith((ActivityStore.Step) c[0], ActivityStore.PROGRAM_RUNNING));
+            try {
+                String top = (String) live.evaluate("() => document.getElementById('top').innerText");
+                assertTrue(top.contains((String) c[1]), c[1] + " in: " + top);
+                if (!"AGENT WORKING".equals(c[1])) assertFalse(top.contains("AGENT WORKING"), "not 'working' here: " + top);
+                assertEquals(List.of(), problems);
+            } finally {
+                live.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("BR-10: the conversation in the Timeline: Claude red, you blue, only the newest glows, live only; INFO cyan")
+    void conversationInTheTimeline() {
+        ActivityStore.Investigation base = liveWith(messageStep(false, "Why is the total wrong?", "INFO", "your prompt"),
+                ActivityStore.PROGRAM_RUNNING);
+        List<ActivityStore.Step> steps = new ArrayList<>(base.steps());
+        steps.add(0, new ActivityStore.Step("BREAKPOINT", "Breakpoints at start: 0 active", "INFO",
+                List.of("No breakpoints.", ReportFormat.TECHNICAL_DETAILS, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"),
+                0, "2026-11-30T17:23:05Z", "2026-11-30T17:23:05Z"));
+        String justNow = java.time.Instant.now().toString(); // the newest message glows only for two minutes
+        steps.add(messageStep(true, "Please send the request and tell me.", "INFO", "Claude's answer, waiting for you", justNow));
+        ActivityStore.Investigation inv = new ActivityStore.Investigation(base.id(), base.mode(), base.client(), base.request(),
+                base.requestExact(), base.startedAt(), steps, base.droppedSteps(), null, null, base.cleanup(), base.reportFile(),
+                null, ActivityStore.PROGRAM_RUNNING, null, base.lastActivity(), base.analysis(), base.skill(), base.model(), base.effort());
+        List<String> problems = new ArrayList<>();
+        Page live = liveView(problems, inv);
+        try {
+            live.click(tab("Timeline"));
+            assertEquals(List.of("cv y|YOU", "cv c glow|CLAUDE"), live.evaluate("() => Array.from(document.querySelectorAll('#dbg tr.cv'))"
+                    + ".map(r => r.className.trim() + '|' + r.querySelector('.st').textContent)"));
+            assertEquals("Please send the request and tell me.", live.evaluate("() => document.querySelector('#dbg tr.cv.c .msg').textContent"));
+            assertEquals("rgb(220, 38, 38)", live.evaluate("() => getComputedStyle(document.querySelector('#dbg tr.cv.c .st')).backgroundColor"));
+            assertEquals("rgb(29, 78, 216)", live.evaluate("() => getComputedStyle(document.querySelector('#dbg tr.cv.y .st')).backgroundColor"));
+            assertEquals("rgb(8, 145, 178)", live.evaluate("() => getComputedStyle(document.querySelector('#dbg .st.info')).backgroundColor"),
+                    "INFO is cyan, not grey");
+            assertEquals(Boolean.TRUE, live.evaluate("() => /waiting for you/.test(document.querySelector('#dbg tr.cv.glow .cvh').textContent)"));
+            assertEquals(0, ((Number) live.evaluate("() => Array.from(document.querySelectorAll('#logsc li .m'))"
+                    + ".filter(e => /^(You|Claude):/.test(e.textContent)).length")).intValue(), "messages are not calls in the call log");
+            assertEquals(List.of(), problems);
+        } finally {
+            live.close();
+        }
+        // the saved report: the same colours and tags, nothing glows (Claude's answer at its time, before the finish)
+        steps.set(steps.size() - 1, messageStep(true, "Please send the request and tell me.", "INFO", "Claude's answer, waiting for you"));
+        Page report = page(problems);
+        try {
+            report.setContent(ActivityApp.report(new ActivityStore.Investigation(inv.id(), inv.mode(), inv.client(), inv.request(),
+                    inv.requestExact(), inv.startedAt(), steps, inv.droppedSteps(), "FINISHED", "Please send the request and tell me.",
+                    List.of(), inv.reportFile(), "2026-11-30T17:26:00Z", ActivityStore.PROGRAM_RUNNING, null, inv.lastActivity(),
+                    inv.analysis(), inv.skill(), inv.model(), inv.effort()), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            report.click(tab("Timeline"));
+            assertEquals(2L, ((Number) report.evaluate("() => document.querySelectorAll('#dbg tr.cv').length")).longValue());
+            assertEquals(0L, ((Number) report.evaluate("() => document.querySelectorAll('#dbg tr.cv.glow').length")).longValue());
+            assertEquals(List.of(), problems);
+        } finally {
+            report.close();
+        }
+    }
+
+    /** The live investigation (or a finished report of it) with these steps added at the end. */
+    private static ActivityStore.Investigation with(List<ActivityStore.Step> extra, boolean finished) {
+        ActivityStore.Investigation i = liveWith(null, ActivityStore.PROGRAM_RUNNING);
+        List<ActivityStore.Step> steps = new ArrayList<>(i.steps());
+        steps.addAll(extra);
+        return new ActivityStore.Investigation(i.id(), i.mode(), i.client(), i.request(), i.requestExact(), i.startedAt(),
+                steps, i.droppedSteps(), finished ? "FINISHED" : null, finished ? "Answer." : null, List.of(), i.reportFile(),
+                finished ? "2026-11-30T17:26:00Z" : null, ActivityStore.PROGRAM_RUNNING, null, i.lastActivity(), i.analysis(),
+                i.skill(), i.model(), i.effort());
+    }
+
+    private static ActivityStore.Step observed(String title, String line, String at) {
+        return new ActivityStore.Step("LAUNCH", title, "OK", List.of("Session: App", line, ReportFormat.TECHNICAL_DETAILS,
+                "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"), 0, at, at);
+    }
+
+    @Test
+    @DisplayName("BR-11: a report says CLAUDE ANSWERED until it is finished; YOUR TURN stops blinking once something newer happens; the late-launch line shows in the Timeline")
+    void claudeAnsweredAndLateLaunch() {
+        ActivityStore.Step answer = messageStep(true, "I could not start it.", "INFO", "Claude's answer, waiting for you");
+        ActivityStore.Step late = observed("Debug session started: App",
+                "Started 223 s after Claude's launch call for it timed out.", "2026-11-30T17:25:20Z");
+        ActivityStore.Step end = new ActivityStore.Step("OTHER", "Investigation ended (from recorder - Mark as Finished)", "INFO",
+                List.of("The investigation ended here.", ReportFormat.TECHNICAL_DETAILS, "Source: Agent Debug Recorder"), 0,
+                "2026-11-30T17:26:00Z", "2026-11-30T17:26:00Z");
+        List<String> problems = new ArrayList<>();
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.report(with(List.of(answer), true), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            String top = (String) page.evaluate("() => document.getElementById('top').innerText");
+            assertTrue(top.contains("CLAUDE ANSWERED") && !top.contains("FINISHED"), "written at Claude's answer: " + top);
+            page.setContent(ActivityApp.report(with(List.of(answer, late, end), true), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            top = (String) page.evaluate("() => document.getElementById('top').innerText");
+            assertTrue(top.contains("FINISHED") && !top.contains("CLAUDE ANSWERED"), "finished: " + top);
+            page.click(tab("Timeline"));
+            assertEquals(Boolean.TRUE, page.evaluate("() => Array.from(document.querySelectorAll('#dbg tr')).some(r => "
+                    + "r.innerText.includes('Debug session started: App') && r.innerText.includes('223 s after Claude\\'s launch call for it timed out'))"),
+                    "the late-launch line under the step");
+            assertEquals(List.of(), problems);
+        } finally {
+            page.close();
+        }
+        // live: Claude's answer blinks while it is the newest thing, and stops once something newer happens
+        java.time.Instant now = java.time.Instant.now();
+        ActivityStore.Step recentAnswer = messageStep(true, "I could not start it.", "INFO", "Claude's answer, waiting for you",
+                now.minusSeconds(30).toString());
+        ActivityStore.Step recentLate = observed("Debug session started: App",
+                "Started 223 s after Claude's launch call for it timed out.", now.minusSeconds(5).toString());
+        Page blinking = liveView(problems, with(List.of(recentAnswer), false));
+        try {
+            assertEquals(1, ((Number) blinking.evaluate("() => document.querySelectorAll('.nowbar .chip .ldot').length")).intValue(),
+                    "YOUR TURN blinks while Claude's answer is the newest thing");
+        } finally {
+            blinking.close();
+        }
+        Page live = liveView(problems, with(List.of(recentAnswer, recentLate), false));
+        try {
+            String top = (String) live.evaluate("() => document.getElementById('top').innerText");
+            assertTrue(top.contains("YOUR TURN"), top);
+            assertEquals(0, ((Number) live.evaluate("() => document.querySelectorAll('.nowbar .chip .ldot').length")).intValue(),
+                    "no blinking once something newer than Claude's message happened");
+            assertEquals(0, ((Number) live.evaluate("() => document.querySelectorAll('#dbg tr.cv.glow').length")).intValue());
+            assertEquals(List.of(), problems);
+        } finally {
+            live.close();
+        }
     }
 }

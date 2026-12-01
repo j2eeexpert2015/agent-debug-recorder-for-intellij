@@ -91,7 +91,97 @@ public final class Steps {
     public static @NotNull String jvmFrame(@NotNull String className, @NotNull String method, int line) {
         Matcher lambda = LAMBDA.matcher(method);
         String m = lambda.matches() ? lambda.group(1) : method;
-        return className.replace('$', '.') + "." + m.replace("<", "").replace(">", "") + ":" + line;
+        return javaName(className) + "." + m.replace("<", "").replace(">", "") + ":" + line;
+    }
+
+    /**
+     * A JVM class name as written in Java: an inner class {@code Outer$Inner} becomes {@code Outer.Inner}. Names the
+     * compiler or a framework generated keep their {@code $}: {@code $Proxy122}, {@code AuditService$$SpringCGLIB$$0},
+     * {@code TransactionInterceptor$$Lambda/0x...}.
+     */
+    public static @NotNull String javaName(@NotNull String className) {
+        if (className.contains("$$") || className.contains(".$") || className.startsWith("$")) return className;
+        return className.replace('$', '.');
+    }
+
+    /** Packages of the JDK and of common frameworks; their frames are folded in a pause's call stack. */
+    private static final List<String> FRAMEWORK_PACKAGES = List.of("java.", "javax.", "jdk.", "sun.", "com.sun.",
+            "jakarta.", "org.springframework.", "org.apache.", "org.hibernate.", "org.eclipse.jetty.", "io.netty.",
+            "io.micrometer.", "reactor.", "kotlin.", "kotlinx.", "org.junit.", "com.zaxxer.", "org.glassfish.",
+            "io.undertow.", "com.fasterxml.");
+
+    /**
+     * Whether a frame belongs to the JDK or a framework rather than to the program: by package, or a class the
+     * framework generated (a proxy, a lambda form: {@code $$} or {@code $Proxy} in its name).
+     */
+    public static boolean framework(@NotNull String className) {
+        if (className.contains("$$") || className.contains("$Proxy")) return true;
+        for (String p : FRAMEWORK_PACKAGES) if (className.startsWith(p)) return true;
+        return false;
+    }
+
+    /**
+     * The call stack for the "Frames:" line, top first: the program's own frames, with the JDK and framework frames
+     * between them left out and counted at the end. The top frame is always kept (the pause may be in a library).
+     * At most {@code max} frames are listed.
+     *
+     * @param classNames the JVM class name of each frame read, top first
+     * @param formatted  the same frames as {@link #jvmFrame} wrote them
+     * @param total      how many frames the thread has (may be more than were read)
+     */
+    public static @NotNull List<String> foldFrames(@NotNull List<String> classNames, @NotNull List<String> formatted,
+                                                   int total, int max) {
+        List<String> out = new ArrayList<>();
+        int hidden = 0;
+        int more = Math.max(0, total - formatted.size());
+        for (int i = 0; i < formatted.size(); i++) {
+            if (i > 0 && framework(classNames.get(i))) hidden++;
+            else if (out.size() < max) out.add(formatted.get(i));
+            else more++;
+        }
+        if (hidden > 0) out.add("(" + hidden + " JDK and framework frame" + (hidden == 1 ? "" : "s") + " not shown)");
+        if (more > 0) out.add("(" + more + " more)");
+        return out;
+    }
+
+    /**
+     * The conclusion of an investigation with several agent turns: every reply in the order the agent gave it, each
+     * under what it answered ("After your request:", "After your follow-up \u201cdone\u201d:"), so a short last
+     * reply ("I stopped the session") never replaces the analysis and nothing is picked or left out. A single reply
+     * stands alone, without a heading.
+     *
+     * @param turns per finished turn: what it answered in words (null for the request), and the agent's reply
+     */
+    public static @Nullable String conclusion(@NotNull List<String[]> turns) {
+        List<String[]> said = turns.stream().filter(t -> t[1] != null && !t[1].isBlank()).toList();
+        if (said.isEmpty()) return null;
+        if (said.size() == 1) return said.get(0)[1].strip();
+        StringBuilder out = new StringBuilder();
+        for (String[] turn : said) {
+            if (!out.isEmpty()) out.append("\n\n");
+            out.append("**After ").append(turn[0] == null ? "your request" : turn[0]).append(":**\n\n")
+                    .append(turn[1].strip());
+        }
+        return out.toString();
+    }
+
+    /**
+     * Claude Code's own message when a background task (a shell command it left running) ends: it arrives as a
+     * prompt, {@code <task-notification>...<status>completed</status><summary>...</summary>}, but nobody typed it.
+     * Returns a line saying so, or null when the prompt is an ordinary one.
+     */
+    public static @Nullable String backgroundTask(@Nullable String prompt) {
+        if (prompt == null || !prompt.strip().startsWith("<task-notification>")) return null;
+        String status = tag(prompt, "status");
+        String summary = tag(prompt, "summary");
+        return "Background task " + (status == null ? "finished" : status)
+                + (summary == null ? "" : ": " + cut(summary.strip(), 200));
+    }
+
+    private static @Nullable String tag(String text, String name) {
+        int a = text.indexOf("<" + name + ">");
+        int b = text.indexOf("</" + name + ">");
+        return a < 0 || b < a ? null : text.substring(a + name.length() + 2, b);
     }
 
     /** The JVM's method name in words: {@code price}, "a lambda in price", "the constructor". */
@@ -134,8 +224,19 @@ public final class Steps {
     public static @NotNull List<String> pauseDetails(@NotNull String thread, @NotNull String frame,
                                                      @Nullable String methodLine, @NotNull String session,
                                                      @Nullable String frameText) {
-        List<String> details = new ArrayList<>(List.of("Thread: " + threadName(thread), "Frames: " + frame));
+        return pauseDetails(thread, List.of(frame), List.of(), methodLine, session, frameText);
+    }
+
+    /**
+     * The detail lines of a pause with the call stack (top first; the page reads them from the "Frames:" line, joined
+     * by {@code <}) and the variables of the top frame as a table the page shows ("Variable  Type  Value").
+     */
+    public static @NotNull List<String> pauseDetails(@NotNull String thread, @NotNull List<String> frames,
+                                                     @NotNull List<String[]> variables, @Nullable String methodLine,
+                                                     @NotNull String session, @Nullable String frameText) {
+        List<String> details = new ArrayList<>(List.of("Thread: " + threadName(thread), "Frames: " + String.join(" < ", frames)));
         if (methodLine != null) details.add(methodLine);
+        details.addAll(variableTable(variables));
         details.addAll(List.of("Session: " + session, TECH, OBSERVED));
         if (frameText != null && !frameText.isBlank()) details.add("Frame text: " + cut(frameText, 200));
         return List.copyOf(details);
@@ -155,7 +256,75 @@ public final class Steps {
         return state > 0 ? d.substring(0, state) : d;
     }
 
+    /** Variables as the page's table: a header, then one row per variable, columns aligned with two spaces at least. */
+    static @NotNull List<String> variableTable(@NotNull List<String[]> rows) {
+        if (rows.isEmpty()) return List.of();
+        int name = "Variable".length(), type = "Type".length();
+        for (String[] r : rows) {
+            name = Math.max(name, r[0].length());
+            type = Math.max(type, r[1].isEmpty() ? 1 : r[1].length());
+        }
+        List<String> out = new ArrayList<>();
+        out.add(pad("Variable", name) + "  " + pad("Type", type) + "  Value");
+        for (String[] r : rows) out.add(pad(r[0], name) + "  " + pad(r[1].isEmpty() ? "-" : r[1], type) + "  " + r[2]);
+        return out;
+    }
+
+    private static String pad(String text, int width) {
+        return text + " ".repeat(Math.max(0, width - text.length()));
+    }
+
     /** Detail lines of a step the debugger reported (session started, resumed, ended, breakpoint). */
+    /**
+     * The conversation between you and Claude (Ayan, 1 Dec 2026): each message is a step whose technical part has a
+     * {@code Message:} line saying which one it is; the page draws these as messages (Claude's in red, yours in blue),
+     * apart from the tool calls and the debugger's events.
+     */
+    public static final String MESSAGE_PROMPT = "your prompt";
+    public static final String MESSAGE_REPLY = "your reply";
+    public static final String MESSAGE_ANSWER = "Claude's answer, waiting for you";
+    public static final String MESSAGE_PERMISSION = "Claude asks for your permission";
+    public static final String MESSAGE_FAILED = "Claude's turn failed";
+    static final String MESSAGE_SOURCE = "Source: agent hook, sent by Claude Code";
+    /** The last step of an investigation that is known to be over: "Investigation ended (SessionEnd - clear)",
+     * "Investigation ended (from recorder - Mark as Finished)". The page shows FINISHED or ENDED only after it, "Claude
+     * answered" before (Ayan, 1 Dec 22:57 and 23:30). */
+    public static final String ENDED_TITLE = "Investigation ended (";
+    public static final String MARK_FINISHED = "from recorder - Mark as Finished";
+
+    /** "Investigation ended (SessionEnd - clear)": the reason exactly as Claude Code sent it. */
+    public static String endedTitle(String why) {
+        return ENDED_TITLE + why + ")";
+    }
+
+    /** The reason of Claude Code's SessionEnd in words, for the step's first line; an unknown value as sent. */
+    public static String sessionEndInWords(@org.jetbrains.annotations.Nullable String reason) {
+        String what = reason == null ? null : switch (reason) {
+            case "clear" -> "/clear";
+            case "resume" -> "/resume to another conversation";
+            case "logout" -> "logout";
+            case "prompt_input_exit" -> "exit from the prompt (/exit, Ctrl+C twice)";
+            case "other" -> "another reason";
+            default -> null;
+        };
+        return "Claude Code sent SessionEnd with reason " + (reason == null ? "(none)" : reason)
+                + (what == null ? "." : " (" + what + ").");
+    }
+    static final String RECORDER_SOURCE = "Source: Agent Debug Recorder";
+    private static final int MESSAGE_TITLE_CHARS = 160;
+
+    /** "You: ..." or "Claude: ...", on one line, cut at {@value #MESSAGE_TITLE_CHARS} characters. */
+    public static @NotNull String messageTitle(boolean fromClaude, @NotNull String text) {
+        String line = text.strip().replaceAll("\\s+", " ");
+        if (line.length() > MESSAGE_TITLE_CHARS) line = line.substring(0, MESSAGE_TITLE_CHARS) + "\u2026";
+        return (fromClaude ? "Claude: " : "You: ") + line;
+    }
+
+    /** The message's whole text, then the technical lines: which message it is and where it came from. */
+    public static @NotNull List<String> messageDetails(boolean fromClaude, @NotNull String text, @NotNull String kind) {
+        return List.of(text.strip(), TECH, "Message: " + (fromClaude ? "from Claude, " : "from you, ") + kind, MESSAGE_SOURCE);
+    }
+
     public static @NotNull List<String> observedDetails(@NotNull List<String> lines) {
         List<String> details = new ArrayList<>(lines);
         details.add(TECH);
@@ -178,7 +347,10 @@ public final class Steps {
                     || action.startsWith("RUN_TO") || action.equals("FORCE_STEP_INTO") ? StepKind.STEP : StepKind.OTHER;
             case "xdebug_evaluate_expression", "xdebug_get_debugger_status", "xdebug_get_frames",
                  "xdebug_get_stack_frames", "xdebug_get_variables", "xdebug_get_frame_variables",
-                 "xdebug_get_threads" -> StepKind.INSPECT;
+                 "xdebug_get_threads", "xdebug_get_frame_values", "xdebug_get_stack",
+                 "xdebug_get_value_by_path" -> StepKind.INSPECT;
+            case "xdebug_run_to_line" -> StepKind.STEP;
+            case "xdebug_set_variable" -> StepKind.OTHER;
             case "get_run_configurations", "build_project", "read_file", "search_text", "search_in_files_by_text",
                  "find_files_by_name_keyword", "get_file_text_by_path", "list_directory_tree", "get_project_modules",
                  "get_file_problems", "execute_run_configuration", "execute_tool" -> StepKind.OTHER;
@@ -240,6 +412,19 @@ public final class Steps {
             };
             case "xdebug_evaluate_expression" -> "Evaluate " + cut(string(input.get("expression"), ""), 60);
             case "xdebug_get_debugger_status" -> "Check the debugger status";
+            case "xdebug_get_frame_values" -> {
+                String frame = input.get("frameIndex") == null ? "0" : text(input.get("frameIndex"));
+                yield "Read the variables" + ("0".equals(frame) ? "" : " of frame " + frame);
+            }
+            case "xdebug_get_stack" -> "Read the call stack";
+            case "xdebug_get_threads" -> "List threads";
+            case "xdebug_get_value_by_path" -> "Read " + cut(valuePath(input.get("path")), 60);
+            case "xdebug_run_to_line" -> "Run to " + (where == null ? "a line" : where);
+            case "xdebug_set_variable" -> {
+                String variable = string(input.get("name"), string(input.get("variable"), valuePath(input.get("path"))));
+                String value = string(input.get("value"), string(input.get("newValue"), null));
+                yield "Set " + cut(variable, 40) + (value == null ? "" : " = " + cut(value, 40));
+            }
             case "get_run_configurations" -> "List run configurations";
             case "build_project" -> "Build the project";
             case "read_file", "get_file_text_by_path" -> where == null ? "Read a file" : "Read " + where;
@@ -247,6 +432,18 @@ public final class Steps {
                     string(input.get("searchText"), "")), 40);
             default -> null;
         };
+    }
+
+    /** A value path as the tool takes it ({@code ["items", "[0]", "name"]}) written as {@code items[0].name}. */
+    static @NotNull String valuePath(@Nullable Object path) {
+        if (!(path instanceof List<?> parts)) return path == null ? "a value" : String.valueOf(path);
+        StringBuilder b = new StringBuilder();
+        for (Object part : parts) {
+            String p = String.valueOf(part);
+            if (b.length() > 0 && !p.startsWith("[")) b.append('.');
+            b.append(p);
+        }
+        return b.length() == 0 ? "a value" : b.toString();
     }
 
     /** The tool and its first arguments, for example {@code xdebug_get_frames session=App, depth=5}. */
@@ -328,6 +525,78 @@ public final class Steps {
         lines.add("Result: " + (t.length() > MAX_RESULT ? t.substring(0, MAX_RESULT) + "... ("
                 + (t.length() - MAX_RESULT) + " more characters)" : t));
         return lines;
+    }
+
+    /**
+     * The title of a finished call when its result changes what the call did; otherwise {@code title}. Today one case:
+     * {@code xdebug_set_breakpoint} with an existing {@code breakpointId} moves that breakpoint, and IntelliJ says so
+     * ("Relocated line breakpoint to new file/line."). The title then uses IntelliJ's words:
+     * {@code Relocated line breakpoint to OrderFileReader.java:24 (was 26) if cond}.
+     */
+    public static @NotNull String resultTitle(@NotNull ToolName name, @NotNull Map<String, Object> input,
+                                              @Nullable Object response, @NotNull String title) {
+        if (!"xdebug_set_breakpoint".equals(name.tool())) return title;
+        Map<String, Object> result = org.learningfromexperience.agentdebug.report.format.Json.obj(
+                org.learningfromexperience.agentdebug.report.format.Json.parse(responseText(response).strip()));
+        String message = string(result.get("message"), "");
+        if (!message.startsWith("Relocated")) return title;
+        String file = baseName(string(input.get("filePath"), string(input.get("file_path"), null)));
+        String line = input.get("line") == null ? null : text(input.get("line"));
+        String where = file == null ? "" : line == null ? " " + file : " " + file + ":" + line;
+        String[] was = breakpointLocation(string(result.get("previousBreakpointId"), string(input.get("breakpointId"), null)));
+        String from = was == null ? "" : was[0].equals(file) ? " (was " + was[1] + ")" : " (was " + was[0] + ":" + was[1] + ")";
+        String condition = string(input.get("condition"), null);
+        return "Relocated line breakpoint to" + where + from
+                + (condition == null || condition.isBlank() ? "" : " if " + cut(condition, 60));
+    }
+
+    /**
+     * File name and line (from 1) of an IntelliJ breakpoint ID such as
+     * {@code line|file://C:/p/OrderFileReader.java|25} (the ID's line counts from 0); null for any other ID.
+     */
+    static @Nullable String[] breakpointLocation(@Nullable String id) {
+        if (id == null) return null;
+        String[] parts = id.split("\\|");
+        if (parts.length < 3 || !"line".equals(parts[0])) return null;
+        try {
+            int line = Integer.parseInt(parts[parts.length - 1].trim()) + 1;
+            String file = baseName(parts[parts.length - 2]);
+            return file == null ? null : new String[]{file, Integer.toString(line)};
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The "Breakpoints at start" step: the title counts the active breakpoints (the ones that can pause the program;
+     * the live view reads this number), the details list every breakpoint by kind, disabled ones marked.
+     *
+     * @param breakpoints kind ("Line", or IntelliJ's type title such as "Java Exception Breakpoints"), description,
+     *                    whether enabled
+     */
+    public static @NotNull String breakpointsAtStartTitle(@NotNull List<BreakpointAtStart> breakpoints) {
+        long active = breakpoints.stream().filter(BreakpointAtStart::enabled).count();
+        long activeLine = breakpoints.stream().filter(b -> b.enabled() && b.line()).count();
+        long disabled = breakpoints.size() - active;
+        if (breakpoints.isEmpty()) return "Breakpoints at start: 0";
+        StringBuilder t = new StringBuilder("Breakpoints at start: " + active + " active");
+        List<String> parts = new ArrayList<>();
+        if (active > 0) parts.add(activeLine + " line, " + (active - activeLine) + " other");
+        if (disabled > 0) parts.add(disabled + " disabled");
+        if (!parts.isEmpty()) t.append(" (").append(String.join("; ", parts)).append(')');
+        return t.toString();
+    }
+
+    /** One line per breakpoint: {@code Line: Order.java:24 if qty > 10}, {@code Java Exception Breakpoints: Any exception (disabled)}. */
+    public static @NotNull List<String> breakpointsAtStartLines(@NotNull List<BreakpointAtStart> breakpoints) {
+        List<String> lines = new ArrayList<>();
+        for (BreakpointAtStart b : breakpoints)
+            lines.add(b.kind() + ": " + b.description() + (b.enabled() ? "" : " (disabled)"));
+        return lines;
+    }
+
+    /** A breakpoint as found when a recording starts. */
+    public record BreakpointAtStart(@NotNull String kind, @NotNull String description, boolean enabled, boolean line) {
     }
 
     /** Whether the agent reported the tool result as an error ({@code isError} in an MCP result). */

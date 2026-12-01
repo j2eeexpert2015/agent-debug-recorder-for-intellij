@@ -177,6 +177,122 @@ class StepsTest {
     }
 
     @Test
+    @DisplayName("U-30: plain titles and kinds for the remaining official debugger tools")
+    void remainingTools() {
+        assertEquals("Read the variables", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_frame_values"), Map.of("depth", 1.0)));
+        assertEquals("Read the variables of frame 2", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_frame_values"), Map.of("frameIndex", 2.0)));
+        assertEquals("Read the call stack", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_stack"), Map.of()));
+        assertEquals("List threads", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_threads"), Map.of()));
+        assertEquals("Read items[0].name", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_value_by_path"),
+                Map.of("path", List.of("items", "[0]", "name"))));
+        assertEquals("Run to Order.java:30", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_run_to_line"),
+                Map.of("filePath", "src/Order.java", "line", 30.0)));
+        assertEquals("Set rate = 0.15", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_set_variable"), Map.of("name", "rate", "value", "0.15")));
+        assertEquals(StepKind.INSPECT, Steps.kind("xdebug_get_frame_values", Map.of()));
+        assertEquals(StepKind.INSPECT, Steps.kind("xdebug_get_value_by_path", Map.of()));
+        assertEquals(StepKind.STEP, Steps.kind("xdebug_run_to_line", Map.of()));
+        assertEquals(StepKind.OTHER, Steps.kind("xdebug_set_variable", Map.of()));
+    }
+
+    @Test
+    @DisplayName("U-32: a set_breakpoint that moves a breakpoint is titled with IntelliJ's words (1 Dec run, steps 4 and 5)")
+    void relocatedBreakpoint() {
+        ToolName name = ToolName.of("mcp__idea__xdebug_set_breakpoint");
+        String base = "line|file://C:/All_GitHub_Desktop/demo/src/main/java/org/x/OrderFileReader.java|";
+        Map<String, Object> input = Map.of("breakpointId", base + "25", "line", 24.0,
+                "filePath", "java-debugging-demo/src/main/java/org/x/OrderFileReader.java",
+                "condition", "line.startsWith(\"CUST-0427\")");
+        String response = "{\"breakpointId\":\"" + base + "23\",\"previousBreakpointId\":\"" + base + "25\","
+                + "\"message\":\"Relocated line breakpoint to new file/line.\"}";
+        String title = Steps.toolTitle(name, input);
+        assertEquals("Relocated line breakpoint to OrderFileReader.java:24 (was 26) if line.startsWith(\"CUST-0427\")",
+                Steps.resultTitle(name, input, response, title));
+        assertEquals(title, Steps.resultTitle(name, input, "{\"message\":\"Breakpoint created.\"}", title));
+        assertEquals("Read the call stack", Steps.resultTitle(ToolName.of("mcp__idea__xdebug_get_stack"), Map.of(),
+                response, "Read the call stack"));
+        assertEquals(List.of("Order.java", "1"), List.of(Steps.breakpointLocation("line|file://C:/a/Order.java|0")));
+        assertNull(Steps.breakpointLocation("exception|java.lang.Exception"));
+        assertNull(Steps.breakpointLocation(null));
+    }
+
+    @Test
+    @DisplayName("U-33: breakpoints at start: active ones counted (the live view reads the number), all listed by kind")
+    void breakpointsAtStart() {
+        Steps.BreakpointAtStart line = new Steps.BreakpointAtStart("Line", "Order.java:24 if qty > 10", true, true);
+        Steps.BreakpointAtStart any = new Steps.BreakpointAtStart("Java Exception Breakpoints", "Any exception", false, false);
+        Steps.BreakpointAtStart npe = new Steps.BreakpointAtStart("Java Exception Breakpoints", "NullPointerException", true, false);
+        assertEquals("Breakpoints at start: 0", Steps.breakpointsAtStartTitle(List.of()));
+        assertEquals("Breakpoints at start: 0 active (2 disabled)", Steps.breakpointsAtStartTitle(List.of(any, any)));
+        assertEquals("Breakpoints at start: 2 active (1 line, 1 other; 1 disabled)",
+                Steps.breakpointsAtStartTitle(List.of(line, any, npe)));
+        assertEquals(List.of("Line: Order.java:24 if qty > 10", "Java Exception Breakpoints: Any exception (disabled)"),
+                Steps.breakpointsAtStartLines(List.of(line, any)));
+    }
+
+    @Test
+    @DisplayName("U-34: the call stack keeps the program's frames and counts the JDK and framework ones (Spring, 1 Dec)")
+    void foldFrames() {
+        List<String> classes = List.of(
+                "org.demo.confirmation.AuditClient",
+                "org.demo.confirmation.AuditService",
+                "java.lang.invoke.DirectMethodHandle$Holder",
+                "jdk.internal.reflect.DirectMethodHandleAccessor",
+                "org.springframework.aop.framework.ReflectiveMethodInvocation",
+                "org.demo.confirmation.AuditService$$SpringCGLIB$$0",
+                "org.demo.confirmation.ConfirmationService",
+                "org.demo.confirmation.ConfirmationController");
+        List<String> formatted = List.of("AuditClient.send:17", "AuditService.recordConfirmation:17", "Holder.invokeVirtual:-1",
+                "DirectMethodHandleAccessor.invoke:104", "ReflectiveMethodInvocation.proceed:163",
+                "AuditService$$SpringCGLIB$$0.recordConfirmation:-1", "ConfirmationService.confirm:33",
+                "ConfirmationController.confirm:21");
+        assertEquals(List.of("AuditClient.send:17", "AuditService.recordConfirmation:17", "ConfirmationService.confirm:33",
+                        "ConfirmationController.confirm:21", "(4 JDK and framework frames not shown)", "(62 more)"),
+                Steps.foldFrames(classes, formatted, 70, 20));
+        assertEquals(List.of("AuditClient.send:17", "(4 JDK and framework frames not shown)", "(3 more)"),
+                Steps.foldFrames(classes, formatted, 8, 1));
+        assertEquals(List.of("HashMap.get:5"),
+                Steps.foldFrames(List.of("java.util.HashMap"), List.of("HashMap.get:5"), 1, 20),
+                "the top frame stays, also in the JDK");
+        assertTrue(Steps.framework("jdk.proxy2.$Proxy122"));
+        assertFalse(Steps.framework("org.example.batch.BatchPricingService"));
+    }
+
+    @Test
+    @DisplayName("U-35: class names: inner classes with a dot, generated ones keep their $")
+    void javaNames() {
+        assertEquals("demo.Outer.Inner", Steps.javaName("demo.Outer$Inner"));
+        assertEquals("$Proxy122", Steps.javaName("$Proxy122"));
+        assertEquals("jdk.proxy2.$Proxy122", Steps.javaName("jdk.proxy2.$Proxy122"));
+        assertEquals("AuditService$$SpringCGLIB$$0", Steps.javaName("AuditService$$SpringCGLIB$$0"));
+    }
+
+    @Test
+    @DisplayName("U-36: the conclusion: every turn's reply in order, each under what it answered; background-task message recognised")
+    void conclusionAndBackgroundTask() {
+        assertEquals("Analysis.", Steps.conclusion(List.<String[]>of(new String[]{null, " Analysis. "})));
+        assertEquals("**After your request:**\n\nReady.\n\n**After your follow-up \u201cdone\u201d:**\n\nAnalysis.\n\n"
+                        + "**After your follow-up \u201cstop\u201d:**\n\nStopped.",
+                Steps.conclusion(List.of(new String[]{null, "Ready."}, new String[]{"your follow-up \u201cdone\u201d", "Analysis."},
+                        new String[]{"your follow-up \u201cstop\u201d", " Stopped. "}, new String[]{"your follow-up \u201cx\u201d", " "})));
+        assertNull(Steps.conclusion(List.of()));
+        assertEquals("Background task completed: Background command \"mvn test\" finished",
+                Steps.backgroundTask("<task-notification>\n<task-id>b4</task-id>\n<status>completed</status>\n"
+                        + "<summary>Background command \"mvn test\" finished</summary>\n</task-notification>"));
+        assertNull(Steps.backgroundTask("stop the debug session"));
+        assertNull(Steps.backgroundTask(null));
+    }
+
+    @Test
+    @DisplayName("U-31: variables as the page's table, columns aligned")
+    void variableTable() {
+        List<String> t = Steps.variableTable(List.of(new String[]{"rate", "BigDecimal", "0.05"}, new String[]{"order", "", "null"}));
+        assertEquals("Variable  Type        Value", t.get(0));
+        assertEquals("rate      BigDecimal  0.05", t.get(1));
+        assertEquals("order     -           null", t.get(2));
+        assertEquals(List.of(), Steps.variableTable(List.of()));
+    }
+
+    @Test
     void failedResults() {
         assertTrue(Steps.failed(Map.of("isError", true)));
         assertFalse(Steps.failed(Map.of("isError", false)));

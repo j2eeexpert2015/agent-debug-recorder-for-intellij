@@ -1,4 +1,5 @@
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import java.time.Duration
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
@@ -42,6 +43,16 @@ tasks.withType<JavaCompile>().configureEach {
 // All tests of the plugin: plain Java (JUnit 5) and IntelliJ platform tests (Vintage engine).
 tasks.test {
     useJUnitPlatform()
+    // No embedded browser (JCEF) in the plugin's tests: disposing a browser that is still being created can leave the
+    // test IDE unable to shut down (1 Dec 2026: all 129 tests passed, then :test hung). The page itself is tested in
+    // Chromium by :report:browserTest; the editor test then checks the editor with its "no JCEF" label.
+    systemProperty("ide.browser.jcef.enabled", "false")
+    // A hang fails the build with a message instead of waiting for ever; a normal run takes a few minutes.
+    timeout.set(Duration.ofMinutes(15))
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 // Fast feedback: only the plain Java tests (JUnit 5 engine). No IntelliJ test application is started.

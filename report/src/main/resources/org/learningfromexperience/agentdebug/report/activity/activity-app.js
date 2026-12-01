@@ -1,14 +1,13 @@
-
 // Agent Activity and the HTML report: one page drawn from one model (ActivityApp.java). Live in Eclipse, adUpdate(model)
 // is called on every change; in a report the final model is embedded (AD_MODEL) and drawn at its end, or at an earlier
 // moment during a replay.
-var finOpen=true,tcFolded=false,p1Folded=false,rsFolded=false,promptAll=false;
+var finOpen=true,tcFolded=false,p1Folded=false,rsFolded=true,promptAll=false,agFolded=true;   // 1 Dec 11:03 (Ayan): Runtime sequence and Agent details start folded
 var D=null, M=null, follow=true, lastKey=null, T0=0, prevSumKey='';
 var TECH='--- technical details ---';
 function epochOf(s){var t=s?Date.parse(s):NaN;return isNaN(t)?0:t;}
 function table(lines){var rows=[],hdr=null;
   for(var i=0;i<lines.length;i++){var l=lines[i];
-    if(/^Variable\s+Type\s+Value/.test(l)){hdr=[l.indexOf('Type'),l.indexOf('Value')];i++;continue;}
+    if(/^Variable\s+Type\s+Value/.test(l)){hdr=[l.indexOf('Type'),l.indexOf('Value')];if(/^[-=\s]+$/.test(lines[i+1]||'')&&(lines[i+1]||'').trim())i++;continue;}
     if(!hdr||!l.trim())continue;
     if(/^[A-Za-z_$][\w$.\[\]]*\s{2,}/.test(l))rows.push([l.slice(0,hdr[0]).trim(),l.slice(hdr[0],hdr[1]).trim(),l.slice(hdr[1]).trim()]);
     else if(rows.length)rows[rows.length-1][2]+='\n'+l;}
@@ -52,6 +51,14 @@ function showLast(){clearedId=null;var m=lastModel;M=null;if(m)adUpdate(m);retur
 // watching IntelliJ IDEA's own debugger (mode RECORDED) names IntelliJ's parts instead of the Eclipse plugin's, says
 // nothing about a cleanup the recorder never does, and offers no Stop button: the recorder never controls the debugger.
 function isIJ(){return !!(M&&M.mode==='RECORDED');}
+// In IntelliJ a launch the agent asked for is a tool call; only the debugger's own event says the program started.
+function agentCall(s){return !!(s&&s.tool);}
+// Breakpoints in place: the active ones at start, then every added or removed one, as its own step or, when the
+// agent's breakpoint call made it, as a 'Breakpoint added: ...' line inside that call ("Seen in the IntelliJ debugger").
+function bpCount(L){var n=0;L.forEach(function(s){var m=/^Breakpoints at start: (\d+)/.exec(s.title);if(m){n+=+m[1];return;}
+  [s.title].concat((s.reader||[]).map(function(l){return String(l).trim();})).forEach(function(t){
+    if(/^Breakpoint added/.test(t))n++;else if(/^Breakpoint removed/.test(t))n=Math.max(0,n-1);});});return n;}
+function realLaunch(s){return s.kind==='LAUNCH'&&s.status!=='FAILED'&&(!isIJ()||!agentCall(s));}
 function hostText(t){if(!isIJ())return t;return String(t).replace(/Agentic Debugger for Eclipse/g,'IntelliJ IDEA')
   .replace(/Bridge &#183; JDT debugger/g,'IntelliJ IDEA debugger').replace(/stdio (&#183;|\u00b7) JSON-RPC/g,'built-in &#183; HTTP')
   .replace(/Eclipse plugin/g,'Debugger').replace(/JDT debugger/g,'debugger');}
@@ -67,16 +74,36 @@ function adUpdate(m){lastModel=m;noticeWatch(m);
 function il(s){return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');}
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function clk(ms){var s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+':'+(s%60<10?'0':'')+s%60;}
-function dur(ms){ms=Math.round(ms);if(ms<1000)return ms+' ms';var s=ms/1000;if(s<60)return (s<10?s.toFixed(1):Math.round(s))+' s';return Math.floor(s/60)+' min '+Math.round(s%60)+' s';}
+function dur(ms){ms=Math.round(ms);if(ms<1000)return ms+' ms';var s=ms/1000;if(s<60)return (s<10?s.toFixed(1):Math.round(s))+' s';if(s>=3600)return Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min';return Math.floor(s/60)+' min '+Math.round(s%60)+' s';}
 function bpKey(a){return (a.typeName||'').split('.').pop()+':'+a.lineNumber;}
-function md(t){var h='',inl=false,list=null;
+// OPEN-85 (30 Nov): the agent's breakpoints that Eclipse kept out of a class generated at runtime (a Spring proxy has
+// no line numbers). The MCP server writes one reader line per class into the step whose reply carried it
+// (ReportEvent.SKIPPED_GENERATED); shown under the breakpoints in Preparation and under the call in All tool calls.
+var SKIP_PRE='Breakpoints not placed in a generated class: ';
+function skipsOf(s){var out=[];(s.reader||[]).forEach(function(l){if(l.indexOf(SKIP_PRE)!==0)return;
+  var m=l.slice(SKIP_PRE.length).match(/^(\S+) \(lines? ([\d, ]+);/);if(!m)return;
+  out.push({gen:m[1],base:m[1].split('$')[0],lines:m[2].split(',').map(function(x){return x.trim();}).filter(Boolean)});});return out;}
+function skipsSeen(st){var out=[];st.seen.forEach(function(s){if(st.done(s))out=out.concat(skipsOf(s));});return out;}
+function skipNote(k,n){return '<span class="skip">&#8627; Not placed in <span class="m">'+esc(k.gen)+'</span>, a class generated at runtime (it has no line numbers). The real <span class="m">'+esc(k.base)+'</span> has '+(n===1?'the breakpoint':n===2?'both breakpoints':'all '+n+' breakpoints')+'. <span class="tag obs">OBSERVED</span></span>';}
+function md(t){var h='',list=null,code=null,rows=null;
+  // Markdown as agents write it (1 Dec 2026, IntelliJ): headings, lists, fenced code and tables, besides inline code and bold.
   function il(x){return esc(x).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\*([^*]+)\*/g,'<i>$1</i>');}
+  function endList(){if(list){h+='</'+list+'>';list=null;}}
+  function cells(l){return l.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(function(c){return c.trim();});}
+  function endTable(){if(!rows)return;var head=rows[0],body=rows.slice(1);
+    h+='<div class="mdtw"><table class="mdt"><thead><tr>'+head.map(function(c){return '<th>'+il(c)+'</th>';}).join('')+'</tr></thead><tbody>'
+      +body.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+il(c)+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';rows=null;}
   t.split('\n').forEach(function(l){var m;
-    if(/^## /.test(l)){if(list){h+='</'+list+'>';list=null;}h+='<h4>'+il(l.slice(3))+'</h4>';}
-    else if(m=l.match(/^(\d+)\. (.*)/)){if(list!=='ol'){if(list)h+='</'+list+'>';h+='<ol>';list='ol';}h+='<li>'+il(m[2])+'</li>';}
-    else if(m=l.match(/^- (.*)/)){if(list!=='ul'){if(list)h+='</'+list+'>';h+='<ul>';list='ul';}h+='<li>'+il(m[1])+'</li>';}
-    else if(l.trim()){if(list){h+='</'+list+'>';list=null;}h+='<p>'+il(l)+'</p>';}});
-  if(list)h+='</'+list+'>';return h;}
+    if(code!==null){if(/^\s*```/.test(l)){h+='<pre class="mdc">'+esc(code.join('\n'))+'</pre>';code=null;}else code.push(l);return;}
+    if(/^\s*```/.test(l)){endList();endTable();code=[];return;}
+    if(/^\s*\|.*\|\s*$/.test(l)){endList();if(/^\s*\|?[\s:|-]+\|?\s*$/.test(l)&&/-/.test(l)){return;}(rows=rows||[]).push(cells(l));return;}
+    endTable();
+    if(m=l.match(/^#{1,4} (.*)/)){endList();h+='<h4>'+il(m[1])+'</h4>';}
+    else if(m=l.match(/^(\d+)\. (.*)/)){if(list!=='ol'){endList();h+='<ol>';list='ol';}h+='<li>'+il(m[2])+'</li>';}
+    else if(m=l.match(/^[-*] (.*)/)){if(list!=='ul'){endList();h+='<ul>';list='ul';}h+='<li>'+il(m[1])+'</li>';}
+    else if(l.trim()){endList();h+='<p>'+il(l)+'</p>';}});
+  if(code!==null)h+='<pre class="mdc">'+esc(code.join('\n'))+'</pre>';
+  endTable();endList();return h;}
 // ---------- state at time T ----------
 function state(T){
   var S=D.steps, seen=S.filter(function(s){return s.start<=T;});
@@ -86,7 +113,7 @@ function state(T){
   var program=null,where=null,pauses=[],bps={},resumes=[];
   seen.forEach(function(s){if(!done(s))return;
     if(s.kind==='BREAKPOINT'&&s.tool==='set_breakpoint')bps[bpKey(s.args)]=s.args.purpose||'';
-    if(s.kind==='LAUNCH')program='running';
+    if(realLaunch(s))program='running';
     if(s.kind==='STOP'&&s.cls){program='paused';where=s.cls+'.'+s.method+':'+s.line;pauses.push(s);}
     if(s.kind==='STEP'){program='running';where=null;resumes.push(s);}
     if(s.kind==='CLEANUP'){program='ended';}});
@@ -97,10 +124,35 @@ function state(T){
 }
 // each status its own colour (Ayan 30 Nov 01:20); used for the badge and the border of the status row
 var CHIPC={'STARTED':'#4f46e5','SETTING UP':'#0d9488','STARTING':'#0284c7','WAITING':'#d97706','PAUSED':'#dc2626','RESUMING':'#0891b2',
-  'AGENT WORKING':'#db2777','WORKING':'#2563eb','FINISHING':'#65a30d','FINISHED':'#16a34a','STOPPED':'#475569','ENDED':'#c2410c','READY':'#2563eb'};
+  'AGENT WORKING':'#db2777','YOUR TURN':'#dc2626','CLAUDE ANSWERED':'#16a34a','NEEDS YOU':'#dc2626','TURN FAILED':'#b91c1c','WORKING':'#2563eb','FINISHING':'#65a30d','FINISHED':'#16a34a','STOPPED':'#475569','ENDED':'#c2410c','READY':'#2563eb'};
+// The conversation (1 Dec 2026, Ayan; added in Agent Debug Recorder for IntelliJ, report/ORIGIN.md): the recorder writes
+// your prompts and Claude's answers as steps marked "Message: from you, ..." or "Message: from Claude, ...". While live,
+// the newest message since the agent's last call says who has to act: Claude's answer or question means it waits for
+// you (YOUR TURN), a permission request NEEDS YOU, your message means the agent works on it. Debugger events after a
+// message (the pause your request caused) do not change that. IDLE_UNKNOWN: how long without any event before
+// "No agent activity" (an Esc interrupt sends nothing).
+var IDLE_UNKNOWN=120000;
+function msgOf(s){var m=s&&s.args&&s.args.Message;if(!m)return null;var c=/^from Claude/.test(m);
+  return {claude:c,you:!c,kind:m.replace(/^from (Claude|you), /,''),permission:/permission/.test(m),failed:/failed/.test(m),prompt:/your prompt/.test(m)};}
+// The newest message blinks only while it is the newest entry, and for 2 minutes at most (Ayan, 1 Dec 22:54): after
+// that the status stays, without blinking (still: no blinking dot).
+var GLOW_MS=120000;
+function fresh(st,i){return i===st.seen.length-1&&st.idle<GLOW_MS;}
+function lifeOf(st){var L=st.seen;
+  for(var i=L.length-1;i>=0;i--){var s=L[i],mg=msgOf(s);if(agentCall(s))return null;if(!mg)continue;
+    var text=(s.reader||[]).join(' ').replace(/\s+/g,' '),now=fresh(st,i);
+    if(mg.you)return {c:'work',chip:'AGENT WORKING',live:1,what:'Claude received your message',why:'No tool call for '+dur(st.idle)+'.'};
+    if(mg.failed)return {c:'done',chip:'TURN FAILED',what:'Claude\'s turn failed',why:text};
+    if(mg.permission)return {c:'wait',chip:'NEEDS YOU',live:now?1:0,still:!now,what:'Claude is waiting for your permission',why:text};
+    return {c:'wait',chip:'YOUR TURN',live:now?1:0,still:!now,what:'Claude is waiting for you',why:'It answered or asked you something: reply in its terminal.'};}
+  return null;}
 function nowLine(st){
   var bpl=Object.keys(st.bps).join(' or ')||'its breakpoints';
   if(st.fin){var oc=D.outcome;
+    // Agent Debug Recorder for IntelliJ (Ayan, 1 Dec 22:57; report/ORIGIN.md): a report written at Claude's answer is
+    // "Claude answered", not finished: only Mark as Finished or another conversation ends it, with a last step saying so.
+    if(isIJ()&&oc==='FINISHED'&&!D.steps.some(function(s){return /^Investigation ended \(/.test(s.title);}))
+      return {c:'done',chip:'CLAUDE ANSWERED',what:'As of Claude\'s answer at '+clk(D.finish),why:'The report is written again if you reply to Claude in the same conversation.'};
     if(oc==='STOPPED')return {c:'done',chip:'STOPPED',what:'Stopped in Eclipse and cleaned up',why:'The agent\'s breakpoints were removed and its launch stopped.'};
     if(oc&&oc!=='FINISHED')return {c:'done',chip:'ENDED',what:'Ended without the agent finishing it',why:(D.cleanup[0]||(isIJ()?String(D.conclusion||''):'Cleaned up automatically.'))};
     return {c:'done',chip:'FINISHED',what:'',why:''};}   // the badge says it all; the Conclusion has the result
@@ -109,13 +161,17 @@ function nowLine(st){
     if(c.kind==='STOP')return {c:'wait',chip:'WAITING',live:1,what:st.pauses.length?'Program running, waiting for the next pause':'Program running, waiting for the first pause',
       why:'It pauses when the code reaches a breakpoint ('+bpl+'). Waiting '+dur(st.T-c.start)+'.'};
     if(c.kind==='BREAKPOINT')return {c:'work',chip:'SETTING UP',live:1,what:c.title,why:c.args.purpose?'Why: '+c.args.purpose:''};
-    if(c.kind==='LAUNCH')return {c:'work',chip:'STARTING',live:1,what:'Starting '+D.title+' in debug mode',why:'Starting for '+dur(st.T-c.start)+'.'};
+    if(c.kind==='LAUNCH')return {c:'work',chip:'STARTING',live:1,what:isIJ()?'Starting the debug session'+(c.args.configurationName?': '+c.args.configurationName:''):'Starting '+D.title+' in debug mode',why:'Starting for '+dur(st.T-c.start)+'.'};
     if(c.kind==='INSPECT')return {c:'paused',chip:'PAUSED',live:1,what:'Reading '+(c.args.path||'a variable')+' at '+st.where,why:'The program stays paused while the agent looks.'};
     if(c.kind==='STEP')return {c:'work',chip:'RESUMING',live:1,what:'Resuming the program',why:c.args.purpose?'Why: '+c.args.purpose:''};
     if(c.kind==='CLEANUP')return {c:'work',chip:'FINISHING',live:1,what:'Finishing and cleaning up',why:''};
     return {c:'work',chip:'WORKING',live:1,what:c.title,why:c.args.purpose?'Why: '+c.args.purpose:'Running for '+dur(st.T-c.start)+'.'};
   }
   if(!st.seen.length)return {c:'work',chip:'STARTED',live:1,what:'The agent is planning its first step',why:''};
+  if(isIJ()){var lc=lifeOf(st);if(lc)return lc;
+    // Claude Code reports no Esc: after a while without any event, say so instead of "working" for ever (v0.3-16)
+    if(st.idle>=IDLE_UNKNOWN&&st.program!=='paused')return {c:'wait',chip:'NO ACTIVITY',what:'No agent activity for '+dur(st.idle),
+      why:'The agent may still be thinking, or it was interrupted (Esc), which Claude Code does not report. Finish ends the recording.'};}
   if(st.program==='paused')return {c:'paused',chip:'PAUSED',what:'Paused at '+st.where+'. The agent is reading what it found',why:'No tool call for '+dur(st.idle)+'.'};
   return {c:'work',chip:'AGENT WORKING',what:'The agent is working on its next step',why:'No tool call for '+dur(st.idle)+(st.program==='running'?'. Program running.':'.')};
 }
@@ -204,18 +260,21 @@ function callsAt(st,from,to){var r=[];for(var k=from;k<to&&k<D.steps.length;k++)
 function callList(st,list){return '<details class="calls" data-k="c'+list[0].n+'"><summary>'+list.length+' tool call'+(list.length>1?'s':'')+'</summary>'+list.map(function(s){
   return '<div style="margin-top:6px"><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span> <b>'+s.n+'. '+esc(s.title)+'</b> <span class="hidden">'+esc(s.tool)+(st.done(s)?' · '+dur(s.ms):'')+'</span>'
    +(st.done(s)&&s.reader.length?'<pre>'+esc(s.reader.join('\n'))+'</pre>':'')+'</div>';}).join('')+'</details>';}
-function stTxt(st,s){return st.done(s)?'OK':(st.fin||st.cur!==s?'NO RESULT':'RUNNING');}
-function stCls(st,s){return st.done(s)?'ok':(st.fin||st.cur!==s?'nr':'run');}
+function stTxt(st,s){var mg=msgOf(s);if(mg)return mg.claude?'CLAUDE':'YOU';return st.done(s)?(s.status==='FAILED'?'FAILED':s.status==='INFO'?'INFO':'OK'):(st.fin||st.cur!==s?'NO RESULT':'RUNNING');}
+function stCls(st,s){var mg=msgOf(s);if(mg)return mg.claude?'msgc':'msgy';return st.done(s)?(s.status==='FAILED'?'bad':s.status==='INFO'?'info':'ok'):(st.fin||st.cur!==s?'nr':'run');}
 function card(st){
-  var h='',S=D.steps,P=st.pauses,curKey='prep',det={};
+  var h='',S=D.steps,P=st.pauses,curKey='prep',det={},anchors=[],finCard='';
   var firstStop=S.indexOf(S.filter(function(x){return x.kind==='STOP';})[0]);if(firstStop<0)firstStop=S.length;   // no wait yet: everything so far is preparation
   var prep=S.filter(function(s,k){return (s.kind==='BREAKPOINT'||s.kind==='LAUNCH')&&s.start<=st.T&&k<firstStop;});
   if(prep.length){
-    var busy=prep.some(function(s){return !st.done(s);}),nb=prep.filter(function(s){return s.kind==='BREAKPOINT';}).length,la=prep.filter(function(s){return s.kind==='LAUNCH';})[0];
-    h+='<div class="blk'+(busy?' cur':'')+'" id="prep" style="--cc:#7c3aed" onclick="openD(\'prep\')"><span class="ic">&#9881;</span><span class="tt">Preparation <span class="ch">&#183; '+nb+' breakpoint'+(nb>1?'s':'')+(la?' &#183; '+(st.done(la)?'app started':'starting the app…'):'')+'</span></span><span class="at">'+clk(prep[0].start)+(la&&st.done(la)?' – '+clk(la.end):'')+'</span></div>';
-    det.prep={t:'Preparation',h:'<ul class="list">'+prep.map(function(s){
+    var busy=prep.some(function(s){return !st.done(s);}),nb=isIJ()?bpCount(prep):prep.filter(function(s){return s.kind==='BREAKPOINT';}).length,la=prep.filter(function(s){return s.kind==='LAUNCH'&&(!isIJ()||realLaunch(s));})[0],lf=isIJ()&&!la&&prep.some(function(s){return s.kind==='LAUNCH'&&s.status==='FAILED';});
+    h+='<div class="blk'+(busy?' cur':'')+'" id="prep" style="--cc:#7c3aed" onclick="openD(\'prep\')"><span class="ic">&#9881;</span><span class="tt">Preparation <span class="ch">&#183; '+nb+' breakpoint'+(nb>1?'s':'')+(la?' &#183; '+(st.done(la)?'app started':'starting the app…'):lf?' &#183; launch failed':'')+'</span></span>'+GMARK('prep')+'<span class="at">'+clk(prep[0].start)+(la&&st.done(la)?' – '+clk(la.end):'')+'</span></div>'+GSLOT('prep');anchors.push({g:'prep',t:-1});
+    // OPEN-85: each skipped generated class under the last of its breakpoints in this list
+    var notes={};skipsSeen(st).forEach(function(k){var at=-1,n=0;prep.forEach(function(s,j){if(s.kind==='BREAKPOINT'&&k.lines.some(function(l){return bpKey(s.args)===k.base+':'+l;})){at=j;n++;}});
+      if(at>=0)notes[at]=(notes[at]||'')+skipNote(k,n);});
+    det.prep={t:'Preparation',h:'<ul class="list">'+prep.map(function(s,j){
       var t=s.kind==='LAUNCH'?'Started <span class="m">'+esc(D.title)+'</span> in debug mode':'Breakpoint <span class="m">'+esc(bpKey(s.args))+'</span>';
-      return '<li>'+(st.done(s)?'&#10003; ':'<span class="spin"></span>')+t+(s.args.purpose?'<span class="p">'+esc(s.args.purpose)+' <span class="tag agent">AGENT</span></span>':'')+'</li>';}).join('')+'</ul>'+callList(st,prep)};
+      return '<li>'+(st.done(s)?'&#10003; ':'<span class="spin"></span>')+t+(s.args.purpose?'<span class="p">'+esc(s.args.purpose)+' <span class="tag agent">AGENT</span></span>':'')+(notes[j]||'')+'</li>';}).join('')+'</ul>'+callList(st,prep)};
     if(busy)curKey='prep';}
   var stops=S.filter(function(s){return s.kind==='STOP';});
   stops.forEach(function(w,i){
@@ -235,7 +294,7 @@ function card(st){
     var root=isRoot(st,p);
     h+='<div class="blk'+(isCur?' cur':'')+'" id="p'+pi+'" style="'+laneColour(st,p.cls)+'" onclick="openD(\'p'+pi+'\')"><span class="ic">&#10073;&#10073;</span><span class="tt">'+(pi+1)+'&nbsp;&#183;&nbsp;<span class="m">'+esc(p.cls+'.'+p.method+':'+p.line).replace(/\./g,'.<wbr>')+'</span>'
       +' <span class="ch">&#183; '+p.vars.length+' variables'+(exc?' &#183; exception':'')+(reading?' &#183; reading '+esc(reading.args.path||'')+'…':'')+'</span></span>'
-      +(root?'<span class="here" style="--cc:#b91c1c" title="The agent&#39;s root cause: line '+esc(rootLine())+'">ROOT CAUSE'+(rootLine()&&rootLine()!==String(p.line)?' &#183; LINE '+esc(rootLine()):'')+'</span>':isCur?'<span class="ldot" style="--d:var(--cc)"></span><span class="here">PAUSED HERE</span>':'')+'<span class="at">'+clk(p.start)+' – '+clk(p.end)+'</span></div>';
+      +(root?'<span class="here" style="--cc:#b91c1c" title="The agent&#39;s root cause: line '+esc(rootLine())+'">ROOT CAUSE'+(rootLine()&&rootLine()!==String(p.line)?' &#183; LINE '+esc(rootLine()):'')+'</span>':isCur?'<span class="ldot" style="--d:var(--cc)"></span><span class="here">PAUSED HERE</span>':'')+GMARK('p'+pi)+'<span class="at">'+clk(p.start)+' – '+clk(p.end)+'</span></div>'+GSLOT('p'+pi);anchors.push({g:'p'+pi,t:p.end,own:p});
     var bpPurpose=st.bps[p.cls+':'+p.line]||'',f=st.fin&&an().findings?an().findings.filter(function(f){return f.at===p.cls+'.'+p.method+':'+p.line;})[0]:null;
     det['p'+pi]={t:'Pause '+(pi+1)+' &#183; <span style="font-family:var(--mono)">'+srcLink(p.cls,p.line,p.cls+'.'+p.method+':'+p.line)+'</span>',h:
       '<div class="sub">waited '+clk(p.start)+' – '+clk(p.end)+' &#183; called from '+esc(p.frames[1]||'')+' &#183; thread '+esc((p.thread||'').replace(/ \(index.*\)/,''))+'</div>'
@@ -248,7 +307,7 @@ function card(st){
       if(i===stops.length-1&&st.done(r)&&!st.fin){h+='<div class="conn live" id="after"><span class="spin"></span><b>Program running</b> &#183; the agent has not asked to wait for another pause &#183; '+dur(st.T-r.end)+'</div>';curKey='after';}}
   });
   if(st.fin){curKey='fin';var a=an(),oc=D.outcome,fin='';
-    h+='<div class="conn">&#9632; '+(oc&&oc!=='FINISHED'?'Investigation ended':isIJ()?'The agent finished its turn':'Program ended &#183; cleaned up')+'</div>';
+    anchors.push({g:'end',t:endAt(st,anchors)});h+='<div class="conn gend">&#9632; '+(oc&&oc!=='FINISHED'?'Investigation ended':isIJ()?'The agent finished its turn':'Program ended &#183; cleaned up')+GMARK('end')+'</div>'+GSLOT('end');
     var tv=a.trackedValue,seenAt=[];
     if(tv&&tv.name){var key=String(tv.name).split('.').pop();st.pauses.forEach(function(p,pi){(p.vars||[]).forEach(function(v){if(v[0]===tv.name||v[0]===key)seenAt.push([pi,v[0],v[2]]);});});}
     if(oc&&oc!=='FINISHED')fin+='<div class="prose" style="font-weight:600">'+(oc==='STOPPED'?'Stopped in Eclipse':'Ended without the agent finishing it')+'</div>';
@@ -269,14 +328,53 @@ function card(st){
     if(M&&M.live&&M.hasReport)fin+='<div style="margin-top:8px"><button class="xbtn" onclick="return adCall(\'openReport\')">Open report</button></div>';
     var ttl=oc==='STOPPED'?'Stopped':oc&&oc!=='FINISHED'?'Ended':'Conclusion';
     det.fin={t:ttl+(a.title||D.conclusion?' <span class="tag agent">AGENT</span>':''),h:fin};
-    h+='<div class="card fin'+(finOpen?'':' shut')+'" id="fin"><h2 class="fh" onclick="finOpen=!finOpen;draw(window.__T);return false;" title="Click to '+(finOpen?'fold':'open')+'"><span class="fold">&#9662;</span>&#10003; '+ttl+(a.title||D.conclusion?' <span class="tag agent">AGENT</span>':'')+'<span class="at">'+clk(D.finish)+'</span></h2>'+(finOpen?fin:'<div class="sub">'+esc(a.title||'')+'</div>')+'</div>';}
+    finCard='<div class="card fin'+(finOpen?'':' shut')+'" id="fin"><h2 class="fh" onclick="finOpen=!finOpen;draw(window.__T);return false;" title="Click to '+(finOpen?'fold':'open')+'"><span class="fold">&#9662;</span>&#10003; '+ttl+(a.title||D.conclusion?' <span class="tag agent">AGENT</span>':'')+'<span class="at">'+clk(D.finish)+'</span></h2>'+(finOpen?fin:'<div class="sub">'+esc(a.title||'')+'</div>')+'</div>';
+    h+='<div class="conn"><a href="#" class="tofin" onclick="if(avOn)return avSet(null,\'cc\');var f=document.getElementById(\'fin\');if(f)f.scrollIntoView({block:\'start\',behavior:\'smooth\'});return false;">&#8599; Go to the Conclusion</a></div>';}
   st.seen.forEach(function(s){det['s'+s.n]={t:'Step '+s.n+' &#183; '+esc(s.title),h:'<div class="sub">'+esc(s.tool||'')+' &#183; '+clk(s.start)+(st.done(s)?' – '+clk(s.end)+' &#183; '+dur(s.ms):' &#183; no result')+'</div>'+(s.args.purpose?'<h3>Why <span class="tag agent">AGENT</span></h3><div class="prose agenttext">'+esc(s.args.purpose)+'</div>':'')+(st.done(s)&&s.reader.length?'<h3>Result <span class="tag obs">OBSERVED</span></h3><pre>'+esc(s.reader.join('\n'))+'</pre>':'')};});
-  return {h:h,key:curKey,det:det};
+  return {h:h,key:curKey,det:det,anchors:anchors,fin:finCard};
 }
 function calls(st){var L=st.seen;if(!L.length)return '';
   var cur=RPL.on&&RPL.i>=0?(rplRows()[RPL.i]||{}).si:-2;
-  return '<table class="c">'+L.map(function(s,k){
-    return '<tr class="'+(k===cur?'cur':'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+esc(s.title)+'<div class="hidden">'+esc(toolOf(s))+'</div></td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}).join('')+'</table>';}
+  // 30 Nov (Ayan 19:20, mockup all-tool-calls-latest-row): live only, the running call glows ("live"); with nothing
+  // running the newest row stays highlighted ("last"). Finished, a report and a replay: no such highlight.
+  var live=!!(M&&M.live)&&!st.fin&&!RPL.on;
+  return '<table class="c">'+L.map(function(s,k){return callRow(st,s,k,L,cur,live);}).join('')+'</table>';}
+function callRow(st,s,k,L,cur,live){
+    var mg=msgOf(s);if(mg)return msgRow(st,s,k,L,cur,live,mg);
+    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+esc(s.title)+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}
+// A session that started after Claude's launch call failed: the recorder's line under the step ("Started 223 s after
+// Claude's launch call for it timed out."), shown in the Timeline (Ayan, 1 Dec 23:07). What was observed, no conclusion.
+function lateLine(s){var l=(s.reader||[]).filter(function(x){return /^Started (\d+ s after|while) Claude's launch call/.test(x);})[0];
+  return l?l.replace(/^Started /,'').replace(/\.$/,''):'';}
+// A message between you and Claude (1 Dec 2026, Ayan; sample Sample-conversation-flow-red.html): Claude's in red, yours in
+// blue, each with its text in a bubble. The newest entry glows while the view is live (or replaying): Claude's message
+// "waiting for you", yours "just received". Once a newer entry is there the glow goes; the colour and the tag stay.
+function msgRow(st,s,k,L,cur,live,mg){var glow=(live||RPL.on)&&k===L.length-1&&!st.fin&&(RPL.on||st.idle<GLOW_MS),text=(s.reader||[]).join('\n');
+  var tag=mg.claude?'Claude &#8594; you':'You &#8594; Claude',sub=mg.claude?(mg.permission?'needs your permission':mg.failed?'turn failed':'your turn'):(mg.prompt?'prompt':'reply');
+  return '<tr class="cv '+(mg.claude?'c':'y')+(glow?' glow':'')+(k===cur?' cur':'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td>'
+    +'<td><div class="cvh">'+tag+'<span class="wt">&#183; '+sub+'</span>'+(glow?'<span class="gdot"></span><span class="wt">'+(mg.claude?'waiting for you':'just received')+'</span>':'')+'</div><div class="msg">'+esc(text)+'</div></td>'
+    +'<td class="t">'+clk(s.start)+'</td><td class="t"></td></tr>';}
+// ---------- 1 Dec 2026 (Ayan; mockup tool-calls-in-timeline-mockup.html): the tool calls inside the Timeline ----------
+// One box "Timeline": each step (Preparation, each pause, the end) holds the calls made in it; its "N calls" button shows
+// or hides them. "All calls" shows the flat list of before. A call belongs to the last step that began before it; a
+// pause's own wait call belongs to that pause; at the end, everything from the program's end or the clean-up on.
+var tlMode='step',gFold={},tlFolded=false,lgFolded=false;   // 1 Dec (Ayan 10:54): every section folds
+function GMARK(g){return '\u0001M'+g+'\u0001';}
+function GSLOT(g){return '\u0001S'+g+'\u0001';}
+function endAt(st,anchors){var from=anchors.length?anchors[anchors.length-1].t:-1,t=null;
+  st.seen.forEach(function(s){if(t==null&&s.start>=from&&!anchors.some(function(a){return a.own===s;})&&(s.kind==='CLEANUP'||s.ended||/^Program ended/.test(s.title||'')))t=s.start;});
+  return t==null?(D.finish!=null?D.finish:Infinity):t;}
+function groupOf(s,A){for(var i=0;i<A.length;i++)if(A[i].own===s)return A[i].g;
+  for(var j=A.length-1;j>=0;j--)if(A[j].t<=s.start)return A[j].g;
+  return null;}
+function timeline(st,c){var A=c.anchors,L=st.seen,G={},top=[],cur=RPL.on&&RPL.i>=0?(rplRows()[RPL.i]||{}).si:-2,live=!!(M&&M.live)&&!st.fin&&!RPL.on;
+  L.forEach(function(s,k){var g=groupOf(s,A);(g?(G[g]=G[g]||[]):top).push([s,k]);});
+  var tbl=function(list){return '<table class="c">'+list.map(function(x){return callRow(st,x[0],x[1],L,cur,live);}).join('')+'</table>';};
+  var h=c.h.replace(/\u0001M(\w+)\u0001/g,function(m,g){var n=(G[g]||[]).length;if(!n)return '';
+      return '<button class="gcnt'+(gFold[g]?' shut':'')+'" title="Show or hide the calls of this step" onclick="event.stopPropagation();gFold[\''+g+'\']=!gFold[\''+g+'\'];draw(window.__T);return false;"><span class="gf">&#9662;</span>'+n+' call'+(n>1?'s':'')+'</button>';})
+    .replace(/\u0001S(\w+)\u0001/g,function(m,g){return (G[g]||[]).length&&!gFold[g]?'<div class="gcalls">'+tbl(G[g])+'</div>':'';});
+  return (top.length?'<div class="gcalls">'+tbl(top)+'</div>':'')+h;}
+function setTl(m){tlMode=m;draw(window.__T);return false;}
 // ---------- render ----------
 var LAYOUT='__LAYOUT__',rightTab='seq';
 function toolOf(s){return s.tool||(s.kind==='INSPECT'?'expand_frame_variable':s.kind==='CLEANUP'?'finish_debug_investigation':'');}
@@ -300,12 +398,12 @@ function rows(st){var R=[],S=D.steps,mm=D.model||{};
   if(mm.id&&!isIJ()){var ba=[];['mode','skill','model','effort'].forEach(function(x){if(mm[x])ba.push(x+': '+mm[x]);});if(mm.request)ba.push('request: '+mm.request);
     R.push({si:-1,at:-0.5,k:'req',dir:'&#8594;',kl:'Request',m:'begin_debug_investigation',route:'MCP client → MCP server → Eclipse plugin',src:'<span class="tag obs">OBSERVED</span> <span class="tag agent">FROM THE AGENT: request, skill, model, effort</span>',body:ba.join('\n'),d:''});
     R.push({si:-1,at:-0.25,k:'res',dir:'&#8592;',kl:'Response',m:'begin_debug_investigation',route:'Eclipse plugin → MCP server → MCP client',src:'<span class="tag obs">OBSERVED</span>',body:'investigationId: '+mm.id,d:''});}
-  S.forEach(function(s,k){if(s.start>st.T)return;var tool=toolOf(s),args=s.args,a=[];
+  S.forEach(function(s,k){if(s.start>st.T||msgOf(s))return;var tool=toolOf(s),args=s.args,a=[];
     Object.keys(args).forEach(function(x){if(x!=='Tool'&&x!=='Result')a.push(x+': '+args[x]);});
     var ag=Object.keys(args).filter(function(x){return ['purpose','title','rootCause','fix','notObserved'].indexOf(x)>=0;});
     R.push({si:k,at:s.start,k:'req',dir:'&#8594;',kl:'Request',m:tool,route:'MCP client → MCP server → Eclipse plugin',src:'<span class="tag obs">OBSERVED</span>'+(ag.length?' <span class="tag agent">FROM THE AGENT: '+ag.join(', ')+'</span>':''),body:a.join('\n')||'(no arguments recorded)',d:''});
     if(st.done(s)){
-      if(s.kind==='LAUNCH')R.push({si:k,at:s.end-1,k:'evt',dir:'&#8226;',kl:'Debugger event',m:'Target VM launched',route:'Eclipse plugin → Target VM',src:'<span class="tag obs">OBSERVED</span>',body:'launch: '+D.title+' (debug)',d:''});
+      if(realLaunch(s))R.push({si:k,at:s.end-1,k:'evt',dir:'&#8226;',kl:'Debugger event',m:'Target VM launched',route:'Eclipse plugin → Target VM',src:'<span class="tag obs">OBSERVED</span>',body:'launch: '+D.title+' (debug)',d:''});
       if(s.kind==='STOP'&&s.cls)R.push({si:k,at:s.end-1,k:'evt',dir:'&#8226;',kl:'Debugger event',m:'Breakpoint hit · '+s.cls+'.'+s.method+':'+s.line,route:'Target VM → Eclipse plugin',src:'<span class="tag obs">OBSERVED</span> <span class="tag meas">TIME: WHEN THE TOOL REPORTED IT</span>',body:'location: '+s.cls+'.'+s.method+':'+s.line+'\nthread: '+(s.thread||''),d:''});
       R.push({si:k,at:s.end,k:'res',dir:'&#8592;',kl:'Response',m:tool,route:'Eclipse plugin → MCP server → MCP client',src:'<span class="tag obs">OBSERVED</span>',body:(s.reader||[]).join('\n')||(args.Result||'OK'),d:dur(s.ms)});
       if(s.kind==='CLEANUP')R.push({si:k,at:s.end,k:'evt',dir:'&#8226;',kl:'Debugger event',m:'Cleanup',route:'Eclipse plugin → Target VM',src:'<span class="tag obs">OBSERVED</span>',body:D.cleanup.join('\n'),d:''});}
@@ -326,9 +424,14 @@ function chip(k,label,v){return '<span class="ach '+k+'"><span class="k">'+label
 function headHTML(){var q=String(D.request||''),long=q.length>150||q.split('\n').length>2,a=agentName();
   return '<div class="prompt'+(promptAll?' all':'')+'"><div class="lbl">Prompt'+(D.model&&D.model.requestExact===false?' <span class="pn2">as passed on by the agent</span>':'')+'</div><div class="ptxt">'+esc(q)+'</div>'
     +(long?'<button class="pm" onclick="promptAll=!promptAll;draw(window.__T);return false;">'+(promptAll?'show less &#9652;':'show all &#9662;')+'</button>':'')+'</div>'
-    +'<div class="ainfo" title="The agent reported these itself; '+(isIJ()?'the recorder':'Eclipse')+' cannot verify them">'
-    +'<div class="arow">'+(a.name?chip('an','Agent',a.name+(a.ver?' '+a.ver:'')):'')+(D.agent.model?chip('md','Model',D.agent.model):'')+(D.agent.skill?chip('sk','Skill',D.agent.skill):'')+(D.agent.effort?chip('ef','Effort',D.agent.effort):'')+'</div>'
+    +agentDetails(a)
     +(M.dropped>0?'<span class="tag" style="color:var(--bad);margin-left:0">'+M.dropped+' EVENTS NOT RECORDED</span>':'')+'</div>';}
+// 1 Dec 11:03 (Ayan): the agent's facts (agent, model, skill, effort) in a section of their own, "Agent details", folded
+// by default; folded, its header still says them in one line.
+function agentDetails(a){var v=[a.name?a.name+(a.ver?' '+a.ver:''):'',D.agent.model||'',D.agent.skill||'',D.agent.effort?'effort '+D.agent.effort:''].filter(function(x){return x;});
+  if(!v.length)return '';
+  return '<section class="part agsec'+(agFolded?' folded':'')+'" id="ag" title="The agent reported these itself; '+(isIJ()?'the recorder':'Eclipse')+' cannot verify them"><div class="phd" onclick="agFolded=!agFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent details</b><span class="secsub">as the agent reported them</span>'+(agFolded?'<span class="p1sum">'+esc(v.join(' · '))+'</span>':'')+'</div>'
+    +'<div class="ainfo"><div class="arow">'+(a.name?chip('an','Agent',a.name+(a.ver?' '+a.ver:'')):'')+(D.agent.model?chip('md','Model',D.agent.model):'')+(D.agent.skill?chip('sk','Skill',D.agent.skill):'')+(D.agent.effort?chip('ef','Effort',D.agent.effort):'')+'</div></div></section>';}
 function setTab(t){rightTab=t;draw(window.__T||0);return false;}
 var RPL={on:false,i:-1,timer:null,scope:'all',speed:1400},hlKey=null,lastRowKey=null,animOn=true;
 function blockOf(k){var S=D.steps,s=S[k];if(!s)return null;
@@ -399,7 +502,7 @@ function hopsFor(r){var s=r.si>=0?D.steps[r.si]:null,t=r.m,H=[],a=(s&&s.args)||{
   return H;}
 function hopLines(r){var H=hopsFor(r);if(!H.length)return '';
   return '<div class="hps">'+H.map(function(x){return '<div class="hp"><span class="hf" style="--s:'+SCOL[x[0]]+'">'+HOPN[x[0]]+'</span><span class="ha">&#8594;</span><span class="ht" style="--s:'+SCOL[x[1]]+'">'+HOPN[x[1]]+'</span><span class="hm" title="'+esc(x[3][0]+(x[3][1]?' ('+x[3][1]+')':''))+'">'+esc(x[3][0])+(x[3][1]?' <i>'+esc(x[3][1])+'</i>':'')+'</span></div>';}).join('')+'</div>';}
-var mfKey=null,mfTimer=null;
+var mfKey=null,mfTimer=null,stageAt='';
 function updStage(st,R){var stg=document.getElementById('stage');if(!stg)return;stg.classList.toggle('dots',msgDots);var _p1=document.querySelector('#ad .p1l');if(_p1)_p1.classList.toggle('dotsmode',msgDots);var vn=document.querySelector('#n-vm .nv');if(vn&&vn.textContent!==D.title)vn.textContent=D.title;var P=parts(st);
   var cls=function(id,c){var n=document.getElementById('n-'+id);n.classList.remove('busy','wait');if(c)n.classList.add(c);},done=st.fin&&!RPL.on,on=st.cur&&!done;
   cls('agent',done?null:on?'wait':st.seen.length?'busy':null);   // the agent glows while it thinks and waits while its call is out
@@ -413,6 +516,11 @@ function updStage(st,R){var stg=document.getElementById('stage');if(!stg)return;
     st.program==='paused'?'sus':st.program==='running'?'run':st.program==='ended'?'term':'');
   var vs=document.getElementById('st-vm');if(vs)vs.title=P.vm[0];
   var r=R.length?R[R.length-1]:null,w=document.getElementById('wire'),pk=document.getElementById('pk'),b=stg.getBoundingClientRect();
+  // Agent Debug Recorder for IntelliJ (Ayan, 1 Dec 16:34; report/ORIGIN.md): the diagram moved or changed size (the tool
+  // window was dragged, the window resized, a tab or the view changed): the message is placed again for where it is now.
+  // A hidden diagram (another tab) is not measured: the message is placed once it is shown again.
+  if(!b.width){mfKey=null;stageAt='';clearTimeout(mfTimer);return;}
+  var sk=Math.round(b.left)+','+Math.round(b.top+window.scrollY)+','+Math.round(b.width)+','+Math.round(b.height);if(sk!==stageAt){stageAt=sk;mfKey=null;}
   w.setAttribute('viewBox','0 0 '+b.width+' '+b.height);
   var H=r&&!done&&(r.k!=='res'||st.T-r.at<4000||RPL.on)&&!(r.k==='req'&&!st.cur&&!RPL.on)?hopsFor(r):[];
   if(!H.length){w.innerHTML='';pk.style.opacity=0;mfKey=null;clearTimeout(mfTimer);strip(null);return;}
@@ -455,11 +563,13 @@ function draw(T){
   var _ls=document.getElementById('logsc'),_lt=_ls?_ls.scrollTop:0,_lf=_ls?_ls.scrollTop+_ls.clientHeight>=_ls.scrollHeight-30:true;
   var st=state(T),n=nowLine(st);
   var tp=document.getElementById('top');if(!document.getElementById('nowh')){tp.innerHTML='<div id="nowh"></div><div id="scrub"></div>';}
-  document.getElementById('nowh').innerHTML='<div class="nowbar now '+n.c+(n.what?'':' bare')+'"'+(CHIPC[n.chip]?' style="--kc:'+CHIPC[n.chip]+'"':'')+'><span class="chip'+(n.live?' live':'')+'">'+(n.c!=='done'?'<span class="ldot" style="--d:var(--onc)"></span>':'')+(RPL.on?'REPLAY &#183; ':'')+n.chip+'</span><span class="what" title="'+esc(n.what+' '+n.why)+'">'+esc(n.what)+(n.why?' <span class="why2">&#183; '+esc(n.why)+'</span>':'')+'</span><span class="tm">'+clk(Math.max(0,T))+'</span>'
+  document.getElementById('nowh').innerHTML='<div class="nowbar now '+n.c+(n.what?'':' bare')+'"'+(CHIPC[n.chip]?' style="--kc:'+CHIPC[n.chip]+'"':'')+'><span class="chip'+(n.live?' live':'')+'">'+(n.c!=='done'&&!n.still?'<span class="ldot" style="--d:var(--onc)"></span>':'')+(RPL.on?'REPLAY &#183; ':'')+n.chip+'</span><span class="what" title="'+esc(n.what+' '+n.why)+'">'+esc(n.what)+(n.why?' <span class="why2">&#183; '+esc(n.why)+'</span>':'')+'</span><span class="tm">'+clk(Math.max(0,T))+'</span>'
     +'<span class="tools">'+(st.fin||RPL.on||!M.live||isIJ()?'':'<button class="term" onclick="return stopInv()" title="Stops the agent\'s program, removes the agent\'s breakpoints and ends the investigation. Your own breakpoints and launches are left alone.">&#9632; Stop investigation &amp; clean up</button>')+'<span id="toast"></span>'+p1Controls(st)+(M.live&&D.finish!=null?(M.hasReport?'<button onclick="return adCall(\'openReport\')" title="Open the HTML report of this investigation">Open report</button>':'')+'<button onclick="return clearView()" title="Empty this view until the next investigation starts; the report and the history are not affected">Clear</button>':'')+(M.live?'<label><input type="checkbox" '+(follow?'checked':'')+' onchange="follow=this.checked"> Follow</label>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';
   var c=card(st),app=document.getElementById('app');
-  if(!document.getElementById('hd')){app.innerHTML='<div class="cl2"><div class="lcol"><section class="part" id="tc"><div class="phd" onclick="tcFolded=!tcFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>All tool calls</b><span class="secsub" id="tcn"></span><button id="tcx" class="tcx" onclick="event.stopPropagation();tcAll=!tcAll;draw(window.__T);return false;"></button></div><div id="tcb"></div></section><section class="part" id="dbg"><div class="phd2"><b>Debugging</b><span class="secsub">what the program did</span></div><div id="p2b"></div></section></div><div class="rcol"><div id="hd"></div><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh"><b>Call log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section></div></div>';}
+  if(!document.getElementById('hd')){app.innerHTML='<div class="cl2"><div class="lcol"><div id="hd"></div><section class="part" id="dbg"><div class="phd" title="Click to fold or open. Click a step for its details; its N calls button shows or hides its calls" onclick="tlFolded=!tlFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Timeline</b><span class="secsub">what the agent asked and what the program did, step by step</span><span class="secsub tln" id="tln"></span><span class="tog" id="tlm"></span></div><div id="p2b"></div></section></div><div class="rcol"><div id="cc"></div><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh" title="Click to fold or open" onclick="lgFolded=!lgFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Call log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="event.stopPropagation();lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section></div></div>';}
   document.getElementById('hd').innerHTML=headHTML();
+  // 1 Dec 11:07 (Ayan): left = prompt, Agent details, Timeline; right = the Conclusion on top once it is there
+  document.getElementById('cc').innerHTML=c.fin||'';
   // part 1
   var lg=calllog(st,c.det),R=rows(st);
   document.getElementById('ad').classList.toggle('folded',p1Folded);
@@ -470,9 +580,10 @@ function draw(T){
   var tog='<span class="tog"><button class="'+(pathMode==='pauses'?'on':'')+'" onclick="event.stopPropagation();return setMode(\'pauses\')">Pauses</button><button class="'+(pathMode==='call'?'on':'')+'" onclick="event.stopPropagation();return setMode(\'call\')">Call path</button></span>';
   document.getElementById('rs').classList.toggle('folded',rsFolded);
   document.getElementById('rsh').innerHTML='<span class="fold">&#9662;</span><b>Runtime sequence</b><span class="secsub">'+(pathMode==='call'?'how the program got to each pause':'where the program paused, in order')+' &#183; click a box</span>'+(rsFolded?'':tog);
-  document.getElementById('p2b').innerHTML='<div class="flowcol"><div class="sec">Timeline <span class="secsub">step by step &#183; click a block for its details</span></div>'+c.h+'</div>';
-  document.getElementById('tc').classList.toggle('folded',tcFolded);document.getElementById('tcn').textContent=st.seen.length+' calls · one row per call, with its result and time';
-  document.getElementById('tcb').innerHTML=calls(st);scrubBar(st);
+  document.getElementById('dbg').classList.toggle('folded',tlFolded);var _p1r=document.querySelector('#ad .p1r');if(_p1r)_p1r.classList.toggle('lgfold',lgFolded);
+  document.getElementById('tln').textContent=st.seen.length?st.seen.length+' call'+(st.seen.length>1?'s':''):'';
+  document.getElementById('tlm').innerHTML='<button class="'+(tlMode==='step'?'on':'')+'" onclick="event.stopPropagation();return setTl(\'step\')" title="The calls inside the step they were made in">By step</button><button class="'+(tlMode==='all'?'on':'')+'" onclick="event.stopPropagation();return setTl(\'all\')" title="All calls in one list, in order">All calls</button>';
+  document.getElementById('p2b').innerHTML='<div class="flowcol" id="tcb">'+(tlMode==='all'?calls(st):timeline(st,c))+'</div>';scrubBar(st);
   document.getElementById('seqbox').innerHTML='<div class="mapcol">'+(pathMode==='call'?callMap(st):map(st))+'</div>';
   document.querySelectorAll('details[data-k]').forEach(function(d){var k=d.getAttribute('data-k');if(open[k])d.open=true;});
   var _nl=document.getElementById('logsc');if(_nl){if(RPL.on){var cr=_nl.querySelector('li.cur');if(cr)_nl.scrollTop=cr.offsetTop-_nl.clientHeight/2;}else _nl.scrollTop=(follow&&_lf)?_nl.scrollHeight:_lt;}
@@ -482,13 +593,14 @@ function draw(T){
   document.querySelectorAll('.blk').forEach(function(b){b.classList.toggle('open',b.id===openId);});
   var _pl=document.querySelector('#ad .p1l');if(_pl)document.documentElement.style.setProperty('--diagh',Math.max(220,_pl.offsetHeight)+'px');
   updStage(st,R);
-  if(M.live&&follow&&!RPL.on&&c.key!==lastKey&&window.innerWidth>=880){
+  if(M.live&&follow&&!RPL.on&&c.key!==lastKey&&window.innerWidth>=760){
     if(c.key==='fin'&&lastKey===null)window.scrollTo(0,0);   // opened on a finished investigation: start at the top
     else{var fe=document.getElementById(c.key);if(fe)fe.scrollIntoView({block:c.key==='fin'?'start':'nearest',behavior:'smooth'});}}
   lastKey=c.key;
-  tcFit();lgFit();
+  tcFit();lgFit();avBar();
 }
-function fitAd(){var e=document.getElementById('ad');if(!e)return;if(!window.matchMedia('(min-width:880px)').matches||p1Folded){e.style.maxHeight='';e.style.height='';return;}
+// 1 Dec 10:58 (Ayan: no small scroll bars): the diagram is no longer sized to the window; it takes the height it needs.
+function fitAd(){var e=document.getElementById('ad');if(!e)return;if(true){e.style.maxHeight='';e.style.height='';return;}
   var top=Math.max(e.getBoundingClientRect().top,document.getElementById('top').getBoundingClientRect().bottom+4);var h=Math.max(260,window.innerHeight-top-8);e.style.height=h+'px';e.style.maxHeight=h+'px';}
 window.addEventListener('scroll',fitAd);
 window.addEventListener('resize',function(){lastRowKey=null;if(window.__T!==undefined)draw(window.__T);
@@ -556,19 +668,15 @@ function replayBar(){var k=rpKeys(),i=k.indexOf(openId);
    +'<select onchange="RP.speed=+this.value;if(RP.timer){rpStop();rpPlay();}"><option value="4000"'+(RP.speed===4000?' selected':'')+'>Slow</option><option value="2500"'+(RP.speed===2500?' selected':'')+'>Normal</option><option value="1200"'+(RP.speed===1200?' selected':'')+'>Fast</option></select>'
    +'<span class="rpn">'+(i<0?k.length+' '+(RP.scope==='pauses'?'stages':'steps'):(i+1)+' of '+k.length)+'</span><span class="hidden">replay of the finished investigation</span></div>';}
 
-// ---------- call log (30 Nov 16:00): twice its old height, no scroll bar of its own (the right column has the only one).
-// Folded, it shows the newest entries, whole ones only (the window starts and ends where an entry does); in a replay
-// the entries up to the current one. "Show all" opens it to full length.
-var lgAll=false,LG_MAX=220;
+// ---------- call log (1 Dec 01:14, Ayan; mockup call-log-height-mockup.html): at most 440 px with its own scroll bar
+// (the CSS, end of activity-app.css); draw() keeps it at the newest entry while the reader is at the bottom, where the
+// reader scrolled to otherwise, and the current entry in view in a replay. "Show all" opens it to full length.
+// (30 Nov 16:00 it was 220 px without a scroll bar: with the hop lines only 2 or 3 entries fitted.)
+var lgAll=false;
 function lgFit(){var box=document.querySelector('#ad .p1r'),sc=document.getElementById('logsc'),x=document.getElementById('lgx');if(!box||!sc)return;
   box.classList.toggle('lgall',lgAll);sc.style.removeProperty('max-height');
-  var L=sc.querySelectorAll('li'),n=L.length,need=lgAll||sc.scrollHeight>sc.clientHeight+4;
-  if(x){x.style.display=need?'':'none';x.innerHTML=lgAll?'Show less &#9652;':'Show all '+n+' &#9662;';}
-  if(lgAll||!n)return;
-  var last=RPL.on?(sc.querySelector('li.cur')||L[n-1]):L[n-1],base=L[0].offsetTop,end=last.offsetTop+last.offsetHeight,top=base;
-  for(var k=0;k<n;k++){if(end-L[k].offsetTop<=LG_MAX-4){top=L[k].offsetTop;break;}}
-  if(end-base>LG_MAX-4)sc.style.setProperty('max-height',(end-top+4)+'px','important');
-  sc.scrollTop=Math.max(0,top-base);}
+  var n=sc.querySelectorAll('li').length,need=lgAll||sc.scrollHeight>sc.clientHeight+4;
+  if(x){x.style.display=need?'':'none';x.innerHTML=lgAll?'Show less &#9652;':'Show all '+n+' &#9662;';}}
 // ---------- end notice (30 Nov): when the investigation ends while Agent Activity is open, the page blurs and a card
 // says how it ended. Shown once per investigation; never for a report or for a run that had already ended.
 // OK closes only the card (not the window).
@@ -583,7 +691,8 @@ function cleanupText(){var out=[],ended=D.cleanup.some(function(c){return /^JVM 
 function endNotice(){if(!D||D.finish==null||!M||!M.live)return;var old=document.getElementById('endn');if(old)old.remove();
   var oc=D.outcome,a=an(),rc=a.rootCause||{},at=new Date(M.finishedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
     pauses=D.steps.filter(function(s){return s.kind==='STOP'&&s.cls;}).length,cl=cleanupText(),why=D.cleanup[0]||(isIJ()?String(D.conclusion||''):''),c,ic,title,sub,body,main;
-  var stats='<div class="stats"><div><b>'+dur(D.finish)+'</b><span>took</span></div><div><b>'+D.steps.length+'</b><span>tool call'+(D.steps.length===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
+  var ncalls=isIJ()?D.steps.filter(agentCall).length:D.steps.length;
+  var stats='<div class="stats"><div><b>'+dur(D.finish)+'</b><span>took</span></div><div><b>'+ncalls+'</b><span>tool call'+(ncalls===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
   var clean=cl.length?'<div class="cl"><div class="lbl">Cleaned up <span class="tag obs">OBSERVED</span></div><ul>'+cl.map(function(x){return '<li>'+esc(x.replace(/^Removed own breakpoint /,'breakpoint '))+'</li>';}).join('')+'</ul></div>':'';
   var rp=M.reportPath?String(M.reportPath):'',rn=rp.split(/[\/\\]/).pop();
   var rep=M.hasReport&&rp?'<div class="rep"><div class="f" title="'+esc(rp)+'">'+esc(rn)+'<small>HTML report of this investigation</small></div><button onclick="endClose();return adCall(\'openReport\')">Open</button><button onclick="return adCall(\'copyReportPath\')">Copy path</button></div>':'';
@@ -604,14 +713,15 @@ function endNotice(){if(!D||D.finish==null||!M||!M.live)return;var old=document.
     +'<button class="pri" onclick="return endClose('+(main[1]?'\''+main[1]+'\'':'null')+')">'+main[0]+'</button></div></div>';
   e.addEventListener('click',function(ev){if(ev.target===e)endClose();});document.body.appendChild(e);var p=e.querySelector('.pri');if(p)p.focus();}
 function endClose(to){var e=document.getElementById('endn');if(e)e.remove();
+  if(to==='fin'&&avOn)return avSet(null,'cc');
   if(to==='fin'){finOpen=true;draw(window.__T);var t=document.getElementById('fin');if(t)t.scrollIntoView({block:'start',behavior:'smooth'});}return false;}
 document.addEventListener('keydown',function(ev){if(ev.key==='Escape')endClose();});
 // ---------- All tool calls height (30 Nov): grows until its bottom reaches the bottom of the agent diagram (wide window;
 // Debugging keeps at least 40 % of the left column) or half the window (small), then scrolls inside; "Show all" lifts the limit.
 var tcAll=false,tcUser=false;
-function tcFit(){var b=document.getElementById('tcb'),x=document.getElementById('tcx');if(!b)return;
+function tcFit(){var b=document.getElementById('tcb'),x=document.getElementById('tcx');if(!b||!x)return;   // 1 Dec: no own box any more
   var rows=b.querySelectorAll('tr').length,cap;
-  if(window.innerWidth>=880){var s=document.querySelector('.rcol #ad .stage'),rc=document.querySelector('.rcol'),lc=document.querySelector('.lcol');
+  if(window.innerWidth>=760){var s=document.querySelector('.rcol #ad .stage'),rc=document.querySelector('.rcol'),lc=document.querySelector('.lcol');
     var r=s&&s.offsetParent?s.getBoundingClientRect():null,top=b.getBoundingClientRect().top;
     cap=r?Math.round(r.bottom+(rc?rc.scrollTop:0)-top):360;if(lc)cap=Math.min(cap,Math.round((lc.getBoundingClientRect().bottom-top)*0.6));cap=Math.max(cap,160);}
   else cap=Math.max(200,Math.round(window.innerHeight*0.5));
@@ -625,7 +735,48 @@ document.addEventListener('scroll',function(e){var b=document.getElementById('tc
 window.addEventListener('resize',function(){tcFit();});
 function theme(){var l=!document.body.classList.contains('light');document.body.classList.toggle('light',l);
   if(M&&M.live&&typeof window.adAction==='function'){try{window.adAction('theme',l?'light':'dark','');}catch(x){}}draw(RPL.on?window.__T:nowT());return false;}
+// 1 Dec 2026: Eclipse's look changed (or the choice in its Preferences): the page follows, without loading again
+function adLook(dark){document.body.classList.toggle('light',!dark);try{draw(RPL.on?window.__T:nowT());}catch(x){}}
 function stopInv(){return adCall('stop');}
 // live: the clock and the timers move every second until the investigation ends
 setInterval(function(){if(M&&M.live&&D&&D.finish==null&&!RPL.on&&!document.hidden)draw(nowT());},1000);
+
+// ---------- Agent View tabs (1 Dec 2026, Ayan 16:30; mockup agent-view-tabs.html, first tried in Agent Debug Recorder
+// for IntelliJ). "Tabs": one part of the page at a time, full width, like IntelliJ's Profiler; "One page": the page as
+// before. Nothing is drawn twice: the tabs only choose which of the page's parts is shown (CSS classes on the body),
+// and open that part if it was folded. The choice and the tab are remembered in this browser when it allows it.
+var AV_TABS=[['tl','Timeline'],['ad','Communication and call log'],['rs','Runtime sequence'],['pr','Prompt'],
+  ['cc','Conclusion'],['ag','Agent details']];
+var avOn=false,avTab='tl';  // One page is the default; Tabs is the second view
+// Agent Debug Recorder for IntelliJ (Ayan, 1 Dec 21:35; report/ORIGIN.md): a recording made by watching IntelliJ
+// (mode RECORDED) opens in Tabs until you choose a view yourself. avChosen: a view was chosen (now or remembered).
+var avChosen=false;
+(function(){try{var v=localStorage.getItem('adView');if(v){avOn=v==='tabs';avChosen=true;}var t=localStorage.getItem('adTab');
+  if(t&&AV_TABS.some(function(x){return x[0]===t;}))avTab=t;}catch(x){}})();
+function avOpen(){if(!avOn)return;
+  if(avTab==='rs')rsFolded=false;if(avTab==='ad'){p1Folded=false;lgFolded=false;}if(avTab==='ag')agFolded=false;
+  if(avTab==='pr')promptAll=true;if(avTab==='cc')finOpen=true;if(avTab==='tl')tlFolded=false;}
+function avSet(view,tab){if(view){avOn=view==='tabs';avChosen=true;}if(tab)avTab=tab;
+  try{localStorage.setItem('adView',avOn?'tabs':'page');localStorage.setItem('adTab',avTab);}catch(x){}
+  // a message still flying was placed for the old layout: stop it, the next one is placed for the new layout
+  document.querySelectorAll('.stage .pk').forEach(function(p){try{p.getAnimations().forEach(function(x){x.cancel();});}catch(x){}
+    p.style.opacity='0';});
+  // Agent Debug Recorder for IntelliJ (Ayan, 1 Dec 16:34; report/ORIGIN.md): the part to show is chosen before the page
+  // draws, so the diagram and its message are measured where they are shown (the arrow was cut short otherwise).
+  document.body.classList.toggle('av',avOn);AV_TABS.forEach(function(t){document.body.classList.toggle('av-'+t[0],avOn&&avTab===t[0]);});
+  avOpen();draw(window.__T);window.scrollTo(0,0);return false;}
+function avBar(){var top=document.getElementById('top');if(!top)return;
+  if(!avChosen&&isIJ()&&!avOn){avOn=true;avOpen();}var b=document.getElementById('avbar');
+  if(!b){b=document.createElement('nav');b.id='avbar';top.parentNode.insertBefore(b,top.nextSibling);}
+  document.documentElement.style.setProperty('--avtop',top.offsetHeight+'px');
+  var n={tl:D?D.steps.length:0};
+  b.innerHTML='<div class="avtabs">'+(avOn?AV_TABS.map(function(t){return '<button class="avt'+(t[0]===avTab?' on':'')
+      +'" onclick="return avSet(null,\''+t[0]+'\')">'+t[1]+(n[t[0]]?'<span class="avn">'+n[t[0]]+'</span>':'')+'</button>';}).join('')
+      :'<span class="avlbl">One page</span>')+'</div>'
+    +'<div class="avsw" title="How the investigation is shown"><button class="'+(avOn?'':'on')+'" onclick="return avSet(\'page\')">One page</button>'
+    +'<button class="'+(avOn?'on':'')+'" onclick="return avSet(\'tabs\')">Tabs</button></div>';
+  document.body.classList.toggle('av',avOn);
+  AV_TABS.forEach(function(t){document.body.classList.toggle('av-'+t[0],avOn&&avTab===t[0]);});}
+avOpen();
+// start: after the tab code above, so draw() finds AV_TABS
 (function(){if(window.AD_MODEL)adUpdate(window.AD_MODEL);else draw(0);})();

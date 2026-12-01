@@ -89,7 +89,7 @@ The look and the report format come from the author's earlier product, the Eclip
 | `hooks/HookRequest`, `HookEvents`, `HookEvent`, `HookConfig`, `HookProtocol` | Pure Java: HTTP parsing, Claude Code payload parsing, the wanted hook entries (tool hooks only for IntelliJ's MCP server) |
 | `setup/*` | Set Up / Remove Claude Code: strict JSON, merge rules, safe file replace, git exclude (pure Java, unit-tested); project service, background flow, dialog |
 | `ui/RecorderToolWindowFactory`, `ui/ActivityPanel` | Tool window "Agent Debug Recorder": JCEF page `ActivityApp.shell`, updated with `ActivityApp.update` |
-| `actions/*` | Start Recording, Finish Recording, Open Reports Folder, Set Up Claude Code, Remove Claude Code Setup, Copy Claude Code Hook Configuration |
+| `actions/*` | Open in Editor, Open in Separate Window, Open Reports Folder, Set Up Claude Code, Remove Claude Code Setup, Copy Claude Code Hook Configuration |
 | `startup/RecorderStartupActivity` | `ProjectActivity` implemented in Java; starts the hook receiver; offers to update the setup when the port had to change |
 
 **Report format contract** (from the `report` module; the live view and the report draw from it):

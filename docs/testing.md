@@ -10,7 +10,7 @@ How the project is tested, which command runs what, and what is still checked by
 | Fast | Plain Java tests of the plugin (JUnit 5): setup merge rules, settings file, git exclude, hook parsing, routing, steps | `gradlew.bat fastTest` | Seconds, no IDE | During work, every delivery |
 | Plugin, all | Fast tests **plus** the IntelliJ platform tests (`BasePlatformTestCase`, JUnit Vintage engine) | `gradlew.bat test` | About a minute; starts a headless IntelliJ test application | Every delivery |
 | Report | The `report` module's own tests (JUnit 5), Eclipse recordings included | `gradlew.bat :report:test` | Seconds | Every delivery |
-| Browser | The live view page and the HTML report in headless Chromium (Playwright for Java, tag `browser`) | `gradlew.bat :report:browserTest` | About a minute; the first run downloads Chromium once (about 150 MB, Playwright cache in the user folder) | Every delivery, before a merge |
+| Browser | The live view page and the HTML report in headless Chromium (Playwright for Java, tag `browser`) | `gradlew.bat :report:browserTest` | About a minute; `:report:installChromium` (run first by the task) downloads only Chromium once (Playwright cache in the user folder) | Every delivery, before a merge |
 | Regression | All of the above | `gradlew.bat regressionTest` | A few minutes | Before handing a delivery back, before a merge |
 | UI (planned) | IntelliJ Starter + Driver: the sandbox IDE with the plugin, end to end (decision D8: test code in Kotlin) | `gradlew.bat testUi` (not yet) | Minutes | Before a release |
 | Packaging | Plugin zip and Plugin Verifier | `gradlew.bat buildPlugin verifyPlugin` | Minutes | Before a merge |
@@ -18,7 +18,12 @@ How the project is tested, which command runs what, and what is still checked by
 `gradlew.bat check` (the template's task, used by GitHub's Build workflow) runs `test` and `:report:test`, not the
 browser tests.
 
-A failed or missing browser makes `:report:browserTest` fail; nothing is skipped silently. The only test skipped on
+The plugin's own tests run without an embedded browser (JCEF switched off for `:test`, 1 Dec 2026): the live view's
+page is tested in Chromium instead, and a hang stops `:test` after 15 minutes with an error.
+
+A failed or missing browser makes `:report:browserTest` fail; nothing is skipped silently. A browser test failure prints
+its whole message in the console (the task logs failures in full); when the tab bar is missing, BR-04, BR-06 and BR-07
+say why (script errors, whether the page holds the tabs script, the page state) instead of timing out on a click. The only test skipped on
 purpose is `SettingsFileTest.refusesSymbolicLink` on Windows machines that don't allow creating symbolic links, and
 `GitExcludeTest.trackedByGit` when git is not installed; JUnit reports both as skipped with the reason.
 
@@ -46,16 +51,21 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-14 | Hooks from a folder not open in the IDE are never given to another project (D2) | `HookEventsTest.*` |
 | BR-01/02 | Report and live view render in Chromium without errors; typed text never becomes HTML or script | `ActivityBrowserTest` |
 | BR-03 | A recorded (IntelliJ) investigation shows no "Eclipse" text in the report or the live view | `ActivityBrowserTest.recordedModeSaysNothingAboutEclipse` |
+| BR-04 | At the editor-tab sizes 510×418, 1023×418, 1363×618, 1580×730, 1918×968: no sideways scrolling, no cut-off status, time or title; the conclusion first; Markdown tables as tables. Screenshots in `report/build/screenshots` | `ActivityBrowserTest.editorTabSizes` |
+| UI-01 | The live view's editor tab opens only the recorder's own file, one per project | `RecordingFileEditorProviderTest` |
+
+**Checking the look by hand.** `docs/tools/ide-view-simulator.html` shows a report inside a drawn IntelliJ window at laptop, Full HD or QHD size: Load a report, then double-click the tab to maximize, or Split editor. The page size it shows is the one BR-04 tests.
 
 ## Test catalogue for recording (drop 2)
 
 | ID | Behaviour | Test |
 |---|---|---|
-| R-01 | A pause is named from the Java code (not `unknown`); thread by name; capture off by default | `RecorderServiceTest.testDebuggerAndHookEventsBecomeOneInvestigationWithReport` |
-| R-02 | Replay of the 1 Dec capture (sanitized fixture): conclusion, Finished, effort, call order, kinds, error text, duration | `RecorderServiceTest.testReplayOfTestBGivesTheAgentsConclusionAndTheCallsInOrder` |
-| R-03 | Nothing debugged: no report, the live view says so | `testNoReportWithoutDebugging` |
-| R-04 | The same breakpoint change twice is one step; started by you is always reported | `testRepeatedBreakpointChangeIsOneStep` |
-| R-05 | Quiet period ends the recording; a call with no reply is closed as outcome unknown | `testQuietPeriodEndsTheRecording` |
+| R-01 | A pause is named from the Java code (not `unknown`); thread by name; Claude's answer writes the report, with "When Claude answered: program paused at ..."; capture off by default | `RecorderServiceTest.testDebuggerAndHookEventsBecomeOneInvestigationWithReport` |
+| R-02 | Replay of the 1 Dec capture (sanitized fixture): Claude's answer as a message, effort, call order, kinds, error text, duration, "program ended" at the answer | `RecorderServiceTest.testReplayOfTestBGivesTheAgentsConclusionAndTheCallsInOrder` |
+| R-03 | Nothing debugged: no report, no program status step | `testNoReportWithoutDebugging` |
+| R-04 | The same breakpoint change twice is one step | `testRepeatedBreakpointChangeIsOneStep` |
+| R-05 | A call with no reply for 5 minutes is closed as outcome unknown; nothing ends the recording but Claude | `testCallWithNoReplyIsClosed` |
+| R-06 | Your reply in the same Claude conversation continues the investigation (the pause between the turns is kept); a prompt from another conversation closes it (Finished, Claude's answers) and the new one starts with the program's state | `testReplyContinuesAndAnotherConversationStartsANewOne` |
 | R-07 | In a Java session the method comes from the running program (JVM); the step says so | `testMethodFromTheRunningProgram` |
 | R-08 | The JVM's report arriving just after the pause is still used (short wait) | `testPauseWaitsBrieflyForTheJvm` |
 | R-09 | No source names the method: the step says why | `testMethodNotFoundSaysWhy` |
@@ -69,8 +79,47 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-27 | Newer payload fields: error, is_interrupt, duration_ms, prompt_id, effort, last_assistant_message | `HookEventsTest.parsesNewerFields` |
 | U-28 | Conclusion limit 4000 characters with a visible marker | `RecordingLimitsTest.conclusionLimit` |
 | U-29 | JVM names: lambdas, inner classes, constructors | `StepsTest.jvmNames` |
+| R-07 | (v0.3-9) also: call stack joined with " < " and the variables table in the pause | `testMethodFromTheRunningProgram` |
+| R-10 | The agent's breakpoint call and IntelliJ's "added"/"changed" are one step; a change outside a call stays its own step | `testBreakpointCallAndItsObservationsAreOneStep` |
+| R-11 | A debug session started after the agent's launch call timed out or failed, or while it waited, says so ("Started 223 s after Claude's launch call for it timed out.") | `testLateLaunchIsExplained` |
+| U-30 | Titles and kinds of frame values, stack, threads, value by path, run to line, set variable | `StepsTest.remainingTools` |
+| U-31 | Variables as an aligned "Variable  Type  Value" table | `StepsTest.variableTable` |
+| H-01 | Receiver answers: 204 accepted, 401 wrong or empty token, 405 not POST, 404 other path | `HookServerTest` |
+| H-02 | Body limit: a larger body is refused | `HookServerTest` |
+| C-01 | Capture drops `transcript_path`, `scratchpad_dir`, `background_tasks`, `session_crons` | `CaptureRedactionTest.dropsLocalFields` |
+| C-02 | Capture writes the home folder as `~` (either slash, any case), stays valid one-line JSON | `CaptureRedactionTest.replacesHome` |
+| C-03 | A capture body that is not JSON is kept as a string | `CaptureRedactionTest.notJson` |
+| UI-02 | Recent reports: newest 8 HTML files of the folder itself | `RecentReportsTest.newestFirst` |
+| UI-03 | Recent reports: missing folder gives none | `RecentReportsTest.missingFolder` |
+| J-01 | BigDecimal from `intCompact` and `scale` (0.05, 175.00) | `KnownValuesTest.bigDecimalCompact` |
+| J-02 | BigDecimal and BigInteger beyond a long, from `signum` and `mag` | `KnownValuesTest.bigValues` |
+| U-32 | A moved breakpoint: "Relocated line breakpoint to OrderFileReader.java:24 (was 26)" | `StepsTest.relocatedBreakpoint` |
+| U-33 | Breakpoints at start: title counts active ones, lines by kind, disabled marked | `StepsTest.breakpointsAtStart` |
+| R-12 | The recorder gives the finished call the relocated title; nothing left running | `testRelocatedBreakpointKeepsIntelliJsWords` |
+| J-03 | Instant, Duration, LocalDate, LocalTime, UUID from their fields | `KnownValuesTest.timeAndIds` |
+| U-34 | Call stack: own frames kept, JDK and framework frames counted, top frame always kept | `StepsTest.foldFrames` |
+| U-35 | Class names: `Outer$Inner` as `Outer.Inner`, generated names keep `$` | `StepsTest.javaNames` |
+| U-36 | Conclusion of several turns, each under what it answered; background-task message recognised | `StepsTest.conclusionAndBackgroundTask` |
+| R-13 | Every turn's reply in order under what it answered; a background-task message during a turn is a step and keeps the heading | `testEveryTurnsReplyIsKeptAndBackgroundTasksAreNotPrompts` |
+| R-14 | A background task that ends after the turn heads the reply that follows | `testBackgroundTaskAfterTheTurnHeadsItsReply` |
+| (Eclipse) | Taken with the sync to `e3d030d`: IdeLookTest, HtmlReportWriterTest (HW-U7), ActivityAppTest (AA-U8..U10): look, layout, Timeline by step | `report` module |
+| BR-06 | Tabs (the Eclipse page's set, v0.3-26): shown by default for a recording; Timeline, Communication and call log, Runtime sequence, Prompt, Conclusion, Agent details, each showing its own part; nothing cut off at 1300x280 (tool window), 855x520, 1023x418, 1600x900; One page brings every part back | `ActivityBrowserTest.tabs` |
+| BR-07 | The message arrow reaches its boxes after a resize, after a tab change and in the one-page view (Ayan's screenshot, 1 Dec 16:34) | `ActivityBrowserTest.arrowFollowsTheDiagram` |
+| BR-08 | Status line from the newest message: YOUR TURN (Claude answered or asked), NEEDS YOU (permission), TURN FAILED, AGENT WORKING (your message); "No agent activity" without events | `ActivityBrowserTest.agentLifecycleStatus` |
+| BR-10 | The conversation in the Timeline: Claude red, you blue, the message text in a bubble; only the newest glows, in the live view only (the test's message is stamped now, as a message glows for 2 minutes only); INFO cyan; messages are not calls in the call log | `ActivityBrowserTest.conversationInTheTimeline` |
+| BR-11 | A report written at Claude's answer says CLAUDE ANSWERED, one with the "Investigation ended (" step says FINISHED; the late-launch line is under "Debug session started" in the Timeline; YOUR TURN blinks while Claude's answer is the newest thing and stops (no dot, no glow) once something newer happened | `ActivityBrowserTest.claudeAnsweredAndLateLaunch` |
+| BR-09 | A wait of an hour or more reads in hours ("18 h 41 min"); the call log's duration column grows instead of pushing the page sideways | `ActivityBrowserTest.longWaitInTheCallLog` |
+| L-01..L-04 | SessionEnd reasons, StopFailure, permission/idle notifications, duplicates | `AgentLifecycleTest` |
+| U-37 | Lifecycle fields parsed | `HookEventsTest.lifecycleFields` |
+| SET-24 | An old five-event setup needs an update; the update adds the new hooks once and keeps the rest | `ClaudeHookSettingsTest.upgradeAddsLifecycleHooks` |
+| R-21 | Mark as Finished: the investigation ends with the "Investigation ended (from recorder - Mark as Finished)" step, the report is written again in place, later events of that conversation are ignored, the next prompt starts a new investigation | `RecorderServiceTest.testMarkAsFinished` |
+| R-22 | SessionEnd reasons shown as sent ("Investigation ended (SessionEnd - prompt_input_exit)", unknown values unchanged); a SessionEnd of another conversation changes nothing; FINISHED when Claude had answered | `RecorderServiceTest.testSessionEndReasonAsSent` |
+| R-15 (v0.3-28) | /clear (SessionEnd) ends the investigation: "Investigation ended (SessionEnd - clear)", ENDED as Claude never answered, the report written, later events of that conversation ignored | `RecorderServiceTest.testSessionEndEndsTheInvestigation` |
+| R-06 (v0.3-28) | A prompt from another conversation starts a new investigation and leaves the last one as written at Claude's answer, with no "ended" step | `RecorderServiceTest.testReplyContinuesAndAnotherConversationStartsANewOne` |
+| R-15..R-20 | SessionEnd changes nothing (no answer: ended without one at the next conversation); the report written again in place after a reply; StopFailure as Claude's failed message; permission as Claude's message, once, "waiting for your input" ignored; debugging without a prompt not recorded; prompts and answers marked as messages | `RecorderServiceTest` |
+| BR-05 | Live view breakpoint count reads "Breakpoint added/removed" lines inside the agent's calls | `ActivityBrowserTest.breakpointCountReadsMergedChanges` |
 
-Not automated yet: `JvmPauseWatcher` against a real Java debug session (needs the UI test suite or a manual run).
+Not automated yet: the tool window switching from its home view to the recording, the separate window, `JvmPauseWatcher` against a real Java debug session (needs the UI test suite or a manual run), and the recent-reports links and receiver switch in the sandbox IDE.
 
 The fixture `src/test/resources/fixtures/claude-hooks-2026-12-01.jsonl` is the 1 Dec capture without
 `transcript_path`, `scratchpad_dir`, `background_tasks` and `session_crons` (they hold the OS user name or nothing

@@ -29,6 +29,14 @@ public sealed interface ReportEvent {
      */
     String TECHNICAL_DETAILS = "--- technical details ---";
 
+    /**
+     * OPEN-85: the start of a reader line in {@link StepRecorded#details()} saying that the agent's breakpoints were
+     * not put into a class generated at runtime, for example
+     * {@code Breakpoints not placed in a generated class: Service$$SpringCGLIB$$0 (lines 33, 35; it has no line
+     * numbers). The breakpoints stay in Service.} Agent Activity finds the line by this text.
+     */
+    String SKIPPED_GENERATED = "Breakpoints not placed in a generated class: ";
+
     /** What kind of debugging step a {@link StepRecorded} describes. */
     enum StepKind { LAUNCH, BREAKPOINT, STOP, STEP, INSPECT, HTTP, EXCEPTION, CLEANUP, OTHER }
 

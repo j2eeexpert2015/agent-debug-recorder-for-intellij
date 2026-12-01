@@ -65,7 +65,7 @@ class ClaudeHookSettingsTest {
             """;
 
     @Test
-    @DisplayName("SET-01: no file: created with exactly the five recorder hooks")
+    @DisplayName("SET-01: no file: created with exactly the recorder hooks")
     void missingFile() throws StrictJson.Problem {
         ClaudeHookSettings.Plan plan = ClaudeHookSettings.configure(null, WANTED);
         assertEquals(ClaudeHookSettings.State.NOT_CONFIGURED, plan.before());
@@ -73,7 +73,7 @@ class ClaudeHookSettingsTest {
         Map<String, Object> root = parse(plan.newText());
         assertEquals(List.of("hooks"), List.copyOf(root.keySet()));
         assertEquals(HookConfig.EVENTS, List.copyOf(StrictJson.asObject(root.get("hooks")).keySet()));
-        assertEquals(5, ours(root));
+        assertEquals(HookConfig.EVENTS.size(), ours(root));
         assertTrue(plan.changes().contains("Create the file."));
     }
 
@@ -82,7 +82,7 @@ class ClaudeHookSettingsTest {
     void blankFile() throws StrictJson.Problem {
         ClaudeHookSettings.Plan plan = ClaudeHookSettings.configure("  \n", WANTED);
         assertTrue(plan.writes());
-        assertEquals(5, ours(parse(plan.newText())));
+        assertEquals(HookConfig.EVENTS.size(), ours(parse(plan.newText())));
     }
 
     @Test
@@ -129,7 +129,7 @@ class ClaudeHookSettingsTest {
         List<Object> theirs = StrictJson.asArray(StrictJson.asObject(post.get(0)).get("hooks"));
         assertEquals(1, theirs.size());
         assertEquals("audit-log", StrictJson.asObject(theirs.get(0)).get("command"));
-        assertEquals(5, ours(after));
+        assertEquals(HookConfig.EVENTS.size(), ours(after));
 
         Map<String, Object> removed = parse(ClaudeHookSettings.remove(ClaudeHookSettings.configure(mixed, WANTED).newText()).newText());
         assertEquals(0, ours(removed));
@@ -145,7 +145,7 @@ class ClaudeHookSettingsTest {
         ClaudeHookSettings.Plan plan = ClaudeHookSettings.configure(old, WANTED);
         assertEquals(ClaudeHookSettings.State.NEEDS_UPDATE, plan.before());
         Map<String, Object> after = parse(plan.newText());
-        assertEquals(5, ours(after));
+        assertEquals(HookConfig.EVENTS.size(), ours(after));
         assertFalse(plan.newText().contains(":40000/"), "old port gone");
         assertTrue(plan.newText().contains(":" + PORT + "/"));
         assertEquals(2, event(after, "PreToolUse").size(), "user's Bash group plus ours");
@@ -217,12 +217,13 @@ class ClaudeHookSettingsTest {
     @Test
     @DisplayName("SET-10: odd entries in events we don't write are left alone")
     void leavesOddEntriesAlone() throws StrictJson.Problem {
-        String odd = "{\"hooks\": {\"Notification\": \"not a list\", \"SessionEnd\": [42, {\"hooks\": \"x\"}]}}";
+        // v0.3-16: Notification and SessionEnd are ours now, so two events the recorder still doesn't write
+        String odd = "{\"hooks\": {\"PreCompact\": \"not a list\", \"SubagentStop\": [42, {\"hooks\": \"x\"}]}}";
         ClaudeHookSettings.Plan plan = ClaudeHookSettings.configure(odd, WANTED);
         assertTrue(plan.writes());
         Map<String, Object> hooks = StrictJson.asObject(parse(plan.newText()).get("hooks"));
-        assertEquals("not a list", hooks.get("Notification"));
-        assertEquals("[\n  42,\n  {\n    \"hooks\": \"x\"\n  }\n]\n", StrictJson.write(hooks.get("SessionEnd")));
+        assertEquals("not a list", hooks.get("PreCompact"));
+        assertEquals("[\n  42,\n  {\n    \"hooks\": \"x\"\n  }\n]\n", StrictJson.write(hooks.get("SubagentStop")));
     }
 
     @Test
@@ -238,5 +239,28 @@ class ClaudeHookSettingsTest {
                 "no token header");
         assertFalse(ClaudeHookSettings.isOurs(Map.of("type", "command", "command", "curl http://127.0.0.1/agent-debug-recorder/hook")));
         assertFalse(ClaudeHookSettings.isOurs("text"));
+    }
+
+    /** A file set up by v0.3-15 or earlier: the five events of then, nothing for SessionEnd, StopFailure, Notification. */
+    private static String fiveEventSetup() {
+        Map<String, Map<String, Object>> old = new java.util.LinkedHashMap<>(WANTED);
+        old.keySet().retainAll(List.of("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"));
+        return ClaudeHookSettings.configure(USER_FILE, old).newText();
+    }
+
+    @Test
+    @DisplayName("SET-24 (v0.3-16): a setup from before the lifecycle hooks needs an update; it adds them once, keeps the rest")
+    void upgradeAddsLifecycleHooks() throws StrictJson.Problem {
+        String old = fiveEventSetup();
+        assertEquals(ClaudeHookSettings.State.NEEDS_UPDATE, ClaudeHookSettings.inspect(old, WANTED));
+        ClaudeHookSettings.Plan plan = ClaudeHookSettings.configure(old, WANTED);
+        Map<String, Object> after = parse(plan.newText());
+        assertEquals(HookConfig.EVENTS.size(), ours(after));
+        assertEquals(ClaudeHookSettings.State.CONFIGURED, ClaudeHookSettings.inspect(plan.newText(), WANTED));
+        assertFalse(ClaudeHookSettings.configure(plan.newText(), WANTED).writes(), "a second run changes nothing");
+        assertEquals(StrictJson.write(parse(USER_FILE).get("permissions")), StrictJson.write(after.get("permissions")));
+        assertEquals(1, event(after, "SessionStart").size(), "the user's own SessionStart hook stays as it was");
+        assertEquals(1, event(after, "SessionEnd").size());
+        assertEquals(HookConfig.NOTIFICATION_MATCHER, StrictJson.asObject(event(after, "Notification").get(0)).get("matcher"));
     }
 }

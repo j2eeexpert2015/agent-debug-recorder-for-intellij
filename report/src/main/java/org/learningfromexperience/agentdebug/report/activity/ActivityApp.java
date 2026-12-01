@@ -52,11 +52,20 @@ public final class ActivityApp {
     }
 
     /**
-     * The debugging session report: one file, nothing loaded from anywhere. Light by default, with a Dark button.
+     * The debugging session report: one file, nothing loaded from anywhere. Light, with a Dark button.
      *
      * @param product shown next to "Debugging session report" (the report setting's project name)
      */
     public static String report(ActivityStore.Investigation inv, long droppedEvents, ZoneId zone, String product) {
+        return report(inv, droppedEvents, zone, product, false);
+    }
+
+    /**
+     * The debugging session report in the IDE's look (1 Dec 2026, Ayan: the report follows Eclipse's theme): dark when
+     * {@code dark}, light otherwise; its button switches it either way.
+     */
+    public static String report(ActivityStore.Investigation inv, long droppedEvents, ZoneId zone, String product,
+                                boolean dark) {
         String legacy = ActivityPage.report(inv, droppedEvents, zone, product);
         String title = between(legacy, "<title>", "</title>");
         String legacyCss = between(legacy, "<style>", "</style>");
@@ -65,7 +74,7 @@ public final class ActivityApp {
                 .replaceAll("(?s)<script>.*?</script>", "");
         return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + title + "</title>"
-                + "<style>" + CSS + "</style></head><body class=\"light\">" + body()
+                + "<style>" + CSS + "</style></head><body" + (dark ? "" : " class=\"light\"") + ">" + body()
                 + "<noscript><style>" + legacyCss + "</style><div class=\"report dark\">" + legacyBody + "</div></noscript>"
                 + "<script>window.AD_MODEL=" + model(inv, droppedEvents, false, product) + ";" + SCRIPT + "</script>"
                 + "</body></html>";

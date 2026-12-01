@@ -25,10 +25,16 @@ import java.util.Map;
  * @param durationMs    for {@code PostToolUse} and {@code PostToolUseFailure}, how long the call took, or -1
  * @param lastMessage   for {@code Stop}, the agent's final message of the turn (its conclusion)
  * @param effort        the effort level the agent reported ({@code effort.level}), or null
+ * @param reason        for {@code SessionEnd}, why the session ended ({@code clear}, {@code resume}, {@code logout},
+ *                      {@code prompt_input_exit}, {@code other})
+ * @param errorDetails  for {@code StopFailure}, more about the API error, or null
+ * @param notificationType for {@code Notification}, which one ({@code permission_prompt}, {@code idle_prompt}, ...)
+ * @param message       for {@code Notification}, the notification's text
  */
 public record HookEvent(@NotNull String event, @Nullable String sessionId, @Nullable String promptId,
                         @Nullable String cwd, @Nullable String toolName, @Nullable String toolUseId,
                         @NotNull Map<String, Object> toolInput, @Nullable Object toolResponse, @Nullable String prompt,
                         @Nullable String error, boolean interrupted, long durationMs, @Nullable String lastMessage,
-                        @Nullable String effort) {
+                        @Nullable String effort, @Nullable String reason, @Nullable String errorDetails,
+                        @Nullable String notificationType, @Nullable String message) {
 }

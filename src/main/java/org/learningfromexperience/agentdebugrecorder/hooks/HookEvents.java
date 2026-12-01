@@ -34,7 +34,9 @@ public final class HookEvents {
                 Json.obj(m.get("tool_input")), m.get("tool_response"), string(m.get("prompt")), string(m.get("error")),
                 Boolean.TRUE.equals(m.get("is_interrupt")),
                 duration instanceof Number n && n.doubleValue() >= 0 ? n.longValue() : -1,
-                string(m.get("last_assistant_message")), string(Json.obj(m.get("effort")).get("level")));
+                string(m.get("last_assistant_message")), string(Json.obj(m.get("effort")).get("level")),
+                string(m.get("reason")), text(m.get("error_details")), string(m.get("notification_type")),
+                string(m.get("message")));
     }
 
     /**
@@ -74,5 +76,11 @@ public final class HookEvents {
 
     private static String string(Object value) {
         return value instanceof String s ? s : null;
+    }
+
+    /** A string as it is; anything else (an object of error details) as compact JSON-ish text; null when missing. */
+    private static String text(Object value) {
+        if (value == null) return null;
+        return value instanceof String s ? s : String.valueOf(value);
     }
 }
