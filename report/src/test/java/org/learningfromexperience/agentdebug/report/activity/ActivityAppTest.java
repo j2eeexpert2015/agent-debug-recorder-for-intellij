@@ -181,4 +181,21 @@ class ActivityAppTest {
         assertTrue(page.contains("@media (min-width:760px)") && !page.contains("880px") && !page.contains(">=880"),
                 "two columns from 760 px");
     }
+
+    @Test
+    @DisplayName("AA-U11: the IntelliJ layer: Inter and JetBrains Mono inside the page, IntelliJ's backgrounds after the shared styles (Ayan, 2 Dec 2026)")
+    void aaU11() {
+        String shell = ActivityApp.shell(false);
+        String report = ActivityApp.report(inv(true, steps(false)), 0, ZONE, "Agent Debug Recorder for IntelliJ");
+        for (String page : List.of(shell, report)) {
+            for (String[] font : ActivityApp.FONTS)
+                assertTrue(page.contains("font-family:'" + font[0] + "';font-style:normal;font-weight:" + font[1] + ";"),
+                        font[0] + " " + font[1] + " embedded");
+            assertTrue(page.contains("src:url(data:font/woff2;base64,d09GMg"), "the fonts are in the page, nothing to download");
+            int shared = page.indexOf("--bg:#0b1020"), layer = page.indexOf("--bg:#1E1F22");
+            assertTrue(shared > 0 && layer > shared, "IntelliJ's backgrounds come after the shared ones, so they win");
+            assertTrue(page.contains("body.light{--bg:#FFFFFF;--panel:#F7F8FA;--panel2:#FFFFFF}"));
+            assertTrue(page.contains("--sans:Inter,'Segoe UI'") && page.contains("--mono:'JetBrains Mono',Consolas"));
+        }
+    }
 }

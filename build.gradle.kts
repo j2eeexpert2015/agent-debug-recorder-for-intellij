@@ -30,6 +30,28 @@ dependencies {
         bundledPlugin("com.intellij.modules.jcef")
         // Optional at runtime (plugin.xml): names a pause's method from the Java code.
         bundledPlugin("com.intellij.java")
+        // For verifyPlugin (GitHub, by hand): the IntelliJ Plugin Verifier itself
+        pluginVerifier()
+    }
+}
+
+// GitHub builds add a suffix to the version (BUILD_SUFFIX: "build.12" on main, "work.12" on a work branch), so every
+// build installs as a newer version of the plugin; a local build keeps the version in gradle.properties.
+providers.environmentVariable("BUILD_SUFFIX").orNull?.takeIf { it.isNotBlank() }?.let { version = "$version-$it" }
+
+intellijPlatform {
+    pluginConfiguration {
+        ideaVersion {
+            // 2026.2 (build 262) or later, with no upper limit, so the zip also installs in newer IntelliJ versions
+            // (the default would be 262.* only). The Plugin Verifier (GitHub, by hand) reports what newer ones break.
+            sinceBuild = "262"
+            untilBuild = provider { null }
+        }
+    }
+    pluginVerification {
+        ides {
+            recommended()
+        }
     }
 }
 

@@ -15,8 +15,8 @@ How the project is tested, which command runs what, and what is still checked by
 | UI (planned) | IntelliJ Starter + Driver: the sandbox IDE with the plugin, end to end (decision D8: test code in Kotlin) | `gradlew.bat testUi` (not yet) | Minutes | Before a release |
 | Packaging | Plugin zip and Plugin Verifier | `gradlew.bat buildPlugin verifyPlugin` | Minutes | Before a merge |
 
-`gradlew.bat check` (the template's task, used by GitHub's Build workflow) runs `test` and `:report:test`, not the
-browser tests.
+`gradlew.bat check` (the template's task) runs `test` and `:report:test`, not the browser tests. GitHub's Build
+workflow runs `regressionTest` on Windows for every push to `main` or a `work/` branch (docs/local-commands.md, 6).
 
 The plugin's own tests run without an embedded browser (JCEF switched off for `:test`, 1 Dec 2026): the live view's
 page is tested in Chromium instead, and a hang stops `:test` after 15 minutes with an error.
@@ -108,6 +108,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | BR-08 | Status line from the newest message: YOUR TURN (Claude answered or asked), NEEDS YOU (permission), TURN FAILED, AGENT WORKING (your message); "No agent activity" without events | `ActivityBrowserTest.agentLifecycleStatus` |
 | BR-10 | The conversation in the Timeline: Claude red, you blue, the message text in a bubble; only the newest glows, in the live view only (the test's message is stamped now, as a message glows for 2 minutes only); INFO cyan; messages are not calls in the call log | `ActivityBrowserTest.conversationInTheTimeline` |
 | BR-11 | A report written at Claude's answer says CLAUDE ANSWERED, one with the "Investigation ended (" step says FINISHED; the late-launch line is under "Debug session started" in the Timeline; YOUR TURN blinks while Claude's answer is the newest thing and stops (no dot, no glow) once something newer happened | `ActivityBrowserTest.claudeAnsweredAndLateLaunch` |
+| BR-12 | IntelliJ's backgrounds and fonts: white or #1E1F22 page; Inter and JetBrains Mono loaded from the page itself (no download, nothing installed) | `ActivityBrowserTest.intellijBackgroundsAndFonts` |
+| AA-U11 | The IntelliJ layer: the seven fonts embedded as woff2 data, IntelliJ's backgrounds after the shared styles so they win | `ActivityAppTest.aaU11` |
 | BR-09 | A wait of an hour or more reads in hours ("18 h 41 min"); the call log's duration column grows instead of pushing the page sideways | `ActivityBrowserTest.longWaitInTheCallLog` |
 | L-01..L-04 | SessionEnd reasons, StopFailure, permission/idle notifications, duplicates | `AgentLifecycleTest` |
 | U-37 | Lifecycle fields parsed | `HookEventsTest.lifecycleFields` |

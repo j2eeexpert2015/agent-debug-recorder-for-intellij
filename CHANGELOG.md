@@ -39,6 +39,10 @@
 - A failed or interrupted tool call shows the error the agent's client reported
 
 ### Changed
+- GitHub builds and tests every push on Windows; a merge into `main` publishes a pre-release with the plugin zip on
+  the Releases page. The plugin installs in IntelliJ IDEA 2026.2 and later (no upper limit). Version 0.3.0
+- The live view and reports use IntelliJ's backgrounds (New UI: #1E1F22 dark, white light) and fonts (Inter,
+  JetBrains Mono, embedded in the page)
 - A report written at Claude's answer is shown as CLAUDE ANSWERED until the investigation ends (SessionEnd or Mark as
   Finished); a prompt from another conversation no longer ends the last one, it only starts a new one; YOUR TURN and the newest message stop blinking once something newer happens or after
   2 minutes

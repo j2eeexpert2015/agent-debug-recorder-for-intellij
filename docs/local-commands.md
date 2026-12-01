@@ -26,5 +26,21 @@ The first run downloads Chromium for the browser tests once. Reports: `build\rep
 
 `cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij && call gradlew.bat regressionTest verifyPlugin buildPlugin`
 
-Verifier report: `build\reports\pluginVerifier`. Zip: `build\distributions\agent-debug-recorder-for-intellij-0.1.0.zip`
+Verifier report: `build\reports\pluginVerifier`. Zip: `build\distributions\agent-debug-recorder-for-intellij-0.3.0.zip`
 (install with Settings > Plugins > ⚙ > Install Plugin from Disk…).
+
+## 5. The plugin zip for your own IntelliJ IDEA (no tests)
+
+Closes the sandbox first (both would use the hook port), then opens the folder with the zip:
+
+`cd /d C:\All_GitHub_Desktop\agent-debug-recorder-for-intellij & taskkill /f /im cef_server.exe 2>nul & powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { $_.CommandLine -match 'idea-sandbox|Gradle Test Executor' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" & call gradlew --stop & call gradlew buildPlugin && start "" build\distributions`
+
+## 6. GitHub (`.github/workflows/build.yml`)
+
+| When | Where | What |
+|---|---|---|
+| Push to a `work/<what>` branch | Windows | `regressionTest`, then the plugin zip `0.3.0-work.<run>` under the run's Artifacts |
+| Push to `main` (a merged pull request) | Windows | The same, then a pre-release `v0.3.0-build.<run>` on the Releases page with the zip |
+| By hand: Actions > Build > Run workflow | Windows, Linux or macOS; optionally the Plugin Verifier (Linux) | The same tests; the Verifier report under Artifacts |
+
+Nothing goes to JetBrains Marketplace. The version in `gradle.properties` is the base; GitHub adds the run number.

@@ -59,6 +59,9 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 
 ## 4. Done
 
+- 2 Dec: CI/CD (REC-64): `.github/workflows/build.yml` tests on Windows and builds the zip for every push to `main` or
+  `work/**`, and creates a pre-release on `main`; `release.yml` removed. Commands: docs/local-commands.md, 5 and 6.
+
 - 1 Dec: v0.3 drop 1 built (BUILD SUCCESSFUL) and Set Up Claude Code checked by hand, steps 1–4 (hook received at
   02:14:25). Step 5 (Remove) is kept for the end of the next round, so the setup stays in place.
 - 1 Dec: rerun of scenario 1 with the new setup; its report (`BatchDiscountApp-v2.html`) showed ten defects, all
@@ -90,6 +93,9 @@ showed no tabs. The tab script now draws once when it loads. Test BR-07.
 
 **v0.3-14 (`agent-debug-recorder-v0.3-14.zip`): tabs like the Profiler, the view at the bottom, Open in Editor / Separate Window.**
 - Tabs: since v0.3-26 the Eclipse page's own (in `activity-app.js`, REC-58); `agent-view.js/.css` removed. Default Tabs in IntelliJ; One page / Tabs switch.
+- Look: since v0.3-29 IntelliJ's backgrounds and fonts (REC-63) in `activity-intellij.css`, loaded after the shared
+  `activity-app.css` (keep IntelliJ-only styling there, so pages from Eclipse can be taken over unchanged). Inter and
+  JetBrains Mono are embedded from `activity/fonts/` by `ActivityApp.fonts()`.
 - Tool window: `ToolWindowView` (strip + `ActivityPanel` once there is a recording); `LiveView.openOnStart` shows it.
 - `OpenInEditorAction` (replaces `OpenFullViewAction`, deleted by the command), `OpenInSeparateWindowAction`,
   `LiveViewWindow` (non-modal DialogWrapper). Research: docs/research/live-view-window.md.

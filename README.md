@@ -29,8 +29,12 @@ report.
 
 ## Installation
 
-Download the zip from the [latest release](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases)
-and install it with **Settings > Plugins > ⚙ > Install Plugin from Disk…**
+1. Download `agent-debug-recorder-for-intellij-<version>.zip` from the newest release on the
+   [Releases page](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases). Releases are
+   pre-releases until 1.0.0; each one is built and tested by GitHub from the `main` branch.
+2. In IntelliJ IDEA open **Settings > Plugins**, click **⚙**, choose **Install Plugin from Disk…**, pick the zip (do not
+   unzip it) and restart the IDE.
+3. To update, install the newer zip the same way.
 
 Requires IntelliJ IDEA 2026.2 or later.
 
@@ -75,6 +79,10 @@ See [docs/local-commands.md](docs/local-commands.md) and, for the tests, [docs/t
 ## Licence
 
 [Apache License 2.0](LICENSE).
+
+The live view and the reports embed two fonts, both under the SIL Open Font License 1.1: Inter (Copyright 2016 The
+Inter Project Authors) and JetBrains Mono (Copyright 2020 The JetBrains Mono Project Authors). Their licences are in
+`report/src/main/resources/org/learningfromexperience/agentdebug/report/activity/fonts/`.
 
 ---
 Plugin based on the [IntelliJ Platform Plugin Template](https://github.com/JetBrains/intellij-platform-plugin-template).

@@ -37,7 +37,17 @@ public final class ActivityApp {
     private ActivityApp() {
     }
 
-    private static final String CSS = resource("activity-app.css");
+    /** Inter (UI) and JetBrains Mono (code) as IntelliJ uses them, Latin subset, SIL Open Font License 1.1 (fonts/*-OFL.txt). */
+    static final String[][] FONTS = { // declared before CSS: static fields are set in this order
+            {"Inter", "400", "inter-400.woff2"}, {"Inter", "500", "inter-500.woff2"}, {"Inter", "600", "inter-600.woff2"},
+            {"Inter", "700", "inter-700.woff2"}, {"JetBrains Mono", "400", "jetbrains-mono-400.woff2"},
+            {"JetBrains Mono", "600", "jetbrains-mono-600.woff2"}, {"JetBrains Mono", "700", "jetbrains-mono-700.woff2"}};
+
+    /**
+     * The page's styles: the embedded fonts, the shared page (activity-app.css, as in the Eclipse plugin), then the
+     * IntelliJ layer on top (activity-intellij.css: IntelliJ's backgrounds and fonts; Ayan, 2 Dec 2026).
+     */
+    private static final String CSS = fonts() + resource("activity-app.css") + resource("activity-intellij.css");
     private static final String SCRIPT = resource("activity-app.js");
 
     /** The view's page, loaded once; light unless the user chose dark. Filled by {@link #update}. */
@@ -232,6 +242,25 @@ public final class ActivityApp {
         int a = text.indexOf(from);
         int b = a < 0 ? -1 : text.indexOf(to, a + from.length());
         return a < 0 || b < 0 ? "" : text.substring(a + from.length(), b);
+    }
+
+    /** The fonts inside the page, so the live view and every report file show them with nothing installed or downloaded. */
+    private static String fonts() {
+        StringBuilder css = new StringBuilder();
+        for (String[] f : FONTS)
+            css.append("@font-face{font-family:'").append(f[0]).append("';font-style:normal;font-weight:").append(f[1])
+                    .append(";font-display:block;src:url(data:font/woff2;base64,")
+                    .append(java.util.Base64.getEncoder().encodeToString(bytes("fonts/" + f[2]))).append(") format('woff2')}\n");
+        return css.toString();
+    }
+
+    private static byte[] bytes(String name) {
+        try (InputStream in = ActivityApp.class.getResourceAsStream(name)) {
+            if (in == null) throw new IllegalStateException("Missing resource " + name + " next to " + ActivityApp.class.getName());
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static String resource(String name) {

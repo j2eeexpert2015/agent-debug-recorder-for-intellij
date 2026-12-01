@@ -549,4 +549,27 @@ class ActivityBrowserTest {
             live.close();
         }
     }
+
+    @Test
+    @DisplayName("BR-12: IntelliJ's backgrounds and fonts: Inter and JetBrains Mono load from the page itself, white or #1E1F22 page (Ayan, 2 Dec 2026)")
+    void intellijBackgroundsAndFonts() {
+        List<String> problems = new ArrayList<>();
+        for (boolean dark : new boolean[]{false, true}) {
+            Page page = page(problems);
+            try {
+                page.setContent(ActivityApp.report(investigation(true), 0, ZONE, "Agent Debug Recorder for IntelliJ", dark));
+                page.evaluate("() => document.fonts.ready");
+                assertEquals(dark ? "rgb(30, 31, 34)" : "rgb(255, 255, 255)",
+                        page.evaluate("() => getComputedStyle(document.body).backgroundColor"));
+                assertEquals(Boolean.TRUE, page.evaluate("() => getComputedStyle(document.body).fontFamily.startsWith('Inter')"));
+                assertEquals(Boolean.TRUE, page.evaluate("() => document.fonts.check('13px Inter') && document.fonts.check('600 13px Inter')"
+                        + " && document.fonts.check('13px \"JetBrains Mono\"')"), "the embedded fonts are there");
+                assertEquals(Boolean.TRUE, page.evaluate("() => Array.from(document.fonts).filter(f => f.status === 'loaded')"
+                        + ".some(f => f.family.replace(/\"/g, '') === 'Inter')"), "Inter loaded from the page");
+                assertEquals(List.of(), problems);
+            } finally {
+                page.close();
+            }
+        }
+    }
 }
