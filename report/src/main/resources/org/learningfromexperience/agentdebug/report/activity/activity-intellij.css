@@ -16,3 +16,9 @@ body.light{--bg:#FFFFFF;--panel:#F7F8FA;--panel2:#FFFFFF}
    medium") no longer fit at 510 px and the page scrolled sideways 3 px (BR-04). With no width of its own the summary
    still fills the line and cuts off with "...". The same can happen in the shared page with a longer line. */
 #ag .p1sum{width:0}
+/* What each side is doing while a debug session is being started (v0.3-31): Claude's launch call, IntelliJ's launch,
+   its build, indexing, the debugger and the last event, with the page's own clocks (activity-app.js launchNow). */
+.lrows{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:4px 0 2px;padding:6px 12px;border:1px solid var(--line);
+  border-radius:8px;background:var(--panel);font:400 12px/1.45 var(--sans)}
+.lrows .lk{color:var(--muted);font-weight:600}
+.lrows .lv{color:var(--text);overflow-wrap:anywhere}

@@ -572,4 +572,71 @@ class ActivityBrowserTest {
             }
         }
     }
+
+    /** IntelliJ's launch pipeline as the recorder writes it (v0.3-31): steps without details while open. */
+    private static List<ActivityStore.Step> launchSteps(java.time.Instant now, boolean callTimedOut, boolean done) {
+        String t = ReportFormat.TECHNICAL_DETAILS;
+        List<ActivityStore.Step> steps = new ArrayList<>();
+        steps.add(callTimedOut || done
+                ? new ActivityStore.Step("LAUNCH", "Start debugging App", "FAILED", List.of("Error: The operation timed out.",
+                "Timeout asked for: none (IntelliJ's documented default for this tool is 60 s); the call ended after 1 min 2 s.", t,
+                "Tool: xdebug_start_debugger_session"), 62_000, now.minusSeconds(70).toString(), now.minusSeconds(8).toString())
+                : new ActivityStore.Step("LAUNCH", "Start debugging App", "RUNNING", List.of(), -1, now.minusSeconds(50).toString(), null));
+        if (!done) {
+            steps.add(new ActivityStore.Step("OTHER", "IntelliJ launch: App (Debug)", "RUNNING", List.of(), -1, now.minusSeconds(49).toString(), null));
+            steps.add(new ActivityStore.Step("OTHER", "Build before launch: App", "RUNNING", List.of(), -1, now.minusSeconds(48).toString(), null));
+            return steps;
+        }
+        String src = "Source: IntelliJ IDEA run and build events, observed by Agent Debug Recorder";
+        steps.add(new ActivityStore.Step("OTHER", "IntelliJ launch: App (Debug)", "OK", List.of("IntelliJ started it 3 min 43 s after scheduling it.",
+                t, "Activity: launch", src), 223_000, now.minusSeconds(69).toString(), now.plusSeconds(154).toString()));
+        steps.add(new ActivityStore.Step("OTHER", "Build before launch: App", "OK", List.of("Build finished without errors. Took 3 min 38 s.",
+                "Linked to the launch by IntelliJ's execution id.", t, "Activity: build", src), 218_000,
+                now.minusSeconds(68).toString(), now.plusSeconds(150).toString()));
+        steps.add(new ActivityStore.Step("LAUNCH", "Debug session started: App", "OK", List.of("Session: App",
+                "Started 3 min 2 s after Claude's launch call for it timed out.", t, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"),
+                0, now.plusSeconds(155).toString(), now.plusSeconds(155).toString()));
+        return steps;
+    }
+
+    @Test
+    @DisplayName("BR-13: while IntelliJ builds before a launch, the status line says what Claude, IntelliJ, the build and the debugger are doing; the report keeps the steps")
+    void launchPipeline() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        Page live = liveView(problems, with(launchSteps(now, false, false), false));
+        try {
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.querySelector('.nowbar .chip').innerText.includes('BUILDING')"));
+            String rows = (String) live.evaluate("() => document.querySelector('#nowh .lrows').innerText");
+            for (String part : List.of("Claude", "Waiting for the launch result", "IntelliJ", "Launch scheduled", "not started yet",
+                    "Build", "Running for", "no further progress reported", "Debugger", "Not started yet"))
+                assertTrue(rows.contains(part), part + " in: " + rows);
+        } finally {
+            live.close();
+        }
+        Page timedOut = liveView(problems, with(launchSteps(now, true, false), false));
+        try {
+            String rows = (String) timedOut.evaluate("() => document.querySelector('#nowh .lrows').innerText");
+            assertTrue(rows.contains("Its launch call ended after 1 min 2 s (The operation timed out.); IntelliJ went on"), rows);
+            assertTrue(rows.contains("Running for"), "the timeout does not end the build: " + rows);
+            assertEquals(Boolean.TRUE, timedOut.evaluate("() => document.querySelector('.nowbar .chip').innerText.includes('BUILDING')"));
+        } finally {
+            timedOut.close();
+        }
+        Page report = page(problems);
+        try {
+            // before the report's finish (17:26), so every step is in it
+            report.setContent(ActivityApp.report(with(launchSteps(java.time.Instant.parse("2026-11-30T17:20:00Z"), false, true), true),
+                    0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            assertEquals(0, ((Number) report.evaluate("() => document.querySelectorAll('.lrows').length")).intValue(),
+                    "a finished report has no live status rows");
+            report.click(tab("Timeline"));
+            String timeline = (String) report.evaluate("() => document.getElementById('dbg').innerText");
+            for (String part : List.of("IntelliJ launch: App (Debug)", "Build before launch: App", "Debug session started: App"))
+                assertTrue(timeline.contains(part), part + " in the Timeline");
+            assertEquals(List.of(), problems);
+        } finally {
+            report.close();
+        }
+    }
 }

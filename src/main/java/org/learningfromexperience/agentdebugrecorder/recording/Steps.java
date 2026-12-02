@@ -325,6 +325,31 @@ public final class Steps {
         return List.of(text.strip(), TECH, "Message: " + (fromClaude ? "from Claude, " : "from you, ") + kind, MESSAGE_SOURCE);
     }
 
+    /**
+     * For an agent's launch call that failed: the timeout it asked IntelliJ for and how long the call took, both as
+     * measured (Ayan, 2 Dec 09:51: keep the two timeouts apart). IntelliJ's MCP documentation gives
+     * {@code xdebug_start_debugger_session} a default of 60000 ms; Claude Code has its own limit per request. A call that
+     * ends before the timeout it asked for did not end on that timeout; the line says only what was measured.
+     */
+    public static @NotNull List<String> launchTimeoutLines(@NotNull String tool, @Nullable Map<String, Object> input,
+                                                           long durationMs) {
+        if (!"xdebug_start_debugger_session".equals(tool)) return List.of();
+        Object asked = input == null ? null : input.get("timeout");
+        long askedMs = -1;
+        if (asked instanceof Number n) askedMs = n.longValue();
+        else if (asked != null) try { askedMs = Long.parseLong(asked.toString().trim()); } catch (NumberFormatException ignored) { }
+        String took = durationMs >= 0 ? "; the call ended after " + seconds(durationMs) : "";
+        if (askedMs <= 0) return List.of("Timeout asked for: none (IntelliJ's documented default for this tool is 60 s)" + took + ".");
+        String line = "Timeout asked for: " + seconds(askedMs) + took;
+        if (durationMs >= 0 && durationMs + 1000 < askedMs) line += ", before the timeout it asked IntelliJ for";
+        return List.of(line + ".");
+    }
+
+    private static String seconds(long ms) {
+        long s = Math.round(ms / 1000.0);
+        return s < 60 ? s + " s" : s / 60 + " min " + s % 60 + " s";
+    }
+
     public static @NotNull List<String> observedDetails(@NotNull List<String> lines) {
         List<String> details = new ArrayList<>(lines);
         details.add(TECH);
