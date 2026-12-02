@@ -109,7 +109,9 @@ function state(T){
   var S=D.steps, seen=S.filter(function(s){return s.start<=T;});
   var done=function(s){return s.end!=null&&s.end<=T;};
   var running=seen.filter(function(s){return !done(s);});
-  var newest=seen.length?seen[seen.length-1]:null, cur=newest&&!done(newest)?newest:null; // an open call stops being "now" once a later call starts
+  // an open call stops being "now" once a later call starts; IntelliJ's own launch, build and indexing steps (actKind,
+  // Agent Debug Recorder for IntelliJ v0.3-31) run alongside it and do not replace it
+  var calls0=seen.filter(function(s){return !actKind(s);}),newest=calls0.length?calls0[calls0.length-1]:null, cur=newest&&!done(newest)?newest:null;
   var program=null,where=null,pauses=[],bps={},resumes=[];
   seen.forEach(function(s){if(!done(s))return;
     if(s.kind==='BREAKPOINT'&&s.tool==='set_breakpoint')bps[bpKey(s.args)]=s.args.purpose||'';
@@ -124,7 +126,8 @@ function state(T){
 }
 // each status its own colour (Ayan 30 Nov 01:20); used for the badge and the border of the status row
 var CHIPC={'STARTED':'#4f46e5','SETTING UP':'#0d9488','STARTING':'#0284c7','WAITING':'#d97706','PAUSED':'#dc2626','RESUMING':'#0891b2',
-  'AGENT WORKING':'#db2777','YOUR TURN':'#dc2626','CLAUDE ANSWERED':'#16a34a','NEEDS YOU':'#dc2626','TURN FAILED':'#b91c1c','WORKING':'#2563eb','FINISHING':'#65a30d','FINISHED':'#16a34a','STOPPED':'#475569','ENDED':'#c2410c','READY':'#2563eb'};
+  'AGENT WORKING':'#db2777','YOUR TURN':'#dc2626','CLAUDE ANSWERED':'#16a34a','NEEDS YOU':'#dc2626','TURN FAILED':'#b91c1c','WORKING':'#2563eb','FINISHING':'#65a30d','FINISHED':'#16a34a','STOPPED':'#475569','ENDED':'#c2410c','READY':'#2563eb',
+  'BUILDING':'#0284c7','LAUNCHING':'#0284c7','INDEXING':'#0284c7'};
 // The conversation (1 Dec 2026, Ayan; added in Agent Debug Recorder for IntelliJ, report/ORIGIN.md): the recorder writes
 // your prompts and Claude's answers as steps marked "Message: from you, ..." or "Message: from Claude, ...". While live,
 // the newest message since the agent's last call says who has to act: Claude's answer or question means it waits for
@@ -138,6 +141,37 @@ function msgOf(s){var m=s&&s.args&&s.args.Message;if(!m)return null;var c=/^from
 // that the status stays, without blinking (still: no blinking dot).
 var GLOW_MS=120000;
 function fresh(st,i){return i===st.seen.length-1&&st.idle<GLOW_MS;}
+// IntelliJ's launch pipeline (Agent Debug Recorder for IntelliJ v0.3-31, Ayan 2 Dec 09:51; report/ORIGIN.md): the
+// recorder writes IntelliJ's own launch, build and indexing as steps that open when they start and close when they end
+// ("IntelliJ launch: App (Debug)", "Build before launch: App", "Project build ...", "Indexing ..."). While one is open,
+// or Claude's launch call waits, the status line says what each side is doing and for how long. The clocks are the
+// page's own (it redraws every second); no progress is made up: IntelliJ reports none for a build here.
+var ACT_RX=/^(IntelliJ launch: |Build before launch: |Project build|Indexing \(IntelliJ)/;
+function actKind(s){return !ACT_RX.test(s.title)?'':/^IntelliJ launch/.test(s.title)?'launch':/^Indexing/.test(s.title)?'indexing':'build';}
+function launchNow(st){var L=st.seen,T=st.T,call=null,i;
+  // Claude's launch call: a LAUNCH step with its tool (an open call has no details yet, so: any LAUNCH step that is not
+  // the debugger's own "Debug session started")
+  for(i=L.length-1;i>=0;i--)if(L[i].kind==='LAUNCH'&&(agentCall(L[i])||!/^Debug session started/.test(L[i].title))){call=L[i];break;}
+  var since=call?call.start:-1,acts=L.filter(function(s){return actKind(s)&&(s.start>=since||!st.done(s));}),
+    open=function(k){return acts.filter(function(s){return actKind(s)===k&&!st.done(s);}).pop();},
+    last=function(k){return acts.filter(function(s){return actKind(s)===k;}).pop();},
+    bo=open('build'),io=open('indexing'),lo=open('launch'),callOpen=call&&!st.done(call);
+  if(!bo&&!io&&!lo&&!callOpen)return null;
+  var cfg=(lo||last('launch')||{title:''}).title.replace(/^IntelliJ launch: /,'').replace(/ \([^)]*\)$/,'')||(call&&call.args.configurationName)||'',rows=[];
+  if(callOpen)rows.push(['Claude','Waiting for the launch result \u00b7 '+dur(T-call.start)]);
+  else if(call&&call.status==='FAILED'){var er=(call.reader||[]).filter(function(l){return /^Error: /.test(l);})[0];
+    rows.push(['Claude','Its launch call ended after '+dur(call.ms)+(er?' ('+er.slice(7)+')':'')+'; IntelliJ went on']);}
+  var ll=lo||last('launch');
+  rows.push(['IntelliJ',lo?'Launch scheduled '+dur(T-lo.start)+' ago, not started yet':ll?(ll.reader&&ll.reader[0]||ll.title):'No launch reported by IntelliJ yet']);
+  var bl=bo||last('build');
+  rows.push(['Build',bo?'Running for '+dur(T-bo.start)+' \u00b7 no further progress reported':bl?(bl.reader&&bl.reader[0]||bl.title):'No build reported']);
+  if(io)rows.push(['Indexing','Running for '+dur(T-io.start)]);
+  var ds=L.filter(function(s){return s.kind==='LAUNCH'&&!agentCall(s)&&/^Debug session started/.test(s.title)&&s.start>=since;}).pop();
+  rows.push(['Debugger',ds?'Debug session started '+dur(T-ds.start)+' ago':'Not started yet']);
+  var le=null;L.forEach(function(s){if(st.done(s)&&(!le||s.end>=le.end))le=s;});
+  if(le)rows.push(['Last event',le.title+' \u00b7 '+dur(T-le.end)+' ago']);
+  var what=bo?'IntelliJ is building before the debug session'+(cfg?' of '+cfg:''):io?'IntelliJ is updating its indexes':lo?'IntelliJ is launching '+cfg:'Starting the debug session'+(cfg?': '+cfg:'');
+  return {c:'work',chip:bo?'BUILDING':io?'INDEXING':lo?'LAUNCHING':'STARTING',live:1,what:what,why:'',rows:rows};}
 function lifeOf(st){var L=st.seen;
   for(var i=L.length-1;i>=0;i--){var s=L[i],mg=msgOf(s);if(agentCall(s))return null;if(!mg)continue;
     var text=(s.reader||[]).join(' ').replace(/\s+/g,' '),now=fresh(st,i);
@@ -156,6 +190,7 @@ function nowLine(st){
     if(oc==='STOPPED')return {c:'done',chip:'STOPPED',what:'Stopped in Eclipse and cleaned up',why:'The agent\'s breakpoints were removed and its launch stopped.'};
     if(oc&&oc!=='FINISHED')return {c:'done',chip:'ENDED',what:'Ended without the agent finishing it',why:(D.cleanup[0]||(isIJ()?String(D.conclusion||''):'Cleaned up automatically.'))};
     return {c:'done',chip:'FINISHED',what:'',why:''};}   // the badge says it all; the Conclusion has the result
+  if(isIJ()){var lnow=launchNow(st);if(lnow)return lnow;}
   var c=st.cur;
   if(c){
     if(c.kind==='STOP')return {c:'wait',chip:'WAITING',live:1,what:st.pauses.length?'Program running, waiting for the next pause':'Program running, waiting for the first pause',
@@ -260,8 +295,9 @@ function callsAt(st,from,to){var r=[];for(var k=from;k<to&&k<D.steps.length;k++)
 function callList(st,list){return '<details class="calls" data-k="c'+list[0].n+'"><summary>'+list.length+' tool call'+(list.length>1?'s':'')+'</summary>'+list.map(function(s){
   return '<div style="margin-top:6px"><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span> <b>'+s.n+'. '+esc(s.title)+'</b> <span class="hidden">'+esc(s.tool)+(st.done(s)?' · '+dur(s.ms):'')+'</span>'
    +(st.done(s)&&s.reader.length?'<pre>'+esc(s.reader.join('\n'))+'</pre>':'')+'</div>';}).join('')+'</details>';}
-function stTxt(st,s){var mg=msgOf(s);if(mg)return mg.claude?'CLAUDE':'YOU';return st.done(s)?(s.status==='FAILED'?'FAILED':s.status==='INFO'?'INFO':'OK'):(st.fin||st.cur!==s?'NO RESULT':'RUNNING');}
-function stCls(st,s){var mg=msgOf(s);if(mg)return mg.claude?'msgc':'msgy';return st.done(s)?(s.status==='FAILED'?'bad':s.status==='INFO'?'info':'ok'):(st.fin||st.cur!==s?'nr':'run');}
+// An open step of IntelliJ's launch pipeline runs alongside others (launch and its build): RUNNING, not NO RESULT.
+function stTxt(st,s){var mg=msgOf(s);if(mg)return mg.claude?'CLAUDE':'YOU';return st.done(s)?(s.status==='FAILED'?'FAILED':s.status==='INFO'?'INFO':'OK'):(st.fin||(st.cur!==s&&!actKind(s))?'NO RESULT':'RUNNING');}
+function stCls(st,s){var mg=msgOf(s);if(mg)return mg.claude?'msgc':'msgy';return st.done(s)?(s.status==='FAILED'?'bad':s.status==='INFO'?'info':'ok'):(st.fin||(st.cur!==s&&!actKind(s))?'nr':'run');}
 function card(st){
   var h='',S=D.steps,P=st.pauses,curKey='prep',det={},anchors=[],finCard='';
   var firstStop=S.indexOf(S.filter(function(x){return x.kind==='STOP';})[0]);if(firstStop<0)firstStop=S.length;   // no wait yet: everything so far is preparation
@@ -565,6 +601,7 @@ function draw(T){
   var tp=document.getElementById('top');if(!document.getElementById('nowh')){tp.innerHTML='<div id="nowh"></div><div id="scrub"></div>';}
   document.getElementById('nowh').innerHTML='<div class="nowbar now '+n.c+(n.what?'':' bare')+'"'+(CHIPC[n.chip]?' style="--kc:'+CHIPC[n.chip]+'"':'')+'><span class="chip'+(n.live?' live':'')+'">'+(n.c!=='done'&&!n.still?'<span class="ldot" style="--d:var(--onc)"></span>':'')+(RPL.on?'REPLAY &#183; ':'')+n.chip+'</span><span class="what" title="'+esc(n.what+' '+n.why)+'">'+esc(n.what)+(n.why?' <span class="why2">&#183; '+esc(n.why)+'</span>':'')+'</span><span class="tm">'+clk(Math.max(0,T))+'</span>'
     +'<span class="tools">'+(st.fin||RPL.on||!M.live||isIJ()?'':'<button class="term" onclick="return stopInv()" title="Stops the agent\'s program, removes the agent\'s breakpoints and ends the investigation. Your own breakpoints and launches are left alone.">&#9632; Stop investigation &amp; clean up</button>')+'<span id="toast"></span>'+p1Controls(st)+(M.live&&D.finish!=null?(M.hasReport?'<button onclick="return adCall(\'openReport\')" title="Open the HTML report of this investigation">Open report</button>':'')+'<button onclick="return clearView()" title="Empty this view until the next investigation starts; the report and the history are not affected">Clear</button>':'')+(M.live?'<label><input type="checkbox" '+(follow?'checked':'')+' onchange="follow=this.checked"> Follow</label>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';
+  if(n.rows)document.getElementById('nowh').insertAdjacentHTML('beforeend','<div class="lrows">'+n.rows.map(function(r){return '<span class="lk">'+esc(r[0])+'</span><span class="lv">'+esc(r[1])+'</span>';}).join('')+'</div>');
   var c=card(st),app=document.getElementById('app');
   if(!document.getElementById('hd')){app.innerHTML='<div class="cl2"><div class="lcol"><div id="hd"></div><section class="part" id="dbg"><div class="phd" title="Click to fold or open. Click a step for its details; its N calls button shows or hides its calls" onclick="tlFolded=!tlFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Timeline</b><span class="secsub">what the agent asked and what the program did, step by step</span><span class="secsub tln" id="tln"></span><span class="tog" id="tlm"></span></div><div id="p2b"></div></section></div><div class="rcol"><div id="cc"></div><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh" title="Click to fold or open" onclick="lgFolded=!lgFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Call log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="event.stopPropagation();lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section></div></div>';}
   document.getElementById('hd').innerHTML=headHTML();

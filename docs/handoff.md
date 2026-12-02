@@ -59,6 +59,10 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 
 ## 4. Done
 
+- 2 Dec: v0.3-31, IntelliJ's launch pipeline visible (REC-65): `recording/LaunchActivityTracker` (plain Java) and the
+  `launch` listeners (ExecutionListener, ProjectTaskListener, DumbModeListener in plugin.xml). Passive. Research and the
+  two timeouts: docs/research/launch-timeout.md.
+
 - 2 Dec: CI/CD (REC-64): `.github/workflows/build.yml` tests on Windows and builds the zip for every push to `main` or
   `work/**`, and creates a pre-release on `main`; `release.yml` removed. Commands: docs/local-commands.md, 5 and 6.
 

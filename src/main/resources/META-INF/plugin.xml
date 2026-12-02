@@ -18,6 +18,8 @@
 
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.xdebugger</depends>
+    <!-- ProjectTaskListener (builds, v0.3-31) is in the IDE's "lang" part, which every IntelliJ IDEA has -->
+    <depends>com.intellij.modules.lang</depends>
     <!-- Since 2026.2 the embedded browser (JCEF) is the bundled Web Browser (JCEF) plugin; needed by the live view. -->
     <depends>com.intellij.modules.jcef</depends>
     <!-- Optional: with the Java plugin, a pause is named by its method from the source code (JavaFrameNamer). -->
@@ -55,6 +57,13 @@
                   topic="com.intellij.xdebugger.XDebuggerManagerListener"/>
         <listener class="org.learningfromexperience.agentdebugrecorder.debugger.BreakpointTracker"
                   topic="com.intellij.xdebugger.breakpoints.XBreakpointListener"/>
+        <!-- IntelliJ's launch pipeline before the debug session: launch, build, indexing (observed only, v0.3-31) -->
+        <listener class="org.learningfromexperience.agentdebugrecorder.launch.LaunchListener"
+                  topic="com.intellij.execution.ExecutionListener"/>
+        <listener class="org.learningfromexperience.agentdebugrecorder.launch.BuildListener"
+                  topic="com.intellij.task.ProjectTaskListener"/>
+        <listener class="org.learningfromexperience.agentdebugrecorder.launch.IndexingListener"
+                  topic="com.intellij.openapi.project.DumbService$DumbModeListener"/>
     </projectListeners>
 
     <actions>

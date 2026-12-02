@@ -49,6 +49,7 @@ import java.util.Iterator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Set;
+import java.util.function.LongSupplier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.List;
 import java.util.Map;
@@ -155,6 +156,8 @@ public final class RecorderService implements Disposable {
     /** Breakpoint changes the debugger reported during an agent's breakpoint call: shown in that call, not as steps. */
     private final Map<String, List<String>> observedDuring = new HashMap<>();
     private @Nullable FailedLaunch lastFailedLaunch;
+    /** What IntelliJ does between a launch request and the debug session: launch, build, indexing (v0.3-31). */
+    private final LaunchActivityTracker launches = new LaunchActivityTracker();
 
     public RecorderService(@NotNull Project project) {
         this.project = project;
@@ -222,6 +225,76 @@ public final class RecorderService implements Disposable {
             step(StepKind.LAUNCH, "Debug session started: " + name, StepStatus.OK, Steps.observedDetails(lines), at, at);
             store.program(ActivityStore.PROGRAM_RUNNING, null);
         });
+    }
+
+    // ---------------------------------------------------------------- IntelliJ's launch pipeline (launch package)
+
+    /** IntelliJ scheduled a run or debug ({@code ExecutionListener.processStartScheduled}). */
+    public void launchScheduled(@NotNull Object key, @NotNull LongSupplier executionId, @NotNull String config,
+                                @NotNull String executor) {
+        Instant at = Instant.now();
+        submit(() -> apply(launches.scheduled(key, executionId, config, executor, at, recording())));
+    }
+
+    /** Its Before launch tasks are done; IntelliJ starts the process ({@code processStarting}). */
+    public void launchStarting(@NotNull Object key) {
+        Instant at = Instant.now();
+        submit(() -> launches.starting(key, at));
+    }
+
+    /** The process runs ({@code processStarted}). */
+    public void launchStarted(@NotNull Object key) {
+        Instant at = Instant.now();
+        submit(() -> apply(launches.started(key, at)));
+    }
+
+    /** IntelliJ did not start it ({@code processNotStarted}). */
+    public void launchNotStarted(@NotNull Object key, @Nullable String cause) {
+        Instant at = Instant.now();
+        submit(() -> apply(launches.notStarted(key, cause, at)));
+    }
+
+    /** A build started ({@code ProjectTaskListener.started}); {@code sessionId} is a launch's execution id for a Before launch build. */
+    public void buildStarted(@NotNull Object key, @Nullable Object sessionId, @Nullable String config) {
+        Instant at = Instant.now();
+        submit(() -> apply(launches.buildStarted(key, sessionId, config, at, recording())));
+    }
+
+    /** The build ended ({@code ProjectTaskListener.finished}). */
+    public void buildFinished(@NotNull Object key, boolean aborted, boolean errors) {
+        Instant at = Instant.now();
+        submit(() -> apply(launches.buildFinished(key, aborted, errors, at)));
+    }
+
+    /** IntelliJ entered ({@code true}) or left dumb mode, updating its indexes ({@code DumbService.DUMB_MODE}). */
+    public void indexing(boolean started) {
+        Instant at = Instant.now();
+        submit(() -> apply(started
+                ? launches.indexingStarted(at, recording(), pendingKey(t -> t.equals("xdebug_start_debugger_session")) != null)
+                : launches.indexingFinished(at)));
+    }
+
+    /** Whether IntelliJ's own activity is shown now: an investigation is open and not marked finished. */
+    private boolean recording() {
+        return openId != null && !holdTurn;
+    }
+
+    /** The tracker's steps, to the live view and the report like any other step. */
+    private void apply(List<LaunchActivityTracker.Change> changes) {
+        for (LaunchActivityTracker.Change c : changes) {
+            if (openId == null) return;
+            lastEvent = c.at().isAfter(lastEvent) ? c.at() : lastEvent;
+            if (c.open()) {
+                emit(new ReportEvent.StepStarted(openId, c.at(), StepKind.OTHER, c.title()));
+                continue;
+            }
+            List<String> details = new ArrayList<>(c.lines());
+            details.add(Steps.TECH);
+            details.add(LaunchActivityTracker.ACTIVITY + LaunchActivityTracker.activityOf(c.title()));
+            details.add(LaunchActivityTracker.SOURCE);
+            emit(new ReportEvent.StepRecorded(openId, c.at(), StepKind.OTHER, c.status(), c.title(), details, List.of(),
+                    c.durationMs()));
+        }
     }
 
     /** The Java watcher is looking for this session's Java debugger (it may register a moment later). */
@@ -469,7 +542,15 @@ public final class RecorderService implements Disposable {
             for (String o : observed) lines.add("  " + o);
             details.addAll(tech < 0 ? details.size() : tech, lines);
         }
-        if (kind == StepKind.LAUNCH && failed) lastFailedLaunch = new FailedLaunch(title, at, event.error());
+        if (kind == StepKind.LAUNCH && failed) {
+            lastFailedLaunch = new FailedLaunch(title, at, event.error());
+            // What was measured when the call ended, not why (Ayan, 2 Dec 09:51): the timeout it asked for, how long it
+            // took, and what IntelliJ was still doing at that moment.
+            List<String> lines = new ArrayList<>(Steps.launchTimeoutLines(name.tool(), input, duration));
+            lines.addAll(launches.stillRunningAt(at));
+            int tech = details.indexOf(Steps.TECH);
+            details.addAll(tech < 0 ? details.size() : tech, lines);
+        }
         emit(new ReportEvent.StepRecorded(openId, at, kind, failed ? StepStatus.FAILED : StepStatus.OK, title,
                 details, List.of(), duration));
     }
@@ -653,6 +734,7 @@ public final class RecorderService implements Disposable {
     private void close(Instant at, String why, List<String> said, String source) {
         if (openId == null) return;
         closePending(at, "No reply: the investigation ended.");
+        apply(launches.closeShown(at));
         boolean answered = !replies.isEmpty();
         ReportEvent.Outcome outcome = answered ? ReportEvent.Outcome.FINISHED : ReportEvent.Outcome.ENDED_WITHOUT_FINISH;
         String conclusion = answered ? RecordingLimits.conclusion(Steps.conclusion(replies))
@@ -673,6 +755,7 @@ public final class RecorderService implements Disposable {
      */
     private void leave(Instant at) {
         closePending(at, "No reply: another Claude conversation started.");
+        apply(launches.closeShown(at));
         boolean answered = !replies.isEmpty();
         ReportEvent.Outcome outcome = answered ? ReportEvent.Outcome.FINISHED : ReportEvent.Outcome.ENDED_WITHOUT_FINISH;
         String conclusion = answered ? RecordingLimits.conclusion(Steps.conclusion(replies))
@@ -829,6 +912,7 @@ public final class RecorderService implements Disposable {
     @TestOnly
     public void resetForTest() throws Exception {
         executor.submit(() -> {
+            launches.clear();
             // The live view's store is shared too: an investigation left open would stay its "current" one.
             if (openId != null) feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, Instant.now(),
                     ReportEvent.Outcome.ENDED_WITHOUT_FINISH, "Ended by the test set-up.", List.of())));

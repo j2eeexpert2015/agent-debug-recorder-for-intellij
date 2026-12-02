@@ -339,6 +339,79 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertTrue(started.get(1).details().stream().anyMatch(d -> d.startsWith("Started while Claude's launch call for it was still waiting")));
     }
 
+    /**
+     * R-23 (Ayan, 2 Dec 09:51): IntelliJ's launch pipeline in the recording. Claude's launch call times out while IntelliJ
+     * builds; the call says what it asked for, how long it took and what IntelliJ was still doing; the build and the
+     * launch are their own steps with measured times; the late session still says it came after the timeout.
+     */
+    public void testLaunchPipelineIsRecorded() throws Exception {
+        prompt("Debug App.");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"l1\","
+                + "\"tool_input\":{\"configurationName\":\"App\"}}");
+        Object env = new Object(), build = new Object();
+        recorder.launchScheduled(env, () -> 7L, "App", "Debug");
+        recorder.buildStarted(build, 7L, "App");
+        recorder.awaitRecorded();
+        ActivityStore.Step running = step(current(), "Build before launch: App");
+        assertTrue("open while IntelliJ builds", running.running());
+        assertTrue(step(current(), "IntelliJ launch: App (Debug)").running());
+
+        hook("{\"hook_event_name\":\"PostToolUseFailure\",\"tool_name\":\"mcp__idea__xdebug_start_debugger_session\",\"tool_use_id\":\"l1\","
+                + "\"tool_input\":{\"configurationName\":\"App\"},\"error\":\"The operation timed out.\",\"duration_ms\":62311}");
+        recorder.awaitRecorded();
+        ActivityStore.Step call = current().steps().stream().filter(s -> "FAILED".equals(s.status()) && s.title().contains("App"))
+                .findFirst().orElseThrow();
+        assertTrue(call.details().toString(), call.details().contains(
+                "Timeout asked for: none (IntelliJ's documented default for this tool is 60 s); the call ended after 1 min 2 s."));
+        assertTrue(call.details().toString(), call.details().stream().anyMatch(d -> d.startsWith(
+                "When this call ended, IntelliJ was still launching App (scheduled ") && d.contains("its build had been running for")));
+        assertTrue(step(current(), "Build before launch: App").running());
+
+        recorder.buildFinished(build, false, false);
+        recorder.launchStarting(env);
+        recorder.launchStarted(env);
+        recorder.sessionStarted("App");
+        recorder.awaitRecorded();
+        ActivityStore.Step built = step(current(), "Build before launch: App");
+        assertEquals("OK", built.status());
+        assertTrue(built.details().get(0), built.details().get(0).matches("Build finished without errors\\. Took \\d+ s\\."));
+        assertTrue(built.details().contains(LaunchActivityTracker.ACTIVITY + "build"));
+        assertTrue(built.details().contains(LaunchActivityTracker.SOURCE));
+        ActivityStore.Step launched = step(current(), "IntelliJ launch: App (Debug)");
+        assertEquals("OK", launched.status());
+        assertTrue(launched.details().get(0).startsWith("IntelliJ started it "));
+        assertTrue(step(current(), "Debug session started: App").details().stream()
+                .anyMatch(d -> d.matches("Started \\d+ s after Claude's launch call for it timed out\\.")));
+
+        stop("Found it.");
+        recorder.awaitRecorded();
+        String report = Files.readString(reports().get(0));
+        assertTrue("the report has the same steps", report.contains("Build before launch: App") && report.contains("IntelliJ launch: App (Debug)"));
+    }
+
+    /** R-24: steps still open when the investigation ends are closed as still in progress, not left running. */
+    public void testOpenLaunchActivityClosedAtTheEnd() throws Exception {
+        prompt("Debug App.");
+        Object env = new Object(), build = new Object();
+        recorder.launchScheduled(env, () -> 8L, "App", "Debug");
+        recorder.buildStarted(build, 8L, "App");
+        recorder.markFinished();
+        recorder.awaitRecorded();
+        ActivityStore.Investigation ended = current();
+        for (String title : List.of("IntelliJ launch: App (Debug)", "Build before launch: App")) {
+            ActivityStore.Step s = step(ended, title);
+            assertFalse(title, s.running());
+            assertEquals("INFO", s.status());
+            assertEquals(List.of("Still in progress when the investigation ended.", Steps.TECH,
+                    LaunchActivityTracker.ACTIVITY + LaunchActivityTracker.activityOf(title), LaunchActivityTracker.SOURCE), s.details());
+        }
+        recorder.buildFinished(build, false, false);
+        recorder.launchStarted(env);
+        recorder.awaitRecorded();
+        assertEquals("nothing added after the end", 1, current().steps().stream()
+                .filter(s -> s.title().equals("Build before launch: App")).count());
+    }
+
     /** R-12: a set_breakpoint call that moved a breakpoint ends with IntelliJ's "Relocated line breakpoint" title. */
     public void testRelocatedBreakpointKeepsIntelliJsWords() throws Exception {
         prompt("Set a breakpoint");
