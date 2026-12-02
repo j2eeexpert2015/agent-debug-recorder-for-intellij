@@ -6,33 +6,38 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.project.DumbAwareAction;
+import com.intellij.openapi.project.Project;
 import org.jetbrains.annotations.NotNull;
 import org.learningfromexperience.agentdebugrecorder.AgentDebugRecorderBundle;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookConfig;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookServer;
+import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupState;
 
 import java.awt.datatransfer.StringSelection;
 
 /**
- * Copies the Claude Code hook settings for this IDE to the clipboard. The user pastes them into the debugged project's
- * {@code .claude/settings.json} himself: the plugin never edits agent configuration files.
+ * Copies the Claude Code hook settings for this IDE to the clipboard: the manual fallback to Set Up Claude Code, for
+ * when the user prefers to edit the settings file himself. Same entries as the setup writes.
  */
 public final class CopyClaudeHookConfigAction extends DumbAwareAction {
 
     @Override
     public void actionPerformed(@NotNull AnActionEvent e) {
+        Project project = e.getProject();
         HookServer server = HookServer.getInstance();
         server.ensureStarted();
         var group = NotificationGroupManager.getInstance().getNotificationGroup("Agent Debug Recorder");
         if (!server.running()) {
             String why = server.problem() == null ? "" : server.problem();
             group.createNotification(AgentDebugRecorderBundle.message("notification.hooks.unavailable", why),
-                    NotificationType.ERROR).notify(e.getProject());
+                    NotificationType.ERROR).notify(project);
             return;
         }
-        CopyPasteManager.getInstance().setContents(new StringSelection(HookConfig.claudeCode(server.port(), server.token())));
+        String serverName = project == null ? HookConfig.DEFAULT_SERVER : ClaudeSetupState.getInstance(project).serverName();
+        CopyPasteManager.getInstance().setContents(
+                new StringSelection(HookConfig.claudeCode(server.port(), server.token(), serverName)));
         group.createNotification(AgentDebugRecorderBundle.message("notification.hooks.copied"), NotificationType.INFORMATION)
-                .notify(e.getProject());
+                .notify(project);
     }
 
     @Override

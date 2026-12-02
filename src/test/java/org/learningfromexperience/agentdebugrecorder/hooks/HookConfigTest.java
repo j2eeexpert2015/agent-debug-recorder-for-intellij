@@ -1,0 +1,75 @@
+package org.learningfromexperience.agentdebugrecorder.hooks;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.learningfromexperience.agentdebugrecorder.setup.StrictJson;
+
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class HookConfigTest {
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> obj(Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> arr(Object value) {
+        return (List<Object>) value;
+    }
+
+    @Test
+    @DisplayName("SET-19: the clipboard text is strict JSON with all five events, the loopback URL and the token header")
+    void clipboardConfigIsStrictJson() throws StrictJson.Problem {
+        String config = HookConfig.claudeCode(51234, "secret", "idea");
+        Map<String, Object> hooks = obj(obj(StrictJson.parse(config)).get("hooks"));
+        assertEquals(HookConfig.EVENTS, List.copyOf(hooks.keySet()));
+        Map<String, Object> group = obj(arr(hooks.get("PostToolUse")).get(0));
+        assertEquals("^mcp__idea__.*", group.get("matcher"));
+        Map<String, Object> hook = obj(arr(group.get("hooks")).get(0));
+        assertEquals("http", hook.get("type"));
+        assertEquals("http://127.0.0.1:51234/agent-debug-recorder/hook", hook.get("url"));
+        assertEquals("secret", obj(hook.get("headers")).get(HookProtocol.TOKEN_HEADER));
+        assertEquals("2", hook.get("timeout").toString());
+        assertFalse(obj(arr(hooks.get("Stop")).get(0)).containsKey("matcher"), "Stop has no tool matcher");
+        assertFalse(obj(arr(hooks.get("UserPromptSubmit")).get(0)).containsKey("matcher"));
+        // v0.3-16: the lifecycle events; no SessionStart (Claude Code takes no HTTP hook there)
+        assertEquals("permission_prompt|idle_prompt", obj(arr(hooks.get("Notification")).get(0)).get("matcher"));
+        assertFalse(obj(arr(hooks.get("SessionEnd")).get(0)).containsKey("matcher"));
+        assertFalse(obj(arr(hooks.get("StopFailure")).get(0)).containsKey("matcher"));
+        assertFalse(hooks.containsKey("SessionStart"));
+    }
+
+    @Test
+    @DisplayName("SET-19: the matcher takes only IntelliJ's MCP server's tools (decided 1 Dec 2026)")
+    void matcherTakesOnlyTheChosenServer() {
+        Pattern matcher = Pattern.compile(HookConfig.toolMatcher("idea"));
+        assertTrue(matcher.matcher("mcp__idea__xdebug_set_breakpoint").find());
+        assertTrue(matcher.matcher("mcp__idea__read_file").find());
+        assertFalse(matcher.matcher("mcp__ideax__read_file").find());
+        assertFalse(matcher.matcher("mcp__eclipse-debugger__set_breakpoint").find());
+        assertFalse(matcher.matcher("Read").find());
+        assertFalse(matcher.matcher("Bash").find());
+        assertFalse(matcher.matcher("mcp__other__mcp__idea__x").find(), "anchored at the start");
+    }
+
+    @Test
+    @DisplayName("SET-21: only plain server names; nothing that would need escaping in a matcher")
+    void serverNamesAreChecked() {
+        assertTrue(HookConfig.validServerName("idea"));
+        assertTrue(HookConfig.validServerName("my-idea_2"));
+        assertFalse(HookConfig.validServerName(""));
+        assertFalse(HookConfig.validServerName(".*"));
+        assertFalse(HookConfig.validServerName("idea|Bash"));
+        assertFalse(HookConfig.validServerName("a b"));
+        assertFalse(HookConfig.validServerName("x".repeat(65)));
+        assertThrows(IllegalArgumentException.class, () -> HookConfig.toolMatcher("idea.*"));
+    }
+}

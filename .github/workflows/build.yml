@@ -1,202 +1,134 @@
-# GitHub Actions workflow for building, testing, verifying, and preparing plugin release drafts:
-# - Build the plugin ZIP with the 'buildPlugin' task and upload it as a workflow artifact.
-# - Run the 'check' task and upload test reports on failure.
-# - Run the 'verifyPlugin' task and upload Plugin Verifier reports.
-# - Create a draft GitHub release on non-pull-request runs.
-#
-# The workflow is triggered on pushes to the 'main' branch and on pull_request events.
-#
-# GitHub Actions reference: https://docs.github.com/actions
-#
-## JBIJPPTPL
+# Build, test and release the plugin (Ayan, 2 Dec 2026; as decided for the Eclipse plugin, 28-30 Nov 2026):
+# - Every push to a work branch (work/<what>): all deterministic tests (regressionTest) on Windows, then the installable
+#   plugin zip, kept with the run (Actions > the run > Artifacts).
+# - Every push to main (a merged pull request): the same, then a GitHub pre-release with the zip attached
+#   (Releases page: install with Settings > Plugins > gear > Install Plugin from Disk).
+# - Linux or macOS, and the Plugin Verifier: only when started by hand (Actions > Build > Run workflow).
+# Nothing is published to JetBrains Marketplace. The steps run in bash, also on Windows (Git Bash on the runner).
 
 name: Build
+
 on:
-  # Trigger the workflow on pushes to only the 'main' branch (this avoids duplicate checks being run e.g., for dependabot pull requests)
   push:
-    branches: [ main ]
-  # Trigger the workflow on any pull request
-  pull_request:
+    branches: [ main, 'work/**' ]
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Where to run the tests
+        type: choice
+        options: [ windows-latest, ubuntu-latest, macos-latest ]
+        default: windows-latest
+      verify:
+        description: Also run the IntelliJ Plugin Verifier (downloads several IDEs, takes long)
+        type: boolean
+        default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer push to the same work branch cancels the older run; runs on main always finish (they release).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
 
-  # Prepare the environment and build the plugin
+  # Tests and the plugin zip. The zip's version carries the run number (0.3.0-build.12 on main, 0.3.0-work.12 on a
+  # work branch), so every build installs as a new version.
   build:
-    name: Build
-    runs-on: ubuntu-latest
-    steps:
-
-      # Free GitHub Actions Environment Disk Space
-      - name: Maximize Build Space
-        uses: jlumbroso/free-disk-space@v2.0.0
-        with:
-          preinstalled-runtimes: false
-          large-packages: false
-
-      # Check out the current repository
-      - name: Fetch Sources
-        uses: actions/checkout@v7
-
-      # Set up the Java environment for the next steps
-      - name: Setup Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: zulu
-          java-version: 21
-
-      # Setup Gradle
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      # Build plugin
-      - name: Build plugin
-        run: ./gradlew buildPlugin
-
-      # Store an already-built plugin as an artifact for downloading
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: plugin-distribution
-          path: ./build/distributions/*.zip
-          archive: false
-
-  # Run tests and upload test reports on failure
-  test:
-    name: Test
-    needs: [ build ]
-    runs-on: ubuntu-latest
-    steps:
-
-      # Free GitHub Actions Environment Disk Space
-      - name: Maximize Build Space
-        uses: jlumbroso/free-disk-space@v2.0.0
-        with:
-          preinstalled-runtimes: false
-          large-packages: false
-
-      # Check out the current repository
-      - name: Fetch Sources
-        uses: actions/checkout@v7
-
-      # Set up the Java environment for the next steps
-      - name: Setup Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: zulu
-          java-version: 21
-
-      # Setup Gradle
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: true
-
-      # Run tests
-      - name: Run Tests
-        run: ./gradlew check
-
-      # Collect Tests Result of failed tests
-      - name: Collect Tests Result
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: tests-result
-          path: ${{ github.workspace }}/build/reports/tests
-
-  # Run plugin structure verification along with IntelliJ Plugin Verifier
-  verify:
-    name: Verify plugin
-    needs: [ build ]
-    runs-on: ubuntu-latest
-    steps:
-
-      # Free GitHub Actions Environment Disk Space
-      - name: Maximize Build Space
-        uses: jlumbroso/free-disk-space@v2.0.0
-        with:
-          preinstalled-runtimes: false
-          large-packages: false
-
-      # Check out the current repository
-      - name: Fetch Sources
-        uses: actions/checkout@v7
-
-      # Set up the Java environment for the next steps
-      - name: Setup Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: zulu
-          java-version: 21
-
-      # Setup Gradle
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: true
-
-      # Run Verify Plugin task and IntelliJ Plugin Verifier tool
-      - name: Run Plugin Verification tasks
-        run: ./gradlew verifyPlugin
-
-      # Collect Plugin Verifier Result
-      - name: Collect Plugin Verifier Result
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: pluginVerifier-result
-          path: ${{ github.workspace }}/build/reports/pluginVerifier
-
-  # Prepare a draft release for GitHub Releases page for the manual verification
-  # If accepted and published, the release workflow would be triggered
-  releaseDraft:
-    name: Release draft
-    if: github.event_name != 'pull_request'
-    needs: [ build, test, verify ]
-    runs-on: ubuntu-latest
+    name: Test and build (${{ inputs.os || 'windows-latest' }})
+    runs-on: ${{ inputs.os || 'windows-latest' }}
+    env:
+      BUILD_SUFFIX: ${{ github.ref == 'refs/heads/main' && 'build' || 'work' }}.${{ github.run_number }}
     permissions:
       contents: write
     steps:
-
-      # Check out the current repository
-      - name: Fetch Sources
+      - name: Fetch sources
         uses: actions/checkout@v7
 
-      # Set up the Java environment for the next steps
-      - name: Setup Java
+      - name: Set up Java
         uses: actions/setup-java@v6
         with:
           distribution: zulu
           java-version: 21
 
-      # Setup Gradle
-      - name: Setup Gradle
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # Plugin tests, report tests and the browser tests in headless Chromium (docs/testing.md)
+      - name: Run all tests (regressionTest)
+        run: ./gradlew regressionTest --stacktrace
+
+      - name: Build the plugin zip
+        run: ./gradlew buildPlugin
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(./gradlew properties --property version --quiet --console=plain | tail -n 1 | cut -f2- -d ' ' | tr -d '\r')" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the plugin zip with the run
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-debug-recorder-${{ steps.version.outputs.version }}
+          path: build/distributions/*.zip
+          archive: false
+
+      # A merge into main: a pre-release on the Releases page with the zip (pre-release until 1.0.0 is called stable)
+      - name: Create the pre-release (main only)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" build/distributions/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Agent Debug Recorder $VERSION" \
+            --notes "Install: download the zip below; in IntelliJ IDEA 2026.2 or later open Settings > Plugins > gear icon > Install Plugin from Disk..., pick the zip and restart. What changed: CHANGELOG.md. Built from $GITHUB_SHA."
+
+      - name: Keep the test reports (failed run only)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: |
+            build/reports/tests
+            report/build/reports/tests
+
+  # Which IntelliJ versions the plugin works with (IntelliJ Plugin Verifier). By hand only: it downloads several IDEs.
+  verify:
+    name: Plugin Verifier
+    if: github.event_name == 'workflow_dispatch' && inputs.verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v2.0.0
+        with:
+          preinstalled-runtimes: false
+          large-packages: false
+
+      - name: Fetch sources
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: 21
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: true
 
-      # Remove old release drafts by using the curl request for the available releases with a draft flag
-      - name: Remove Old Release Drafts
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api repos/{owner}/{repo}/releases \
-            --jq '.[] | select(.draft == true) | .id' \
-            | xargs -r -I '{}' gh api -X DELETE repos/{owner}/{repo}/releases/{}
+      - name: Run the Plugin Verifier
+        run: ./gradlew verifyPlugin
 
-      # Create a new release draft which is not publicly visible and requires manual acceptance
-      - name: Create Release Draft
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION=$(./gradlew properties --property version --quiet --console=plain | tail -n 1 | cut -f2- -d ' ')
-          RELEASE_NOTE="./build/tmp/release_note.txt"
-          ./gradlew getChangelog --unreleased --no-header --quiet --console=plain --output-file=$RELEASE_NOTE
-
-          gh release create $VERSION \
-            --draft \
-            --title $VERSION \
-            --notes-file $RELEASE_NOTE
+      - name: Keep the Plugin Verifier report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: plugin-verifier-report
+          path: build/reports/pluginVerifier

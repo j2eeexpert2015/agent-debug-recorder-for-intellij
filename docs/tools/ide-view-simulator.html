@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IntelliJ view simulator</title>
+<style>
+/*
+VOICE: a working bench tool, quiet and exact, like an IDE itself.
+IDEA: a faithful IntelliJ IDEA window (New UI, dark) whose editor tab holds the recorder page.
+PICTURE: the simulated IDE window itself, filling the screen.
+COLOUR and TYPE: IntelliJ dark chrome #2b2d30 / #1e1f22, blue accent #3574f0; Inter + JetBrains Mono.
+LAYOUT: one thin control bar, then the IDE frame at the chosen screen size, 1:1 or scaled to fit.
+*/
+:root{color-scheme:light dark;--bg:light-dark(#e9ebef,#111214);--ink:light-dark(#1d2026,#dfe1e5);--muted:light-dark(#5b6170,#9aa0ab);--line:light-dark(#c9ced8,#33363b);--acc:#3574f0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.bar{flex:none;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+.bar b{font-weight:600}
+.bar label{display:inline-flex;gap:6px;align-items:center;color:var(--muted)}
+.bar select,.bar button,.bar .file{font:inherit;min-height:32px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:light-dark(#fff,#1c1e22);color:var(--ink);cursor:pointer}
+.bar button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.bar button:focus-visible,.bar select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.bar .file input{display:none}
+.size{margin-left:auto;font:600 13px "JetBrains Mono",Consolas,monospace;color:var(--muted);white-space:nowrap}
+.stage{flex:1;min-height:0;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:10px}
+.scaler{transform-origin:top left}
+.ide{--c0:#1e1f22;--c1:#2b2d30;--c2:#393b40;--t0:#dfe1e5;--t1:#9da0a8;display:grid;grid-template-rows:40px minmax(0,1fr) 24px;background:var(--c0);color:var(--t0);border:1px solid #000;border-radius:8px;overflow:hidden;font:13px Inter,"Segoe UI",system-ui,sans-serif;box-shadow:0 10px 30px #0005}
+.title{display:flex;align-items:center;gap:12px;padding:0 10px;background:var(--c1);border-bottom:1px solid #1a1b1e;white-space:nowrap}
+.title .logo{width:20px;height:20px;border-radius:4px;background:linear-gradient(135deg,#fc801d,#fe2857 50%,#087cfa)}
+.title .proj{font-weight:600}.title .dim{color:var(--t1)}
+.title .run{margin-left:auto;display:flex;gap:10px;align-items:center;color:var(--t1)}
+.title .run i{display:inline-block;width:0;height:0;border-left:9px solid #5fb865;border-top:6px solid transparent;border-bottom:6px solid transparent}
+.body{display:grid;grid-template-columns:40px auto minmax(0,1fr) 40px;min-height:0}
+.stripe{background:var(--c1);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px}
+.stripe span{width:18px;height:18px;border-radius:4px;border:1.5px solid var(--t1);opacity:.7}
+.stripe span.on{border-color:var(--acc);background:#3574f033;opacity:1}
+.projp{width:260px;background:var(--c1);border-right:1px solid #1a1b1e;padding:8px 10px;color:var(--t1);overflow:hidden;white-space:nowrap}
+.projp div{padding:2px 0}.projp .h{color:var(--t0);font-weight:600;margin-bottom:4px}
+.main{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}
+.editors{display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
+.pane[hidden]{display:none}
+.editors.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.pane{display:grid;grid-template-rows:36px minmax(0,1fr);min-height:0;border-left:1px solid #1a1b1e}
+.tabs{display:flex;align-items:stretch;background:var(--c0);border-bottom:1px solid #1a1b1e}
+.tab{display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--t1);border-right:1px solid #1a1b1e;cursor:pointer;user-select:none;white-space:nowrap}
+.tab.act{color:var(--t0);box-shadow:inset 0 -2px 0 var(--acc);background:#26282c}
+.tab .ico{width:12px;height:12px;border-radius:3px;background:#3574f0}
+.tab .hint{color:var(--t1);font-size:12px}
+.content{position:relative;background:#fff;min-height:0}
+.content iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.code{background:var(--c0);color:#bcbec4;font:13px/1.7 "JetBrains Mono",Consolas,monospace;padding:8px 14px;white-space:pre;overflow:hidden}
+.code .k{color:#cf8e6d}.code .s{color:#6aab73}.code .n{color:#56a8f5}
+.bottom{height:200px;background:var(--c1);border-top:1px solid #1a1b1e;display:grid;grid-template-rows:32px minmax(0,1fr)}
+.bottom .bh{display:flex;align-items:center;gap:12px;padding:0 10px;color:var(--t0);font-weight:600}
+.bottom .bh span{color:var(--t1);font-weight:400}
+.bottom pre{margin:0;padding:6px 12px;color:#bcbec4;font:12.5px/1.5 "JetBrains Mono",Consolas,monospace;overflow:hidden}
+.status{display:flex;align-items:center;gap:14px;padding:0 10px;background:var(--c1);border-top:1px solid #1a1b1e;color:var(--t1);font-size:12px;white-space:nowrap}
+.ide.max .projp,.ide.max .bottom,.ide.max .stripe{display:none}
+.ide.max .body{grid-template-columns:minmax(0,1fr)}
+.ide.noproj .projp{display:none}
+.ide.nobottom .bottom{display:none}
+.note{flex:none;padding:6px 12px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:no-preference){.ide{transition:none}}
+</style>
+</head>
+<body>
+<div class="bar" role="toolbar" aria-label="Simulator controls">
+  <b>IntelliJ view simulator</b>
+  <label for="screen">Screen
+    <select id="screen">
+      <option value="fit">This browser window</option>
+      <option value="1366x768" selected>Laptop 1366 × 768</option>
+      <option value="1920x1080">Full HD 1920 × 1080</option>
+      <option value="2560x1440">QHD 2560 × 1440</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="scale" checked> Scale to fit</label>
+  <button id="bMax" type="button" title="Same as double-clicking the editor tab (Ctrl+Shift+F12)">Maximize editor</button>
+  <button id="bProj" type="button" class="on">Project panel</button>
+  <button id="bBottom" type="button" class="on">Bottom panel</button>
+  <button id="bSplit" type="button">Split editor</button>
+  <label class="file">Load a report… <input type="file" id="file" accept=".html,text/html"></label>
+  <span class="size" id="size" aria-live="polite"></span>
+</div>
+<div class="stage" id="stage">
+  <div class="scaler" id="scaler">
+    <div class="ide" id="ide">
+      <div class="title">
+        <span class="logo" aria-hidden="true"></span>
+        <span class="proj">agentic-debugging-demo-applications</span>
+        <span class="dim">main</span>
+        <span class="run"><span>BatchDiscountApp</span><i aria-hidden="true"></i></span>
+      </div>
+      <div class="body">
+        <div class="stripe" aria-hidden="true"><span class="on"></span><span></span><span></span><span></span></div>
+        <div class="projp">
+          <div class="h">Project</div>
+          <div>▾ agentic-debugging-demo-applications</div>
+          <div>&nbsp;&nbsp;▸ .claude</div><div>&nbsp;&nbsp;▸ .idea</div><div>&nbsp;&nbsp;▸ debug-reports</div>
+          <div>&nbsp;&nbsp;▾ java-debugging-demo</div><div>&nbsp;&nbsp;&nbsp;&nbsp;▸ src</div><div>&nbsp;&nbsp;&nbsp;&nbsp;pom.xml</div>
+          <div>&nbsp;&nbsp;▸ order-management-service</div><div>&nbsp;&nbsp;▸ spring-boot-debugging-demo</div>
+        </div>
+        <div class="main">
+          <div class="editors" id="editors">
+            <div class="pane">
+              <div class="tabs"><div class="tab act" id="tab" title="Double-click to maximize, as in IntelliJ"><span class="ico" aria-hidden="true"></span><span id="tabName">Agent Debug Recorder</span><span class="hint" id="hint">double-click to maximize</span></div></div>
+              <div class="content"><iframe id="frame" title="Recorder page" srcdoc="&lt;body style=&quot;margin:0;display:grid;place-items:center;height:100vh;font:15px Segoe UI,system-ui,sans-serif;color:#475569;background:#f1f5f9&quot;&gt;&lt;div style=&quot;text-align:center;max-width:34em;padding:20px&quot;&gt;&lt;b style=&quot;font-size:18px;color:#0f172a&quot;&gt;No report loaded&lt;/b&gt;&lt;p&gt;Use &lt;b&gt;Load a report…&lt;/b&gt; above and pick an HTML report from your project&#39;s debug-reports folder. It opens here at the size the recorder page gets in this editor tab.&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;"></iframe></div>
+            </div>
+            <div class="pane" id="pane2" hidden>
+              <div class="tabs"><div class="tab act">BatchPricingService.java</div></div>
+              <div class="code"><span class="k">public class</span> BatchPricingService {
+    <span class="k">private final</span> DiscountPolicy discountPolicy;
+
+    PricedOrder <span class="n">price</span>(CustomerOrder order) {
+        BigDecimal rate = discountPolicy.rateFor(order.membershipTier());
+        BigDecimal discount = order.merchandiseTotal().multiply(rate)
+                .setScale(<span class="s">2</span>, RoundingMode.HALF_UP);
+        <span class="k">return new</span> PricedOrder(order, rate, discount);
+    }
+}</div>
+            </div>
+          </div>
+          <div class="bottom">
+            <div class="bh">Terminal <span>Claude Code</span></div>
+            <pre>PS C:\All_GitHub_Desktop\agentic-debugging-demo-applications&gt; claude
+&gt; A batch of 1,000 orders runs, but customer CUST-0427 gets the wrong discount…
+● Calling idea… xdebug_set_breakpoint</pre>
+          </div>
+        </div>
+        <div class="stripe" aria-hidden="true"><span></span><span></span></div>
+      </div>
+      <div class="status"><span>agentic-debugging-demo-applications</span><span style="margin-left:auto">UTF-8</span><span>4 spaces</span></div>
+    </div>
+  </div>
+</div>
+<div class="note">Load any report from debug-reports. Top right: the size the recorder page gets, in pixels at 100% Windows scaling. The IDE window fills the screen above a 48 px taskbar.</div>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const ide = $('ide'), scaler = $('scaler'), stage = $('stage'), frame = $('frame');
+  const state = {max:false, proj:true, bottom:true, split:false};
+
+  function layout() {
+    const v = $('screen').value;
+    let w, h;
+    if (v === 'fit') { w = stage.clientWidth - 20; h = stage.clientHeight - 20; }
+    else { [w, h] = v.split('x').map(Number); h -= 48; } // the Windows taskbar
+    ide.style.width = w + 'px'; ide.style.height = h + 'px';
+    let k = 1;
+    if (v !== 'fit' && $('scale').checked) k = Math.min(1, (stage.clientWidth - 20) / w, (stage.clientHeight - 20) / h);
+    scaler.style.transform = k < 1 ? `scale(${k})` : 'none';
+    scaler.style.width = (w * k) + 'px'; scaler.style.height = (h * k) + 'px';
+    $('scale').closest('label').style.opacity = v === 'fit' ? .4 : 1;
+    showSize(k);
+  }
+  function showSize(k) {
+    const r = frame.getBoundingClientRect(), s = k || 1;
+    $('size').textContent = `Recorder page: ${Math.round(r.width / s)} × ${Math.round(r.height / s)} px` + (s < 1 ? ` · shown at ${Math.round(s * 100)}%` : '');
+  }
+  function apply() {
+    ide.classList.toggle('max', state.max);
+    ide.classList.toggle('noproj', !state.proj);
+    ide.classList.toggle('nobottom', !state.bottom);
+    $('editors').classList.toggle('split', state.split);
+    $('pane2').hidden = !state.split;
+    $('bMax').textContent = state.max ? 'Restore editor' : 'Maximize editor';
+    $('hint').textContent = state.max ? 'double-click to restore' : 'double-click to maximize';
+    $('bMax').classList.toggle('on', state.max);
+    $('bProj').classList.toggle('on', state.proj);
+    $('bBottom').classList.toggle('on', state.bottom);
+    $('bSplit').classList.toggle('on', state.split);
+    layout();
+  }
+  $('bMax').addEventListener('click', () => { state.max = !state.max; apply(); });
+  $('tab').addEventListener('dblclick', () => { state.max = !state.max; apply(); });
+  $('bProj').addEventListener('click', () => { state.proj = !state.proj; apply(); });
+  $('bBottom').addEventListener('click', () => { state.bottom = !state.bottom; apply(); });
+  $('bSplit').addEventListener('click', () => { state.split = !state.split; apply(); });
+  $('screen').addEventListener('change', layout);
+  $('scale').addEventListener('change', layout);
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey && e.shiftKey && (e.key === 'F12')) { e.preventDefault(); state.max = !state.max; apply(); }
+  });
+  $('file').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => { frame.removeAttribute('src'); frame.srcdoc = String(rd.result); $('tabName').textContent = f.name; };
+    rd.readAsText(f);
+  });
+  const ro = new ResizeObserver(() => layout());
+  ro.observe(stage);
+  new ResizeObserver(() => { const m = /scale\(([\d.]+)\)/.exec(scaler.style.transform); showSize(m ? +m[1] : 1); }).observe(frame);
+  apply();
+}
+</script>
+</body>
+</html>

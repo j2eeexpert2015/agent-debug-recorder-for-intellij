@@ -1,20 +1,22 @@
 package org.learningfromexperience.agentdebugrecorder.recording;
 
-import org.junit.Test;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.learningfromexperience.agentdebug.report.ReportEvent.StepKind;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class StepsTest {
+class StepsTest {
 
     @Test
-    public void javaFrameTextBecomesQualifiedFrame() {
+    void javaFrameTextBecomesQualifiedFrame() {
         assertEquals("com.example.orders.OrderService.quote:24",
                 Steps.frame("quote:24, OrderService (com.example.orders)", "OrderService.java", 24));
         assertEquals("demo.App.lambda$main$0:12", Steps.frame("lambda$main$0:12, App (demo)", "App.java", 12));
@@ -23,29 +25,29 @@ public class StepsTest {
     }
 
     @Test
-    public void otherFrameTextFallsBackToFileAndLine() {
+    void otherFrameTextFallsBackToFileAndLine() {
         assertEquals("OrderService.unknown:7", Steps.frame(null, "OrderService.java", 7));
         assertEquals("OrderService.unknown:7", Steps.frame("something else", "OrderService.java", 7));
         assertEquals("Unknown.unknown:0", Steps.frame(null, null, 0));
     }
 
     @Test
-    public void shortWhereKeepsClassMethodAndLine() {
+    void shortWhereKeepsClassMethodAndLine() {
         assertEquals("OrderService.quote:24", Steps.shortWhere("com.example.orders.OrderService.quote:24"));
         assertEquals("App.main:5", Steps.shortWhere("App.main:5"));
         assertEquals("OrderService.unknown:7", Steps.shortWhere("OrderService.unknown:7"));
     }
 
     @Test
-    public void pauseDetailsUseTheReportLines() {
+    void pauseDetailsUseTheReportLines() {
         List<String> details = Steps.pauseDetails("\"main\"@1", "demo.App.main:5", "App");
-        assertEquals("Thread: \"main\"@1", details.get(0));
+        assertEquals("Thread: main", details.get(0));
         assertEquals("Frames: demo.App.main:5", details.get(1));
         assertTrue(details.contains(Steps.TECH));
     }
 
     @Test
-    public void toolKindsFromNames() {
+    void toolKindsFromNames() {
         assertEquals(StepKind.BREAKPOINT, Steps.kind("xdebug_set_breakpoint"));
         assertEquals(StepKind.INSPECT, Steps.kind("xdebug_evaluate_expression"));
         assertEquals(StepKind.INSPECT, Steps.kind("xdebug_get_stack_frames"));
@@ -56,7 +58,7 @@ public class StepsTest {
     }
 
     @Test
-    public void toolNameSplitsServerAndTool() {
+    void toolNameSplitsServerAndTool() {
         assertEquals(new ToolName("idea", "xdebug_resume"), ToolName.of("mcp__idea__xdebug_resume"));
         assertEquals(new ToolName("my-server", "do_it"), ToolName.of("mcp__my-server__do_it"));
         assertEquals(new ToolName(null, "Read"), ToolName.of("Read"));
@@ -64,13 +66,13 @@ public class StepsTest {
     }
 
     @Test
-    public void toolTitleAndDetails() {
+    void toolTitleAndDetails() {
         Map<String, Object> input = new LinkedHashMap<>();
-        input.put("file", "OrderService.java");
+        input.put("filePath", "src/main/java/com/example/OrderService.java");
         input.put("line", 24.0);
         input.put("condition", "qty > 10");
         ToolName name = ToolName.of("mcp__idea__xdebug_set_breakpoint");
-        assertEquals("xdebug_set_breakpoint file=OrderService.java, line=24", Steps.toolTitle(name, input));
+        assertEquals("Set breakpoint OrderService.java:24 if qty > 10", Steps.toolTitle(name, input));
 
         List<String> details = Steps.toolDetails(name, input,
                 List.of(Map.of("type", "text", "text", "Breakpoint set")), "Claude Code (hooks)");
@@ -82,14 +84,223 @@ public class StepsTest {
     }
 
     @Test
-    public void failedResults() {
+    @DisplayName("U-20: a method read from the code wins over the debugger's frame text")
+    void resolvedMethodWins() {
+        assertEquals("com.example.BatchPricingService.price:12",
+                Steps.frame("com.example.BatchPricingService.price", "whatever 2026.2 shows", "BatchPricingService.java", 12));
+        assertEquals("com.example.Order.init:9", Steps.frame("com.example.Order.<init>", null, "Order.java", 9));
+        assertEquals("BatchPricingService.unknown:12", Steps.frame(null, null, "BatchPricingService.java", 12));
+    }
+
+    @Test
+    @DisplayName("U-21: the thread name without the JVM state IntelliJ appends")
+    void threadNameWithoutState() {
+        assertEquals("main", Steps.threadName("\"main\"@1 in group \"main\": RUNNING"));
+        assertEquals("worker-1", Steps.threadName("worker-1: WAIT"));
+        assertEquals("main", Steps.threadName("main"));
+        assertEquals("", Steps.threadName(null));
+    }
+
+    @Test
+    @DisplayName("U-22: the raw frame text is kept as a technical line")
+    void pauseDetailsKeepFrameText() {
+        List<String> details = Steps.pauseDetails("main", "demo.App.main:5", "App", "main:5, App (demo)");
+        assertTrue(details.contains("Frame text: main:5, App (demo)"));
+        assertTrue(details.indexOf(Steps.TECH) < details.indexOf("Frame text: main:5, App (demo)"));
+    }
+
+    @Test
+    @DisplayName("U-23: kinds of the IntelliJ MCP tools seen in Test B")
+    void kindCatalogue() {
+        assertEquals(StepKind.BREAKPOINT, Steps.kind("xdebug_set_breakpoint", Map.of()));
+        assertEquals(StepKind.BREAKPOINT, Steps.kind("xdebug_remove_breakpoint", Map.of("owner", "agent")));
+        assertEquals(StepKind.LAUNCH, Steps.kind("xdebug_start_debugger_session", Map.of()));
+        assertEquals(StepKind.OTHER, Steps.kind("xdebug_control_session", Map.of("action", "WAIT_FOR_PAUSE")));
+        assertEquals(StepKind.OTHER, Steps.kind("xdebug_control_session", Map.of("action", "STOP")));
+        assertEquals(StepKind.STEP, Steps.kind("xdebug_control_session", Map.of("action", "STEP_OVER")));
+        assertEquals(StepKind.STEP, Steps.kind("xdebug_control_session", Map.of("action", "RESUME")));
+        assertEquals(StepKind.INSPECT, Steps.kind("xdebug_evaluate_expression", Map.of()));
+        assertEquals(StepKind.INSPECT, Steps.kind("xdebug_get_debugger_status", Map.of()));
+        assertEquals(StepKind.OTHER, Steps.kind("get_run_configurations", Map.of()));
+        assertEquals(StepKind.OTHER, Steps.kind("build_project", Map.of()));
+        assertEquals(StepKind.OTHER, Steps.kind("read_file", Map.of()));
+        assertEquals(StepKind.OTHER, Steps.kind("search_text", Map.of()));
+        assertEquals(StepKind.OTHER, Steps.kind("something_new", Map.of()));
+    }
+
+    @Test
+    @DisplayName("U-24: plain titles for the IntelliJ MCP tools")
+    void plainTitles() {
+        assertEquals("Start debugging BatchDiscountApp", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_start_debugger_session"),
+                Map.of("configurationName", "BatchDiscountApp")));
+        assertEquals("Wait for the program to pause", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_control_session"),
+                Map.of("action", "WAIT_FOR_PAUSE")));
+        assertEquals("Remove the agent's breakpoints", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_remove_breakpoint"),
+                Map.of("owner", "agent")));
+        assertEquals("Evaluate total", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_evaluate_expression"),
+                Map.of("expression", "total")));
+        assertEquals("xdebug_new_tool a=1", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_new_tool"), Map.of("a", "1")));
+    }
+
+    @Test
+    @DisplayName("U-25: a JSON result is shown per field; long variable trees are kept, not cut at 300 characters")
+    void resultLinesPerField() {
+        String values = "price = 10\n".repeat(60);
+        List<String> lines = Steps.resultLines("{\"status\":\"PAUSED\",\"frameValues\":\"" + values.replace("\n", "\\n") + "\"}");
+        assertEquals("Result:", lines.get(0));
+        assertEquals("  status: PAUSED", lines.get(1));
+        assertEquals("  frameValues:", lines.get(2));
+        assertEquals(63, lines.size());
+        assertEquals(List.of("Result: done"), Steps.resultLines("done"));
+    }
+
+    @Test
+    @DisplayName("U-26: a failed call shows its error, an interrupted one says so")
+    void failedCallDetails() {
+        List<String> details = Steps.toolDetails(ToolName.of("mcp__idea__xdebug_start_debugger_session"),
+                Map.of("configurationName", "App"), null, "Timed out after 60 s", true, "Claude Code (hooks)");
+        assertEquals("Interrupted by the user.", details.get(0));
+        assertEquals("Error: Timed out after 60 s", details.get(1));
+    }
+
+    @Test
+    @DisplayName("U-29: JVM names: lambdas as their method, inner classes with dots, constructors")
+    void jvmNames() {
+        assertEquals("com.example.BatchPricingService.price:12", Steps.jvmFrame("com.example.BatchPricingService", "price", 12));
+        assertEquals("com.example.BatchPricingService.price:12", Steps.jvmFrame("com.example.BatchPricingService", "lambda$price$0", 12));
+        assertEquals("demo.Outer.Inner.init:7", Steps.jvmFrame("demo.Outer$Inner", "<init>", 7));
+        assertEquals("price", Steps.methodWords("price"));
+        assertEquals("a lambda in price", Steps.methodWords("lambda$price$3"));
+        assertEquals("the constructor", Steps.methodWords("<init>"));
+        assertEquals("the static initializer", Steps.methodWords("<clinit>"));
+        assertNull(Steps.parsedFrame("something 2026.2 shows"));
+    }
+
+    @Test
+    @DisplayName("U-30: plain titles and kinds for the remaining official debugger tools")
+    void remainingTools() {
+        assertEquals("Read the variables", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_frame_values"), Map.of("depth", 1.0)));
+        assertEquals("Read the variables of frame 2", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_frame_values"), Map.of("frameIndex", 2.0)));
+        assertEquals("Read the call stack", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_stack"), Map.of()));
+        assertEquals("List threads", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_threads"), Map.of()));
+        assertEquals("Read items[0].name", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_value_by_path"),
+                Map.of("path", List.of("items", "[0]", "name"))));
+        assertEquals("Run to Order.java:30", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_run_to_line"),
+                Map.of("filePath", "src/Order.java", "line", 30.0)));
+        assertEquals("Set rate = 0.15", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_set_variable"), Map.of("name", "rate", "value", "0.15")));
+        assertEquals(StepKind.INSPECT, Steps.kind("xdebug_get_frame_values", Map.of()));
+        assertEquals(StepKind.INSPECT, Steps.kind("xdebug_get_value_by_path", Map.of()));
+        assertEquals(StepKind.STEP, Steps.kind("xdebug_run_to_line", Map.of()));
+        assertEquals(StepKind.OTHER, Steps.kind("xdebug_set_variable", Map.of()));
+    }
+
+    @Test
+    @DisplayName("U-32: a set_breakpoint that moves a breakpoint is titled with IntelliJ's words (1 Dec run, steps 4 and 5)")
+    void relocatedBreakpoint() {
+        ToolName name = ToolName.of("mcp__idea__xdebug_set_breakpoint");
+        String base = "line|file://C:/All_GitHub_Desktop/demo/src/main/java/org/x/OrderFileReader.java|";
+        Map<String, Object> input = Map.of("breakpointId", base + "25", "line", 24.0,
+                "filePath", "java-debugging-demo/src/main/java/org/x/OrderFileReader.java",
+                "condition", "line.startsWith(\"CUST-0427\")");
+        String response = "{\"breakpointId\":\"" + base + "23\",\"previousBreakpointId\":\"" + base + "25\","
+                + "\"message\":\"Relocated line breakpoint to new file/line.\"}";
+        String title = Steps.toolTitle(name, input);
+        assertEquals("Relocated line breakpoint to OrderFileReader.java:24 (was 26) if line.startsWith(\"CUST-0427\")",
+                Steps.resultTitle(name, input, response, title));
+        assertEquals(title, Steps.resultTitle(name, input, "{\"message\":\"Breakpoint created.\"}", title));
+        assertEquals("Read the call stack", Steps.resultTitle(ToolName.of("mcp__idea__xdebug_get_stack"), Map.of(),
+                response, "Read the call stack"));
+        assertEquals(List.of("Order.java", "1"), List.of(Steps.breakpointLocation("line|file://C:/a/Order.java|0")));
+        assertNull(Steps.breakpointLocation("exception|java.lang.Exception"));
+        assertNull(Steps.breakpointLocation(null));
+    }
+
+    @Test
+    @DisplayName("U-33: breakpoints at start: active ones counted (the live view reads the number), all listed by kind")
+    void breakpointsAtStart() {
+        Steps.BreakpointAtStart line = new Steps.BreakpointAtStart("Line", "Order.java:24 if qty > 10", true, true);
+        Steps.BreakpointAtStart any = new Steps.BreakpointAtStart("Java Exception Breakpoints", "Any exception", false, false);
+        Steps.BreakpointAtStart npe = new Steps.BreakpointAtStart("Java Exception Breakpoints", "NullPointerException", true, false);
+        assertEquals("Breakpoints at start: 0", Steps.breakpointsAtStartTitle(List.of()));
+        assertEquals("Breakpoints at start: 0 active (2 disabled)", Steps.breakpointsAtStartTitle(List.of(any, any)));
+        assertEquals("Breakpoints at start: 2 active (1 line, 1 other; 1 disabled)",
+                Steps.breakpointsAtStartTitle(List.of(line, any, npe)));
+        assertEquals(List.of("Line: Order.java:24 if qty > 10", "Java Exception Breakpoints: Any exception (disabled)"),
+                Steps.breakpointsAtStartLines(List.of(line, any)));
+    }
+
+    @Test
+    @DisplayName("U-34: the call stack keeps the program's frames and counts the JDK and framework ones (Spring, 1 Dec)")
+    void foldFrames() {
+        List<String> classes = List.of(
+                "org.demo.confirmation.AuditClient",
+                "org.demo.confirmation.AuditService",
+                "java.lang.invoke.DirectMethodHandle$Holder",
+                "jdk.internal.reflect.DirectMethodHandleAccessor",
+                "org.springframework.aop.framework.ReflectiveMethodInvocation",
+                "org.demo.confirmation.AuditService$$SpringCGLIB$$0",
+                "org.demo.confirmation.ConfirmationService",
+                "org.demo.confirmation.ConfirmationController");
+        List<String> formatted = List.of("AuditClient.send:17", "AuditService.recordConfirmation:17", "Holder.invokeVirtual:-1",
+                "DirectMethodHandleAccessor.invoke:104", "ReflectiveMethodInvocation.proceed:163",
+                "AuditService$$SpringCGLIB$$0.recordConfirmation:-1", "ConfirmationService.confirm:33",
+                "ConfirmationController.confirm:21");
+        assertEquals(List.of("AuditClient.send:17", "AuditService.recordConfirmation:17", "ConfirmationService.confirm:33",
+                        "ConfirmationController.confirm:21", "(4 JDK and framework frames not shown)", "(62 more)"),
+                Steps.foldFrames(classes, formatted, 70, 20));
+        assertEquals(List.of("AuditClient.send:17", "(4 JDK and framework frames not shown)", "(3 more)"),
+                Steps.foldFrames(classes, formatted, 8, 1));
+        assertEquals(List.of("HashMap.get:5"),
+                Steps.foldFrames(List.of("java.util.HashMap"), List.of("HashMap.get:5"), 1, 20),
+                "the top frame stays, also in the JDK");
+        assertTrue(Steps.framework("jdk.proxy2.$Proxy122"));
+        assertFalse(Steps.framework("org.example.batch.BatchPricingService"));
+    }
+
+    @Test
+    @DisplayName("U-35: class names: inner classes with a dot, generated ones keep their $")
+    void javaNames() {
+        assertEquals("demo.Outer.Inner", Steps.javaName("demo.Outer$Inner"));
+        assertEquals("$Proxy122", Steps.javaName("$Proxy122"));
+        assertEquals("jdk.proxy2.$Proxy122", Steps.javaName("jdk.proxy2.$Proxy122"));
+        assertEquals("AuditService$$SpringCGLIB$$0", Steps.javaName("AuditService$$SpringCGLIB$$0"));
+    }
+
+    @Test
+    @DisplayName("U-36: the conclusion: every turn's reply in order, each under what it answered; background-task message recognised")
+    void conclusionAndBackgroundTask() {
+        assertEquals("Analysis.", Steps.conclusion(List.<String[]>of(new String[]{null, " Analysis. "})));
+        assertEquals("**After your request:**\n\nReady.\n\n**After your follow-up \u201cdone\u201d:**\n\nAnalysis.\n\n"
+                        + "**After your follow-up \u201cstop\u201d:**\n\nStopped.",
+                Steps.conclusion(List.of(new String[]{null, "Ready."}, new String[]{"your follow-up \u201cdone\u201d", "Analysis."},
+                        new String[]{"your follow-up \u201cstop\u201d", " Stopped. "}, new String[]{"your follow-up \u201cx\u201d", " "})));
+        assertNull(Steps.conclusion(List.of()));
+        assertEquals("Background task completed: Background command \"mvn test\" finished",
+                Steps.backgroundTask("<task-notification>\n<task-id>b4</task-id>\n<status>completed</status>\n"
+                        + "<summary>Background command \"mvn test\" finished</summary>\n</task-notification>"));
+        assertNull(Steps.backgroundTask("stop the debug session"));
+        assertNull(Steps.backgroundTask(null));
+    }
+
+    @Test
+    @DisplayName("U-31: variables as the page's table, columns aligned")
+    void variableTable() {
+        List<String> t = Steps.variableTable(List.of(new String[]{"rate", "BigDecimal", "0.05"}, new String[]{"order", "", "null"}));
+        assertEquals("Variable  Type        Value", t.get(0));
+        assertEquals("rate      BigDecimal  0.05", t.get(1));
+        assertEquals("order     -           null", t.get(2));
+        assertEquals(List.of(), Steps.variableTable(List.of()));
+    }
+
+    @Test
+    void failedResults() {
         assertTrue(Steps.failed(Map.of("isError", true)));
         assertFalse(Steps.failed(Map.of("isError", false)));
         assertFalse(Steps.failed("text"));
     }
 
     @Test
-    public void compactJson() {
+    void compactJson() {
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("a", 1.0);
         value.put("b", List.of("x\"y", true));

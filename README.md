@@ -7,7 +7,8 @@ timeline and a self-contained HTML report.
 
 IntelliJ IDEA's own debugger, and its agentic debugging tools for agents such as Claude Code, do all the debugging.
 Agent Debug Recorder only **watches and records**. It never steps, evaluates or changes anything, and it never edits
-IntelliJ's settings or your agent's configuration.
+IntelliJ's settings. It changes your agent's configuration only when you click **Set Up Claude Code**, after showing
+you exactly what changes.
 
 > **Status: preview (0.1.0).** Not yet on JetBrains Marketplace. Tested on Windows only.
 
@@ -15,35 +16,73 @@ IntelliJ's settings or your agent's configuration.
 
 - **Debug sessions, pauses and breakpoints.** Every pause with its class, method, line and thread. This works with
   any agent, or when you debug by hand.
-- **Agent tool calls (optional).** With the Claude Code hook configuration in place, every MCP tool call the agent makes
-  appears in the call log with its arguments and result.
+- **Agent tool calls (optional).** With Claude Code set up, every call the agent makes to IntelliJ IDEA's own MCP tools
+  appears in the call log with its arguments and result. Other tools (Read, Bash, other MCP servers) are not sent.
 
 The **Agent Debug Recorder** tool window (bottom) shows the recording live. When it ends, an HTML report is written to
 the `debug-reports` folder of your project.
 
-A recording starts with the first debug session, the first agent event, or **Start Recording**. It ends with
-**Finish Recording**, or by itself after 30 seconds without a debug session or agent activity.
+A recording starts with the first debug session, the first agent event, or **Start Recording**. It ends when the
+agent finishes its turn (its final message becomes the report's conclusion), with **Finish Recording**, or by itself
+after 5 minutes without a debug session or agent activity. A conversation in which nothing was debugged writes no
+report.
 
 ## Installation
 
-Download the zip from the [latest release](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases)
-and install it with **Settings > Plugins > ⚙ > Install Plugin from Disk…**
+1. Download `agent-debug-recorder-for-intellij-<version>.zip` from the newest release on the
+   [Releases page](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases). Releases are
+   pre-releases until 1.0.0; each one is built and tested by GitHub from the `main` branch.
+2. In IntelliJ IDEA open **Settings > Plugins**, click **⚙**, choose **Install Plugin from Disk…**, pick the zip (do not
+   unzip it) and restart the IDE.
+3. To update, install the newer zip the same way.
 
 Requires IntelliJ IDEA 2026.2 or later.
 
 ## Recording Claude Code's tool calls (optional)
 
-1. In IntelliJ IDEA, **Tools > Agent Debug Recorder > Copy Claude Code Hook Configuration**.
-2. Paste it into `.claude/settings.local.json` of the project you debug (personal settings, not committed: the block
-   holds a private token). If the file already has a `hooks` section, merge the entries into it.
-3. Restart Claude Code.
+1. Open the project you want to debug in IntelliJ IDEA, with IntelliJ's MCP server set up for Claude Code
+   (Settings > Tools > MCP Server).
+2. **Tools > Agent Debug Recorder > Set Up Claude Code…** (also in the Agent Debug Recorder tool window's title bar).
+3. Check the dialog: the file it writes (`.claude/settings.local.json` in the project folder: your personal Claude Code
+   settings), the name of IntelliJ's MCP server as `/mcp` shows it in Claude Code (usually `idea`), and the list of
+   changes. Press **Set Up**.
+4. Start Claude Code in the project folder. A session that is already running picks up the change by itself; if its
+   tool calls don't appear, restart it.
 
-The hooks send events only to this IDE, on `127.0.0.1`, with a private token. Nothing leaves your machine. The raw
-events are also kept in `debug-reports/capture` while the plugin is a preview.
+What the setup does and doesn't do:
+- It adds only its own hook entries; everything else in the file stays as it is. Running it again changes nothing.
+- The entries hold a private token. The file is kept out of git: the setup adds it to the repository's own
+  `.git/info/exclude` (never committed). If git already tracks the file, the setup refuses.
+- **Remove Claude Code Setup…** takes only the recorder's entries out again.
+- Prefer to edit the file yourself? **Copy Claude Code Hook Configuration** copies the same entries.
+
+## Security and privacy
+
+- **Listening only.** The recorder never starts, pauses, steps or changes your program. Variables shown in a pause are
+  read from the JVM as values; no method of your program (not even `toString()`) is called.
+- **Local only.** The hook receiver listens on `127.0.0.1` only and accepts a request only with the private token from
+  the setup. Nothing is sent anywhere else; the reports are files in the project's `debug-reports` folder.
+- **The token** is kept in `.claude/settings.local.json`, your personal Claude Code settings, which the setup keeps out
+  of git (`.git/info/exclude`). Don't paste it into chats or issues; run Set Up Claude Code again to get a new one.
+- **Turning the receiver off.** Registry key `agent.debug.recorder.receiver.enabled` (Help > Find Action > Registry),
+  then restart the IDE. Debug sessions are still recorded; Claude Code's tool calls are not.
+- **Capture files** (for diagnosing the recorder) are off by default: registry key `agent.debug.recorder.capture.hooks`.
+  When on, each hook event is kept in `debug-reports/capture` without the transcript and scratchpad paths, background
+  tasks and session crons, and with your home folder written as `~`. Tool inputs and replies are kept as they are.
+- **Reports contain what you debugged**: class and file names, variable values and the agent's messages. Read a report
+  before sharing it outside your team.
 
 ## Building from source
 
-See [docs/local-commands.md](docs/local-commands.md).
+See [docs/local-commands.md](docs/local-commands.md) and, for the tests, [docs/testing.md](docs/testing.md).
+
+## Licence
+
+[Apache License 2.0](LICENSE).
+
+The live view and the reports embed two fonts, both under the SIL Open Font License 1.1: Inter (Copyright 2016 The
+Inter Project Authors) and JetBrains Mono (Copyright 2020 The JetBrains Mono Project Authors). Their licences are in
+`report/src/main/resources/org/learningfromexperience/agentdebug/report/activity/fonts/`.
 
 ---
 Plugin based on the [IntelliJ Platform Plugin Template](https://github.com/JetBrains/intellij-platform-plugin-template).

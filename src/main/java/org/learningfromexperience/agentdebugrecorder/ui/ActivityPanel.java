@@ -1,6 +1,8 @@
 package org.learningfromexperience.agentdebugrecorder.ui;
 
 import com.intellij.openapi.Disposable;
+import com.intellij.ide.ui.LafManagerListener;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.ui.JBColor;
 import com.intellij.ui.jcef.JBCefBrowser;
@@ -35,6 +37,10 @@ final class ActivityPanel implements Disposable {
         browser.loadHTML(page());
         timer = new Timer(TICK_MS, e -> refresh());
         timer.start();
+        // The page follows IntelliJ's theme when you change it, without loading again (adLook, taken over from Eclipse).
+        ApplicationManager.getApplication().getMessageBus().connect(this).subscribe(LafManagerListener.TOPIC,
+                (LafManagerListener) source -> browser.getCefBrowser().executeJavaScript(
+                        "adLook(" + !JBColor.isBright() + ")", browser.getCefBrowser().getURL(), 0));
     }
 
     @NotNull JComponent component() {

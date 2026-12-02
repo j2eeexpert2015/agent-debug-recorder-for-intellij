@@ -9,4 +9,81 @@
 - Live view in the Agent Debug Recorder tool window (the Eclipse Agentic Debugger's page, layout C4)
 - HTML report in the project's `debug-reports` folder when a recording ends
 - Claude Code tool calls through HTTP hooks (Copy Claude Code Hook Configuration); raw events kept in `debug-reports/capture`
-- Start Recording, Finish Recording and Open Reports Folder actions
+- Open Reports Folder action (Start Recording and Finish Recording were removed in v0.3-25: Claude's prompt starts a
+  recording and its answers write the report)
+- The conversation with Claude in the Timeline: your messages in blue, Claude's in red; the newest glows in the live view
+- Mark as Finished (tool window title bar) ends the open investigation; its report gets a last step "Investigation
+  ended (from recorder - Mark as Finished)" and is written once more
+- Claude Code's SessionEnd (/clear, /resume, logout, exit) ends the investigation of its conversation: "Investigation
+  ended (SessionEnd - clear)", the reason as Claude Code sent it
+
+- Set Up Claude Code and Remove Claude Code Setup: the recorder's hooks are written into the project's `.claude/settings.local.json` after a preview, merged with what is there, kept out of git through `.git/info/exclude`, and taken out again on request
+- Automated tests from the start: `fastTest`, `test` (JUnit 5 and the IntelliJ test framework), browser tests of the live view and report in Chromium (`:report:browserTest`), `regressionTest`
+- Apache License 2.0
+- Pauses show the call stack (up to 20 frames) and the variables of the top frame (`this` and locals, objects one level deep), read from the running JVM without running program code
+- The recording shows when the agent's session ends (/clear, exit), its turn fails (API error) or it waits for your permission or input; the live view says "No agent activity" instead of "Agent working" when nothing arrives
+- Tabs, like IntelliJ's Profiler: Communication, Timeline, Call log, Runtime sequence, Conclusion, Prompt, Agent details; a One page / Tabs switch keeps the one-page view
+- The tool window at the bottom shows the recording in tabs and opens by itself when a recording starts
+- Open in Separate Window: the live view in a window of its own
+- The report and live view follow IntelliJ's light or dark theme
+- Breakpoints at start lists every breakpoint by kind (line, exception, ...), disabled ones marked
+- "Recent reports" in the tool window: the newest reports, opened in the browser by a click
+- Registry key `agent.debug.recorder.receiver.enabled` turns the Claude Code hook receiver off (restart needed)
+- Plain titles for reading variables, the call stack, threads and values by path, run to line and set variable
+- A debug session that starts while the agent's launch call is still waiting, or after it failed, says so
+- README section "Security and privacy"
+- The agent's final message (Claude Code `Stop` hook) is the investigation's conclusion; the outcome is Finished
+- Pauses are named by the method the running program (JVM) reports, through the Java plugin's public debugger interface; if that is not available, from the Java code; otherwise the step says why the method was not found. Each pause says where its method name came from
+- Effort level reported by the agent is shown with the request
+- Tool calls show as running from the moment the agent calls them; a call with no reply for 5 minutes is closed as "outcome unknown"
+- A failed or interrupted tool call shows the error the agent's client reported
+
+### Changed
+- GitHub builds and tests every push on Windows; a merge into `main` publishes a pre-release with the plugin zip on
+  the Releases page. The plugin installs in IntelliJ IDEA 2026.2 and later (no upper limit). Version 0.3.0
+- The live view and reports use IntelliJ's backgrounds (New UI: #1E1F22 dark, white light) and fonts (Inter,
+  JetBrains Mono, embedded in the page)
+- A report written at Claude's answer is shown as CLAUDE ANSWERED until the investigation ends (SessionEnd or Mark as
+  Finished); a prompt from another conversation no longer ends the last one, it only starts a new one; YOUR TURN and the newest message stop blinking once something newer happens or after
+  2 minutes
+- A debug session that starts late says so under its step in the Timeline: "223 s after Claude's launch call for it
+  timed out"; the launch status reads "Starting the debug session: <run configuration>"
+- The page's tabs are now Eclipse's (Timeline, Communication and call log, Runtime sequence, Prompt, Conclusion, Agent
+  details), built into the page; a recording opens in Tabs
+- A recording starts with your prompt and its report is written at each answer of Claude, with the program's status;
+  it never waits for IntelliJ's debug session to end. Debugging without a prompt is not recorded
+- The live view opens in an editor tab (Open Full View; by itself when an investigation starts): double-click the tab to maximize, drag it out to its own window. The tool window is now a compact status strip
+- The page is laid out for IDE sizes, from a split tab to a maximized window; the conclusion comes first; tables and code blocks in the agent's conclusion are shown as such
+- Failed tool calls are shown as FAILED; a launch that failed is no longer shown as a started program
+- The report module (events, live view page, HTML report writer) is now part of this project, copied from the Eclipse Agentic Debugger; the build no longer needs that project
+- Claude Code hooks are sent only for IntelliJ IDEA's own MCP tools (`^mcp__idea__.*`), no longer for every MCP server
+- The hook receiver binds to `127.0.0.1` explicitly, matching the address in the hook settings
+- Open Full View is now Open in Editor; the editor tab no longer opens by itself (registry key `agent.debug.recorder.open.on.start`)
+- New page layout, as in the Eclipse plugin: the Timeline holds the tool calls by step, the Conclusion is at the top right, every section folds, no inner scroll bars, two columns from 760 px
+- The conclusion shows the agent's reply of every turn in order, each under what it answered
+- Claude Code's background-task messages are shown as such, not as your follow-up prompts
+- The call stack of a pause lists the program's own frames and counts the JDK and framework frames in between
+- Proxy and other generated class names keep their `$`; times, dates, durations and UUIDs are shown as values
+- BigDecimal, BigInteger, boxed numbers and enums in a pause are shown as their values (`0.05`, `175.00`)
+- A breakpoint call that moves a breakpoint is titled "Relocated line breakpoint to …", as IntelliJ says
+- The live view's breakpoint count includes the breakpoints the agent set (it showed 0 in v0.3-9)
+- The hook receiver runs on the JDK's built-in HTTP server (decision D10) instead of the hand-written one
+- Hook capture files leave out the transcript and scratchpad paths, background tasks and session crons, and write the home folder as `~`
+- Breakpoint changes made by the agent's set/remove call are shown inside that call, not as extra steps
+- Finding the Java debugger of a new session is retried for up to 10 seconds and logged
+- The browser tests download only Chromium
+- Plain titles and correct kinds for IntelliJ's MCP tools ("Start debugging BatchDiscountApp", "Wait for the program to pause"; reading settings or files is no longer a launch)
+- A tool result that is a JSON object is shown one field per line; the variables of a pause are no longer cut at 300 characters
+- The thread of a pause is shown by name (`main`), without the JVM state `RUNNING`
+- A recording ends after 5 quiet minutes (was 30 seconds after the last session, 10 minutes without one)
+- A conversation in which nothing was debugged writes no report; the live view says so
+- Raw hook capture files are off by default (registry key `agent.debug.recorder.capture.hooks`)
+- Report and live view of a recorded investigation no longer use the Eclipse plugin's wording
+
+### Fixed
+- The first variable of every pause was missing from the variable table
+- A long wait (an hour or more) in the call log reads in hours and no longer pushes the live view sideways
+- Hook events from a folder that isn't open in the IDE are no longer recorded in the only open project
+- Steps are in the order the agent made the calls (they were in the order the results came back)
+- The same breakpoint change reported twice by IntelliJ is one step
+- Deprecated `ReadAction.compute` replaced by a non-blocking read action

@@ -1,0 +1,18 @@
+/*
+ * The IntelliJ layer, loaded after activity-app.css (the page shared with the Eclipse plugin), so activity-app.css
+ * stays as Eclipse has it (report/ORIGIN.md). Ayan, 2 Dec 2026 00:00: "Change only the background color and the text
+ * font. What IntelliJ has."
+ *
+ * Backgrounds from IntelliJ's New UI themes (intellij-community platform-resources/themes/expUI):
+ *   dark  - editor #1E1F22, tool windows #2B2D30;   light - editor #FFFFFF, tool windows #F7F8FA.
+ * Fonts as the IntelliJ Platform UI guidelines (Typography) name them: Inter for the UI, JetBrains Mono for code.
+ * Both are embedded (ActivityApp.FONTS), since the page cannot reach the copies inside IntelliJ and Windows does not
+ * have them. Sizes, text colours, lines, badges and the rest stay as in activity-app.css.
+ */
+:root{--sans:Inter,'Segoe UI',system-ui,-apple-system,sans-serif;--mono:'JetBrains Mono',Consolas,'Cascadia Mono',ui-monospace,monospace;
+  --bg:#1E1F22;--panel:#2B2D30;--panel2:#313338}
+body.light{--bg:#FFFFFF;--panel:#F7F8FA;--panel2:#FFFFFF}
+/* Inter is wider than Segoe UI: the folded Agent details line ("Claude Code (hooks) · IntelliJ IDEA debugger · effort
+   medium") no longer fit at 510 px and the page scrolled sideways 3 px (BR-04). With no width of its own the summary
+   still fills the line and cuts off with "...". The same can happen in the shared page with a longer line. */
+#ag .p1sum{width:0}

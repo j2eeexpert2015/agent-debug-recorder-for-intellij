@@ -6,36 +6,35 @@ import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowFactory;
-import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.content.Content;
 import com.intellij.ui.content.ContentFactory;
-import com.intellij.ui.jcef.JBCefApp;
 import org.jetbrains.annotations.NotNull;
-import org.learningfromexperience.agentdebugrecorder.AgentDebugRecorderBundle;
-import org.learningfromexperience.agentdebugrecorder.recording.RecorderService;
 
-import javax.swing.SwingConstants;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The "Agent Debug Recorder" tool window: the live view, and the recorder's actions in its title bar. */
+/**
+ * The "Agent Debug Recorder" tool window at the bottom, like IntelliJ's Profiler: the recording itself in tabs, under a
+ * one-line status strip; with nothing recorded yet, the strip and the Recent reports only ({@link ToolWindowView}).
+ * The recorder's actions are in its title bar.
+ *
+ * @author Ayan Dutta
+ */
 public final class RecorderToolWindowFactory implements ToolWindowFactory, DumbAware {
 
+    /** The tool window's ID in plugin.xml. */
+    public static final String ID = "AgentDebugRecorder";
+
     private static final List<String> TITLE_ACTIONS = List.of(
-            "AgentDebugRecorder.Start", "AgentDebugRecorder.Finish",
-            "AgentDebugRecorder.OpenReports", "AgentDebugRecorder.CopyClaudeHooks");
+            "AgentDebugRecorder.OpenInEditor", "AgentDebugRecorder.OpenInWindow", "AgentDebugRecorder.MarkFinished",
+            "AgentDebugRecorder.OpenReports",
+            "AgentDebugRecorder.SetUpClaude");
 
     @Override
     public void createToolWindowContent(@NotNull Project project, @NotNull ToolWindow toolWindow) {
-        Content content;
-        if (JBCefApp.isSupported()) {
-            ActivityPanel panel = new ActivityPanel(RecorderService.getInstance(project).store());
-            content = ContentFactory.getInstance().createContent(panel.component(), "", false);
-            content.setDisposer(panel);
-        } else {
-            JBLabel message = new JBLabel(AgentDebugRecorderBundle.message("toolwindow.no.jcef"), SwingConstants.CENTER);
-            content = ContentFactory.getInstance().createContent(message, "", false);
-        }
+        ToolWindowView view = new ToolWindowView(project);
+        Content content = ContentFactory.getInstance().createContent(view.component(), "", false);
+        content.setDisposer(view);
         toolWindow.getContentManager().addContent(content);
 
         ActionManager actions = ActionManager.getInstance();

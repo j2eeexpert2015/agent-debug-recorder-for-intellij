@@ -1,0 +1,7 @@
+<!-- Loaded only when the Java plugin is installed (optional dependency in plugin.xml). -->
+<idea-plugin>
+    <extensions defaultExtensionNs="org.learningfromexperience.agentdebugrecorder">
+        <frameNamer implementation="org.learningfromexperience.agentdebugrecorder.java.JavaFrameNamer"/>
+        <debugSessionWatcher implementation="org.learningfromexperience.agentdebugrecorder.java.JvmPauseWatcher"/>
+    </extensions>
+</idea-plugin>

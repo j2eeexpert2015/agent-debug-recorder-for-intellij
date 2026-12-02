@@ -9,6 +9,9 @@ import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.components.Service;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.registry.Registry;
+import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.ui.JBColor;
 import com.intellij.util.concurrency.AppExecutorUtil;
 import com.intellij.xdebugger.XDebuggerManager;
 import com.intellij.xdebugger.breakpoints.XBreakpoint;
@@ -17,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
 import org.learningfromexperience.agentdebug.report.ActivityEvents;
 import org.learningfromexperience.agentdebug.report.HtmlReportWriter;
+import org.learningfromexperience.agentdebug.report.IdeLook;
 import org.learningfromexperience.agentdebug.report.Redaction;
 import org.learningfromexperience.agentdebug.report.ReportEvent;
 import org.learningfromexperience.agentdebug.report.ReportEvent.StepKind;
@@ -25,7 +29,10 @@ import org.learningfromexperience.agentdebug.report.ReportSettings;
 import org.learningfromexperience.agentdebug.report.activity.ActivityStore;
 import org.learningfromexperience.agentdebugrecorder.AgentDebugRecorderBundle;
 import org.learningfromexperience.agentdebugrecorder.debugger.BreakpointTracker;
+import org.learningfromexperience.agentdebugrecorder.debugger.FrameNamer;
+import org.learningfromexperience.agentdebugrecorder.hooks.CaptureRedaction;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookEvent;
+import org.learningfromexperience.agentdebugrecorder.ui.LiveView;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -37,67 +44,122 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
+import java.util.Iterator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Records one project's debugging investigations. Everything it hears (debug sessions, pauses, breakpoint changes,
- * agent hook events) becomes events of the shared report format: the live view's {@link ActivityStore} and the
- * {@link HtmlReportWriter} receive the same events, so view and report always agree.
+ * agent hook events) becomes events of the shared report format: the live view's {@link ActivityStore} receives them
+ * at once, the {@link HtmlReportWriter} receives the same events when the investigation ends, so view and report
+ * always agree.
  *
  * <p><b>Never in the way of debugging</b> (the Eclipse plugin's ADR-009 rule): callers on the debugger, UI or network
  * threads only hand over what they already have; all work runs on one background thread, in order, and any failure is
  * logged, never thrown back.
  *
- * <p><b>When an investigation starts and ends.</b> It starts with the first debug session, the first agent hook
- * event or the Start button, and ends with the Finish button or when everything has been quiet for a while (no debug
- * session and no event for {@link #QUIET_AFTER_SESSIONS}). Breakpoint changes are recorded only while an investigation
- * is open; the breakpoints already set when it starts are listed in its first step.
+ * <p><b>When an investigation starts and ends</b> (Ayan, 1 Dec 2026: "Claude starts, we start; Claude answers, we
+ * stop"). It starts with your prompt to Claude Code (or the agent's first hook event, when the recorder started in the
+ * middle of a turn); debugging without a prompt is not recorded. Each time Claude answers (the {@code Stop} hook) the
+ * report is written, with the program's status at that moment: IntelliJ normally keeps the debug session on, so the
+ * report never waits for the program to end. A reply in the same Claude conversation (its session ID) continues the same
+ * investigation, including what the debugger did in between (the pause your request caused), and the report is
+ * written again at the next answer. A prompt from another Claude conversation ({@code /clear}, a new {@code claude})
+ * closes it and starts a new one. Your prompts and Claude's answers are steps of their own ("You: ...",
+ * "Claude: ..."), marked by a {@code Message:} line, so the page shows the conversation apart from the tool calls.
+ * <p>
+ * A tool call is shown as running from its {@code PreToolUse} event, so the timeline keeps the order the agent called
+ * the tools in; a call with no reply for {@link RecordingLimits#NO_REPLY} is closed as "no reply".
+ *
+ * <p><b>Only debugging is reported.</b> An investigation in which nothing was debugged (no debug session, pause,
+ * breakpoint change or debugger tool call) writes no report. Debugger events are recorded only while an investigation
+ * is open; the breakpoints already set when it starts, and a program already being debugged, are listed at its start.
  */
 @Service(Service.Level.PROJECT)
 public final class RecorderService implements Disposable {
 
     private static final Logger LOG = Logger.getInstance(RecorderService.class);
 
-    static final Duration QUIET_AFTER_SESSIONS = Duration.ofSeconds(30);
-    static final Duration QUIET_WITHOUT_SESSION = Duration.ofMinutes(10);
+    /** Registry key: keep the raw hook payloads in {@code debug-reports/capture} (off by default; for diagnosis). */
+    public static final String CAPTURE_KEY = "agent.debug.recorder.capture.hooks";
     static final String MODE = "RECORDED";
-    static final String DEBUGGER_CLIENT = "IntelliJ IDEA debugger";
-    static final String USER_CLIENT = "You, in IntelliJ IDEA";
     static final String CLAUDE_CODE = "Claude Code (hooks)";
     private static final DateTimeFormatter ID_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+
+    /** Where the JVM paused, as the Java debugger reported it ({@code java.JvmPauseWatcher}). */
+    private record JvmPause(String className, String method, int line, List<String> frames, List<String[]> variables) {
+    }
+
+    /** An agent launch that failed, to explain a debug session that starts after it (late launch). */
+    private record FailedLaunch(String title, Instant at, @Nullable String error) {
+    }
+
+    /** How long a pause waits for the JVM's report when it arrives first (both come from the debugger). */
+    static final long JVM_WAIT_MS = 500;
+
+    /** A tool call shown as running, waiting for its result. */
+    private record Pending(StepKind kind, String title, Instant start, ToolName name, Map<String, Object> input) {
+    }
 
     private final Project project;
     private final ActivityStore store = new ActivityStore();
     private final ExecutorService executor =
             AppExecutorUtil.createBoundedApplicationPoolExecutor("Agent Debug Recorder", 1);
-    private final ScheduledFuture<?> quietCheck;
+    private final ScheduledFuture<?> staleCheck;
     private volatile @Nullable Path reportFolderOverride;
     private volatile boolean disposed;
 
     // Confined to the executor thread.
-    private @Nullable HtmlReportWriter writer;
+    /** The report of the open investigation once written: written again, in place, at each later answer. */
+    private @Nullable Path reportFile;
+    /** The Claude conversation (hook session ID) the open investigation belongs to. */
+    private @Nullable String openSession;
+    private final List<ReportEvent> forReport = new ArrayList<>();
     private @Nullable String openId;
     private @Nullable Instant openStartedAt;
-    private boolean hasRequest;
-    private boolean sawSession;
+    private @Nullable String request;
+    private @Nullable String effort;
+    private boolean debugged;
+    private @Nullable String agentConclusion;
+    /** The agent's reply at the end of each turn, with the follow-up it answered (null for the first turn). */
+    private final List<String[]> replies = new ArrayList<>();
+    /** StopFailure and the permission Notification (v0.3-16); "waiting for your input" is ignored. */
+    private final AgentLifecycle lifecycle = new AgentLifecycle();
+    /** What the agent's current turn answers, in words ("your follow-up \u201cdone\u201d"); null for the request. */
+    private @Nullable String answering;
+    private boolean agentFinished;
+    private @Nullable String lastBreakpointTitle;
     private int activeSessions;
+    /** The program's state as the debugger last reported it, kept also between investigations: shown at their start
+     * and at each answer. */
+    private @Nullable String programState;
+    private @Nullable String programWhere;
+    private @Nullable String programName;
+    /** After Mark as Finished or SessionEnd: the rest of that conversation is ignored until your next prompt. */
+    private boolean holdTurn;
     private int counter;
     private Instant lastEvent = Instant.EPOCH;
-    private final Map<String, Deque<Instant>> toolStarts = new HashMap<>();
+    private final Map<String, Pending> pending = new LinkedHashMap<>();
+    private final Map<String, JvmPause> jvmPauses = new HashMap<>();
+    /** Debug sessions the Java debugger reports pauses for (any thread). */
+    private final Set<String> jvmSessions = ConcurrentHashMap.newKeySet();
+    private final Set<String> jvmLooking = ConcurrentHashMap.newKeySet();
+    /** Breakpoint changes the debugger reported during an agent's breakpoint call: shown in that call, not as steps. */
+    private final Map<String, List<String>> observedDuring = new HashMap<>();
+    private @Nullable FailedLaunch lastFailedLaunch;
 
     public RecorderService(@NotNull Project project) {
         this.project = project;
-        this.quietCheck = AppExecutorUtil.getAppScheduledExecutorService()
-                .scheduleWithFixedDelay(() -> submit(this::endIfQuiet), 5, 5, TimeUnit.SECONDS);
+        this.staleCheck = AppExecutorUtil.getAppScheduledExecutorService()
+                .scheduleWithFixedDelay(() -> submit(() -> closeStaleCalls(Instant.now())), 5, 5, TimeUnit.SECONDS);
     }
 
     public static @NotNull RecorderService getInstance(@NotNull Project project) {
@@ -109,7 +171,7 @@ public final class RecorderService implements Disposable {
         return store;
     }
 
-    /** {@code <project>/debug-reports}: reports, and the raw hook events under {@code capture}. */
+    /** {@code <project>/debug-reports}: reports, and the raw hook events under {@code capture} when enabled. */
     public @NotNull Path reportFolder() {
         Path override = reportFolderOverride;
         if (override != null) return override;
@@ -119,47 +181,142 @@ public final class RecorderService implements Disposable {
 
     // ---------------------------------------------------------------- input, from any thread
 
-    public void startByUser() {
+    /**
+     * Mark as Finished (Ayan, 1 Dec 23:10): you end the investigation now. Its report is written one last time with
+     * everything recorded so far, ending in "Investigation ended (from recorder - Mark as Finished)"; the program is not
+     * touched. What Claude still sends for this turn is ignored; your next prompt starts a new recording.
+     */
+    public void markFinished() {
         submit(() -> {
-            if (openId == null) start(null, USER_CLIENT);
+            if (openId == null) return;
+            close(Instant.now(), Steps.MARK_FINISHED, List.of("You clicked Mark as Finished in the Agent Debug Recorder tool window."),
+                    Steps.RECORDER_SOURCE);
+            holdTurn = true;
         });
-    }
-
-    public void finishByUser() {
-        submit(() -> finish("Recording finished by you in IntelliJ IDEA."));
     }
 
     public void sessionStarted(@NotNull String name) {
         Instant at = Instant.now();
         submit(() -> {
-            ensureOpen(DEBUGGER_CLIENT);
             activeSessions++;
-            sawSession = true;
-            step(StepKind.LAUNCH, "Debug session started: " + name, StepStatus.OK,
-                    Steps.observedDetails(List.of("Session: " + name)), at, at);
+            programState = ActivityStore.PROGRAM_RUNNING;
+            programWhere = null;
+            programName = name;
+            // Debugging without a prompt is not recorded (Ayan, 1 Dec 2026): only the program's state is kept.
+            if (openId == null) return;
+            debugged = true;
+            List<String> lines = new ArrayList<>(List.of("Session: " + name));
+            String launching = pendingKey(t -> t.equals("xdebug_start_debugger_session"));
+            if (launching != null) {
+                Pending call = pending.get(launching);
+                lines.add("Started while Claude's launch call for it was still waiting ("
+                        + Duration.between(call.start(), at).toSeconds() + " s after the call began).");
+            } else if (lastFailedLaunch != null && lastFailedLaunch.at().plus(RecordingLimits.QUIET).isAfter(at)) {
+                // What was observed, not a conclusion: a session of this name started this long after the call failed
+                // (Ayan, 1 Dec 23:07). Shown under the step in the Timeline.
+                String error = lastFailedLaunch.error();
+                lines.add("Started " + Duration.between(lastFailedLaunch.at(), at).toSeconds() + " s after Claude's launch call for it "
+                        + (error != null && error.toLowerCase(java.util.Locale.ROOT).contains("timed out") ? "timed out."
+                        : "failed" + (error == null ? "." : " (" + error + ").")));
+            }
+            step(StepKind.LAUNCH, "Debug session started: " + name, StepStatus.OK, Steps.observedDetails(lines), at, at);
             store.program(ActivityStore.PROGRAM_RUNNING, null);
         });
     }
 
+    /** The Java watcher is looking for this session's Java debugger (it may register a moment later). */
+    public void jvmLooking(@NotNull String session) {
+        jvmLooking.add(session);
+    }
+
+    /** The Java debugger will report this session's pauses ({@link #jvmPaused}); a pause then waits for that report. */
+    public void jvmWatched(@NotNull String session) {
+        jvmSessions.add(session);
+    }
+
     /**
-     * @param line         1-based
-     * @param presentation the debugger's text for the top frame, for example {@code quote:24, OrderService (com.x)}
+     * Where the JVM paused: class and method as the JVM names them ({@code com.example.Outer$Inner},
+     * {@code lambda$run$0}), the call stack (top first) and the variables of the top frame (name, type, value).
      */
-    public void paused(@NotNull String session, @Nullable String fileName, int line, @Nullable String presentation,
+    public void jvmPaused(@NotNull String session, @NotNull String className, @NotNull String method, int line,
+                          @NotNull List<String> frames, @NotNull List<String[]> variables) {
+        submit(() -> jvmPauses.put(session, new JvmPause(className, method, line, List.copyOf(frames), List.copyOf(variables))));
+    }
+
+    /**
+     * @param file         the source file of the paused position, or null
+     * @param line         1-based
+     * @param presentation the debugger's text for the top frame (its format differs between IntelliJ versions; kept as
+     *                     a technical detail and used only when neither the JVM nor the code gives the method)
+     */
+    public void paused(@NotNull String session, @Nullable VirtualFile file, int line, @Nullable String presentation,
                        @NotNull String thread) {
         Instant at = Instant.now();
-        submit(() -> {
-            ensureOpen(DEBUGGER_CLIENT);
-            String frame = Steps.frame(presentation, fileName, line);
-            String where = Steps.shortWhere(frame);
-            step(StepKind.STOP, "Paused at " + where, StepStatus.OK, Steps.pauseDetails(thread, frame, session), at, at);
-            store.program(ActivityStore.PROGRAM_PAUSED, where);
-        });
+        submit(() -> pausedStep(session, file, line, presentation, thread, at, true));
+    }
+
+    private void pausedStep(String session, @Nullable VirtualFile file, int line, @Nullable String presentation,
+                            String thread, Instant at, boolean mayWait) {
+        JvmPause jvm = jvmPauses.remove(session);
+        if (jvm == null && mayWait && (jvmSessions.contains(session) || jvmLooking.contains(session))) {
+            // The JVM's report has not arrived yet: record the pause once it has, or after a short wait without it.
+            AppExecutorUtil.getAppScheduledExecutorService().schedule(
+                    () -> submit(() -> pausedStep(session, file, line, presentation, thread, at, false)),
+                    JVM_WAIT_MS, TimeUnit.MILLISECONDS);
+            return;
+        }
+        String fileName = file == null ? null : file.getName();
+        String frame;
+        String method;
+        List<String> frames = null;
+        List<String[]> variables = List.of();
+        boolean found = true;
+        if (jvm != null && (line <= 0 || jvm.line() == line)) {
+            int shown = line > 0 ? line : jvm.line();
+            frame = Steps.jvmFrame(jvm.className(), jvm.method(), shown);
+            method = "Method: " + Steps.methodWords(jvm.method()) + ", from the running program (JVM)";
+            frames = jvm.frames().isEmpty() ? null : jvm.frames();
+            variables = jvm.variables();
+        } else {
+            String why = jvm != null ? "the running program reported line " + jvm.line() + ", not " + line
+                    : jvmSessions.contains(session) ? "the running program did not report it"
+                    : jvmLooking.contains(session) ? "the Java debugger of this session was not found"
+                    : "not a Java debug session";
+            String resolved = FrameNamer.nameOf(project, file, line - 1);
+            String parsed = Steps.parsedFrame(presentation);
+            if (resolved != null) {
+                frame = Steps.frame(resolved, null, fileName, line);
+                method = "Method: " + resolved.substring(resolved.lastIndexOf('.') + 1) + ", from the source code at line "
+                        + line + " (" + why + ")";
+            } else if (parsed != null) {
+                frame = parsed;
+                method = "Method: from the debugger's frame text (" + why + "; line " + line
+                        + " was not found inside a method in the source code)";
+            } else {
+                frame = Steps.frame(null, fileName, line);
+                found = false;
+                method = "Method: not found (" + why + "; line " + line + " is not inside a method in the source code"
+                        + (presentation == null || presentation.isBlank() ? "; the debugger gave no frame text)"
+                        : "; the debugger's frame text below does not name one)");
+            }
+        }
+        String where = found ? Steps.shortWhere(frame)
+                : (fileName == null ? "an unknown file" : fileName) + ":" + line + " (method not found)";
+        programState = ActivityStore.PROGRAM_PAUSED;
+        programWhere = where;
+        if (openId == null) return;
+        debugged = true;
+        step(StepKind.STOP, "Paused at " + where, StepStatus.OK,
+                Steps.pauseDetails(thread, frames != null ? frames : List.of(frame), variables, method, session, presentation),
+                at, at);
+        store.program(ActivityStore.PROGRAM_PAUSED, found ? where : (fileName == null ? "" : fileName) + ":" + line);
     }
 
     public void resumed(@NotNull String session) {
         Instant at = Instant.now();
         submit(() -> {
+            programState = ActivityStore.PROGRAM_RUNNING;
+            programWhere = null;
             if (openId == null) return;
             step(StepKind.STEP, "Resumed: " + session, StepStatus.OK, Steps.observedDetails(List.of("Session: " + session)), at, at);
             store.program(ActivityStore.PROGRAM_RUNNING, null);
@@ -168,8 +325,15 @@ public final class RecorderService implements Disposable {
 
     public void sessionStopped(@NotNull String name) {
         Instant at = Instant.now();
+        jvmSessions.remove(name);
+        jvmLooking.remove(name);
         submit(() -> {
+            jvmPauses.remove(name);
             activeSessions = Math.max(0, activeSessions - 1);
+            if (activeSessions == 0) {
+                programState = ActivityStore.PROGRAM_ENDED;
+                programWhere = null;
+            }
             if (openId == null) return;
             step(StepKind.STOP, "Program ended: " + name, StepStatus.OK, Steps.observedDetails(List.of("Session: " + name)), at, at);
             store.program(ActivityStore.PROGRAM_ENDED, null);
@@ -181,110 +345,375 @@ public final class RecorderService implements Disposable {
         Instant at = Instant.now();
         submit(() -> {
             if (openId == null) return;
-            step(StepKind.BREAKPOINT, "Breakpoint " + change + ": " + description, StepStatus.OK,
-                    Steps.observedDetails(List.of(description)), at, at);
+            String title = "Breakpoint " + change + ": " + description;
+            // IntelliJ reports one edit as several changes; a change that shows nothing new is not repeated.
+            if (title.equals(lastBreakpointTitle)) return;
+            lastBreakpointTitle = title;
+            debugged = true;
+            // A change made by the agent's own breakpoint call belongs to that call (Set, added, changed: one step).
+            String call = pendingKey(t -> t.equals("xdebug_set_breakpoint") || t.equals("xdebug_remove_breakpoint"));
+            if (call != null) {
+                observedDuring.computeIfAbsent(call, k -> new ArrayList<>()).add(title);
+                lastEvent = at;
+                return;
+            }
+            step(StepKind.BREAKPOINT, title, StepStatus.OK, Steps.observedDetails(List.of(description)), at, at);
         });
     }
 
-    /** One agent hook event; {@code body} is kept as it came, in the capture file. */
+    /** The key of the newest call still waiting for its result whose tool matches, or null. */
+    private @Nullable String pendingKey(java.util.function.Predicate<String> tool) {
+        String found = null;
+        for (Map.Entry<String, Pending> e : pending.entrySet()) if (tool.test(e.getValue().name().tool())) found = e.getKey();
+        return found;
+    }
+
+    /** One agent hook event; {@code body} is kept as it came in the capture file, when capturing is on. */
     public void hook(@NotNull String body, @NotNull HookEvent event) {
         Instant at = Instant.now();
         submit(() -> {
-            capture(body, at);
+            if (Registry.is(CAPTURE_KEY, false)) capture(body, at);
+            if (holdTurn) {
+                if (!"UserPromptSubmit".equals(event.event())) return;
+                holdTurn = false;
+            }
             switch (event.event()) {
-                case "UserPromptSubmit" -> prompt(event.prompt(), at);
-                case "PreToolUse" -> {
-                    ensureOpen(CLAUDE_CODE);
-                    toolStarts.computeIfAbsent(toolKey(event), k -> new ArrayDeque<>()).addLast(at);
-                    lastEvent = at;
-                }
-                case "PostToolUse", "PostToolUseFailure" -> toolCalled(event, at);
-                case "Stop" -> {
-                    if (openId != null) step(StepKind.OTHER, "Agent finished its turn", StepStatus.INFO, List.of(), at, at);
-                }
+                case "UserPromptSubmit" -> prompt(event.prompt(), event.sessionId(), at);
+                case "PreToolUse" -> toolStarted(event, at);
+                case "PostToolUse", "PostToolUseFailure" -> toolEnded(event, at);
+                case "Stop" -> agentStopped(event.lastMessage(), at);
+                case "SessionEnd" -> sessionEnded(event, at);
+                case "StopFailure", "Notification" -> agentLifecycle(event, at);
                 default -> lastEvent = at;
             }
+            if (openId != null) effort(event.effort());
         });
     }
 
     // ---------------------------------------------------------------- on the executor thread
 
-    private void prompt(@Nullable String prompt, Instant at) {
+    private void prompt(@Nullable String prompt, @Nullable String session, Instant at) {
+        lifecycle.newTurn();
+        String background = Steps.backgroundTask(prompt);
+        if (background != null) {
+            // Claude Code's own message, not the user's: it never opens a recording or becomes its request.
+            if (openId == null || request == null) return;
+            // Only a message that starts a turn (the agent had finished) heads the reply that follows; one that
+            // arrives while the agent works on your prompt is a step, and the reply still answers your prompt.
+            if (agentFinished) answering = "a background task finished";
+            agentFinished = false;
+            agentConclusion = null;
+            step(StepKind.OTHER, background, StepStatus.INFO, List.of("Sent by Claude Code, not typed by you."), at, at);
+            return;
+        }
+        // A prompt from another Claude conversation without a SessionEnd before it (a killed terminal, a second claude):
+        // nothing said the last one ended, so its report stays as written at Claude's last answer (Ayan, 1 Dec 23:34).
+        if (openId != null && session != null && openSession != null && !session.equals(openSession)) leave(at);
         if (openId == null) {
-            start(prompt, CLAUDE_CODE);
-        } else if (!hasRequest && prompt != null) {
-            // The investigation was opened by the debugger: the prompt becomes its request.
-            ReportEvent.InvestigationStarted again = new ReportEvent.InvestigationStarted(openId,
-                    openStartedAt == null ? at : openStartedAt, MODE, CLAUDE_CODE, prompt, true);
-            feed(ActivityEvents.json(again));
-            withWriter(w -> w.investigationStarted(again));
-            hasRequest = true;
-            lastEvent = at;
+            start(prompt, session, at);
+            if (prompt != null) message(false, prompt, Steps.MESSAGE_PROMPT, StepStatus.INFO, at);
+        } else if (request == null && prompt != null) {
+            // Opened by the agent's first hook event (the recorder started during a turn): the prompt is its request.
+            request = prompt;
+            announce();
+            message(false, prompt, Steps.MESSAGE_PROMPT, StepStatus.INFO, at);
         } else if (prompt != null) {
-            step(StepKind.OTHER, "Follow-up prompt", StepStatus.INFO, List.of(Redaction.shorten(prompt)), at, at);
+            // Your reply in the same conversation: the investigation goes on. A call still open was interrupted (Esc).
+            closePending(at, "No reply: you sent a new message before the call ended (interrupted).");
+            agentFinished = false;
+            agentConclusion = null;
+            String asked = prompt.strip().replace('\n', ' ');
+            answering = "your follow-up \u201c" + (asked.length() > 80 ? asked.substring(0, 80) + "\u2026" : asked) + "\u201d";
+            message(false, prompt, Steps.MESSAGE_REPLY, StepStatus.INFO, at);
         }
     }
 
-    private void toolCalled(HookEvent event, Instant at) {
-        ensureOpen(CLAUDE_CODE);
-        Deque<Instant> starts = toolStarts.get(toolKey(event));
-        Instant start = starts == null || starts.isEmpty() ? at : starts.pollFirst();
+    /** One message between you and Claude: its own step, apart from the tool calls (Ayan, 1 Dec 2026). */
+    private void message(boolean fromClaude, String text, String kind, StepStatus status, Instant at) {
+        step(StepKind.OTHER, Steps.messageTitle(fromClaude, text), status, Steps.messageDetails(fromClaude, Redaction.shorten(text), kind), at, at);
+    }
+
+    private void toolStarted(HookEvent event, Instant at) {
+        ensureOpen(event.sessionId(), at);
         ToolName name = ToolName.of(event.toolName());
+        StepKind kind = Steps.kind(name.tool(), event.toolInput());
+        String title = Steps.toolTitle(name, event.toolInput());
+        if (qualifies(name)) debugged = true;
+        pending.put(toolKey(event), new Pending(kind, title, at, name, event.toolInput()));
+        lastEvent = at;
+        emit(new ReportEvent.StepStarted(openId, at, kind, title));
+    }
+
+    private void toolEnded(HookEvent event, Instant at) {
+        ensureOpen(event.sessionId(), at);
+        Pending started = pending.remove(toolKey(event));
+        ToolName name = started != null ? started.name() : ToolName.of(event.toolName());
+        Map<String, Object> input = started != null ? started.input() : event.toolInput();
+        StepKind kind = started != null ? started.kind() : Steps.kind(name.tool(), input);
+        String title = started != null ? started.title() : Steps.toolTitle(name, input);
+        if (qualifies(name)) debugged = true;
+        Instant begin = started != null ? started.start()
+                : event.durationMs() >= 0 ? at.minusMillis(event.durationMs()) : at;
+        if (started == null) emit(new ReportEvent.StepStarted(openId, begin, kind, title));
         boolean failed = "PostToolUseFailure".equals(event.event()) || Steps.failed(event.toolResponse());
-        step(Steps.kind(name.tool()), Steps.toolTitle(name, event.toolInput()), failed ? StepStatus.FAILED : StepStatus.OK,
-                Steps.toolDetails(name, event.toolInput(), event.toolResponse(), CLAUDE_CODE), start, at);
+        title = Steps.resultTitle(name, input, event.toolResponse(), title);
+        long duration = event.durationMs() >= 0 ? event.durationMs() : Duration.between(begin, at).toMillis();
+        lastEvent = at;
+        List<String> details = new ArrayList<>(
+                Steps.toolDetails(name, input, event.toolResponse(), event.error(), event.interrupted(), CLAUDE_CODE));
+        List<String> observed = observedDuring.remove(toolKey(event));
+        if (observed != null) {
+            int tech = details.indexOf(Steps.TECH);
+            List<String> lines = new ArrayList<>();
+            lines.add("Seen in the IntelliJ debugger:");
+            for (String o : observed) lines.add("  " + o);
+            details.addAll(tech < 0 ? details.size() : tech, lines);
+        }
+        if (kind == StepKind.LAUNCH && failed) lastFailedLaunch = new FailedLaunch(title, at, event.error());
+        emit(new ReportEvent.StepRecorded(openId, at, kind, failed ? StepStatus.FAILED : StepStatus.OK, title,
+                details, List.of(), duration));
     }
 
-    private static String toolKey(HookEvent event) {
-        return event.toolUseId() != null ? event.toolUseId() : String.valueOf(event.toolName());
-    }
-
-    private void ensureOpen(String client) {
-        if (openId == null) start(null, client);
-    }
-
-    private void start(@Nullable String request, String client) {
-        Instant now = Instant.now();
-        openId = "intellij-" + ID_TIME.format(LocalDateTime.now()) + "-" + (++counter);
-        openStartedAt = now;
-        hasRequest = request != null;
-        sawSession = activeSessions > 0;
-        toolStarts.clear();
-        lastEvent = now;
-        ReportEvent.InvestigationStarted started =
-                new ReportEvent.InvestigationStarted(openId, now, MODE, client, request, request != null);
-        feed(ActivityEvents.json(started));
-        withWriter(w -> w.investigationStarted(started));
-        List<String> breakpoints = currentBreakpoints();
-        step(StepKind.BREAKPOINT, "Breakpoints at start: " + breakpoints.size(), StepStatus.INFO,
-                Steps.observedDetails(breakpoints), now, now);
-    }
-
-    private void finish(String conclusion) {
+    /**
+     * Claude answered (the {@code Stop} hook): its message is a step, the program's status at this moment another, and
+     * the report is written (again, in place, after a reply). The investigation stays open for your reply.
+     */
+    private void agentStopped(@Nullable String lastMessage, Instant at) {
+        lastEvent = at;
         if (openId == null) return;
-        Instant now = Instant.now();
-        ReportEvent.InvestigationFinished finished = new ReportEvent.InvestigationFinished(openId, now,
-                ReportEvent.Outcome.ENDED_WITHOUT_FINISH, conclusion, List.of());
-        feed(ActivityEvents.json(finished));
-        int before = writer == null ? 0 : writer.writtenReports().size();
-        withWriter(w -> w.investigationFinished(finished));
+        closePending(at, "No reply before the agent finished its turn; the outcome is unknown.");
+        agentFinished = true;
+        if (lastMessage != null && !lastMessage.isBlank()) {
+            replies.add(new String[]{answering, lastMessage});
+            message(true, lastMessage, Steps.MESSAGE_ANSWER, StepStatus.INFO, at);
+        }
+        agentConclusion = RecordingLimits.conclusion(Steps.conclusion(replies));
+        answered(at);
+    }
+
+    /**
+     * Claude Code's SessionEnd (/clear, /resume, logout, exit, other) ends the investigation of that conversation:
+     * "Investigation ended (SessionEnd - clear)", the reason exactly as sent (Ayan, 1 Dec 23:30). A SessionEnd of
+     * another conversation (a second terminal) changes nothing. Never stops the program.
+     */
+    private void sessionEnded(HookEvent event, Instant at) {
+        if (openId == null) return;
+        if (event.sessionId() != null && openSession != null && !event.sessionId().equals(openSession)) return;
+        close(at, "SessionEnd - " + (event.reason() == null || event.reason().isBlank() ? "(none)" : event.reason()),
+                List.of(Steps.sessionEndInWords(event.reason())), Steps.MESSAGE_SOURCE);
+        holdTurn = true;
+    }
+
+    /**
+     * StopFailure ends the turn like an answer, with the API error as Claude's message; the permission Notification is
+     * Claude asking you (v0.3-16). "Waiting for your input" changes nothing. Never opens a recording, never stops the
+     * program.
+     */
+    private void agentLifecycle(HookEvent event, Instant at) {
+        AgentLifecycle.Change change = lifecycle.on(event);
+        if (change == null || openId == null) return;
+        if (change.kind() == AgentLifecycle.Kind.WAITING_FOR_PERMISSION) {
+            lastEvent = at;
+            message(true, event.message() == null || event.message().isBlank() ? "Claude needs your permission to continue."
+                    : event.message(), Steps.MESSAGE_PERMISSION, StepStatus.INFO, at);
+            return;
+        }
+        if (change.kind() != AgentLifecycle.Kind.TURN_FAILED) return;
+        lastEvent = at;
+        closePending(at, "No reply: the agent's turn ended with an API error.");
+        String text = "The turn ended with an API error: " + (event.error() == null ? "unknown" : event.error()) + "."
+                + (event.errorDetails() == null || event.errorDetails().isBlank() ? "" : " " + event.errorDetails());
+        replies.add(new String[]{answering, "*" + text + "*"});
+        message(true, text, Steps.MESSAGE_FAILED, StepStatus.FAILED, at);
+        agentFinished = true;
+        agentConclusion = RecordingLimits.conclusion(Steps.conclusion(replies));
+        answered(at);
+    }
+
+    /** After Claude's answer: the program's status as a step, then the report. */
+    private void answered(Instant at) {
+        if (!debugged) return;
+        List<String> lines = new ArrayList<>();
+        if (activeSessions > 0 && programName != null) lines.add("The debug session is still on in IntelliJ IDEA: " + programName + ".");
+        lines.add("The recording follows Claude's answers; what IntelliJ does after this one is recorded only if you reply to Claude.");
+        step(StepKind.OTHER, "When Claude answered: " + programStatus(), StepStatus.INFO, Steps.observedDetails(lines), at, at);
+        writeReport(ReportEvent.Outcome.FINISHED, agentConclusion, at);
+    }
+
+    /** The program's state in words: "program paused at Foo.bar:12", "program running", "no program running". */
+    private String programStatus() {
+        if (activeSessions > 0 && ActivityStore.PROGRAM_PAUSED.equals(programState) && programWhere != null)
+            return "program paused at " + programWhere;
+        if (activeSessions > 0) return "program running";
+        return ActivityStore.PROGRAM_ENDED.equals(programState) ? "program ended" : "no program running";
+    }
+
+    /** The effort level, shown with the request, as soon as the agent first reports it. */
+    private void effort(@Nullable String level) {
+        if (level == null || level.isBlank() || level.equals(effort)) return;
+        effort = level;
+        announce();
+    }
+
+    /**
+     * Whether a call makes the investigation one worth a report (AR-01, Section 10.1): any debugger tool, also a failed
+     * one, and the run configuration and build calls that prepare a launch. Reading or searching files does not.
+     */
+    static boolean qualifies(ToolName name) {
+        String tool = name.tool();
+        return tool.startsWith("xdebug_") || tool.equals("get_run_configurations") || tool.equals("build_project");
+    }
+
+    /** Calls are paired by agent session and tool-use ID (AR-02); parallel calls arrive interleaved. */
+    private static String toolKey(HookEvent event) {
+        return event.sessionId() + ":" + (event.toolUseId() != null ? event.toolUseId() : String.valueOf(event.toolName()));
+    }
+
+    /** The agent's hook event when nothing is open: the recorder started during a turn, so the turn is recorded. */
+    private void ensureOpen(@Nullable String session, Instant at) {
+        if (openId == null) start(null, session, at);
+    }
+
+    private void start(@Nullable String prompt, @Nullable String session, Instant at) {
+        openId = "intellij-" + ID_TIME.format(LocalDateTime.now()) + "-" + (++counter);
+        openStartedAt = at;
+        openSession = session;
+        reportFile = null;
+        request = prompt;
+        effort = null;
+        debugged = activeSessions > 0;
+        agentFinished = false;
+        agentConclusion = null;
+        replies.clear();
+        answering = null;
+        lastBreakpointTitle = null;
+        pending.clear();
+        observedDuring.clear();
+        lastFailedLaunch = null;
+        forReport.clear();
+        lastEvent = at;
+        announce();
+        LiveView.getInstance(project).openOnStart();
+        List<Steps.BreakpointAtStart> breakpoints = currentBreakpoints();
+        step(StepKind.BREAKPOINT, Steps.breakpointsAtStartTitle(breakpoints), StepStatus.INFO,
+                Steps.observedDetails(Steps.breakpointsAtStartLines(breakpoints)), at, at);
+        // A program already being debugged (left on after an earlier answer, or started by you): its state now.
+        if (activeSessions > 0) {
+            step(StepKind.OTHER, "At the start: " + programStatus(), StepStatus.INFO, Steps.observedDetails(List.of(
+                    "Debug session: " + (programName == null ? "unknown" : programName) + ". Started before this prompt.")), at, at);
+            store.program(programState == null ? ActivityStore.PROGRAM_RUNNING : programState, programWhere);
+        }
+    }
+
+    /** Sends the investigation's start; again whenever its request or effort becomes known (same ID, same start). */
+    private void announce() {
+        if (openId == null) return;
+        emit(new ReportEvent.InvestigationStarted(openId, openStartedAt == null ? Instant.now() : openStartedAt, MODE,
+                CLAUDE_CODE, request, request != null, null, null, effort));
+    }
+
+    /**
+     * Tells the report module IntelliJ's current theme, so the report is written in the same look as the IDE and its
+     * live view (taken over from Eclipse, 1 Dec 2026: there the IDE reports it through {@link IdeLook#seen}).
+     */
+    static void ideLook() {
+        IdeLook.seen("{\"" + IdeLook.FIELD + "\":\"" + (JBColor.isBright() ? "light" : "dark") + "\"}");
+    }
+
+    /**
+     * Writes the open investigation's report as it is now, marked finished at {@code at}: the first time under a new
+     * name, then again in place (the live view is not finished: the investigation stays open for your reply).
+     */
+    private void writeReport(ReportEvent.Outcome outcome, @Nullable String conclusion, Instant at) {
+        if (openId == null || !debugged) return;
+        ideLook();
+        ReportEvent.InvestigationFinished finished =
+                new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of(), reportFile);
+        try {
+            // A new writer each time: it holds the events of one writing only.
+            HtmlReportWriter writer = new HtmlReportWriter(new ReportSettings("html", reportFolder(), project.getName()));
+            for (ReportEvent event : forReport) send(writer, event);
+            writer.investigationFinished(finished);
+            List<Path> written = writer.writtenReports();
+            if (written.isEmpty()) return;
+            boolean first = reportFile == null;
+            reportFile = written.get(written.size() - 1);
+            if (first) reportWritten(reportFile);
+        } catch (Exception e) {
+            LOG.warn("Agent Debug Recorder: report writer failed", e);
+        }
+    }
+
+    /**
+     * Ends the open investigation: Claude Code's SessionEnd or Mark as Finished, the only signals that say it is over (never
+     * the words of a prompt; Ayan, 1 Dec 23:34). Its report is written one last time with a last step saying why
+     * ("Investigation ended (SessionEnd - clear)") and everything recorded since Claude's last answer: FINISHED if
+     * Claude answered, ENDED if it never did (until then it said "Claude answered"; Ayan, 1 Dec 22:57).
+     */
+    private void close(Instant at, String why, List<String> said, String source) {
+        if (openId == null) return;
+        closePending(at, "No reply: the investigation ended.");
+        boolean answered = !replies.isEmpty();
+        ReportEvent.Outcome outcome = answered ? ReportEvent.Outcome.FINISHED : ReportEvent.Outcome.ENDED_WITHOUT_FINISH;
+        String conclusion = answered ? RecordingLimits.conclusion(Steps.conclusion(replies))
+                : "Claude did not answer before the investigation ended (" + why + ").";
+        List<String> details = new ArrayList<>(said);
+        details.add("The program was not touched.");
+        details.add(Steps.TECH);
+        details.add(source);
+        step(StepKind.OTHER, Steps.endedTitle(why), StepStatus.INFO, details, at, at);
+        writeReport(outcome, conclusion, at);
+        feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of())));
+        forget();
+    }
+
+    /**
+     * Leaves the open investigation for a new conversation, without saying it ended: nothing said so. Its report stays
+     * as written at Claude's last answer ("Claude answered"); with no answer at all it is written now, without one.
+     */
+    private void leave(Instant at) {
+        closePending(at, "No reply: another Claude conversation started.");
+        boolean answered = !replies.isEmpty();
+        ReportEvent.Outcome outcome = answered ? ReportEvent.Outcome.FINISHED : ReportEvent.Outcome.ENDED_WITHOUT_FINISH;
+        String conclusion = answered ? RecordingLimits.conclusion(Steps.conclusion(replies))
+                : "Claude did not answer before another Claude conversation started.";
+        if (!answered) writeReport(outcome, conclusion, at);
+        feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of())));
+        forget();
+    }
+
+    private void forget() {
         openId = null;
         openStartedAt = null;
-        toolStarts.clear();
-        if (writer != null && writer.writtenReports().size() > before) {
-            List<Path> written = writer.writtenReports();
-            reportWritten(written.get(written.size() - 1));
-        }
+        openSession = null;
+        reportFile = null;
+        pending.clear();
+        forReport.clear();
+        agentFinished = false;
+        agentConclusion = null;
+        replies.clear();
+        answering = null;
     }
 
-    private void endIfQuiet() {
+    /** Closes calls with no reply in time as "outcome unknown"; never ends the investigation. */
+    void closeStaleCalls(Instant now) {
         if (openId == null) return;
-        Instant now = Instant.now();
-        if (sawSession && activeSessions == 0 && lastEvent.plus(QUIET_AFTER_SESSIONS).isBefore(now)) {
-            finish("Recording ended: no debug session and no agent activity for "
-                    + QUIET_AFTER_SESSIONS.toSeconds() + " seconds.");
-        } else if (!sawSession && activeSessions == 0 && lastEvent.plus(QUIET_WITHOUT_SESSION).isBefore(now)) {
-            finish("Recording ended: no activity for " + QUIET_WITHOUT_SESSION.toMinutes() + " minutes.");
+        closePending(now.minus(RecordingLimits.NO_REPLY), now, "No reply from the agent within "
+                + RecordingLimits.NO_REPLY.toMinutes() + " minutes; the outcome is unknown.");
+    }
+
+    private void closePending(Instant at, String why) {
+        closePending(at, at, why);
+    }
+
+    /** Closes the calls started before {@code startedBefore} as "outcome unknown" (never as failed: AR-01). */
+    private void closePending(Instant startedBefore, Instant at, String why) {
+        for (Iterator<Pending> it = pending.values().iterator(); it.hasNext(); ) {
+            Pending call = it.next();
+            if (call.start().isAfter(startedBefore)) continue;
+            it.remove();
+            emit(new ReportEvent.StepRecorded(openId, at, call.kind(), StepStatus.INFO, call.title(), List.of(why),
+                    List.of(), -1));
         }
     }
 
@@ -292,15 +721,30 @@ public final class RecorderService implements Disposable {
         if (openId == null) return;
         lastEvent = end.isAfter(lastEvent) ? end : lastEvent;
         Instant begin = start.isAfter(end) ? end : start;
-        ReportEvent.StepStarted started = new ReportEvent.StepStarted(openId, begin, kind, title);
-        ReportEvent.StepRecorded recorded = new ReportEvent.StepRecorded(openId, end, kind, status, title, details,
-                List.of(), Duration.between(begin, end).toMillis());
-        feed(ActivityEvents.json(started));
-        feed(ActivityEvents.json(recorded));
-        withWriter(w -> {
-            w.stepStarted(started);
-            w.stepRecorded(recorded);
-        });
+        emit(new ReportEvent.StepStarted(openId, begin, kind, title));
+        emit(new ReportEvent.StepRecorded(openId, end, kind, status, title, details, List.of(),
+                Duration.between(begin, end).toMillis()));
+    }
+
+    /** To the live view now; to the report when the investigation ends (if it is reported). */
+    private void emit(ReportEvent event) {
+        feed(json(event));
+        forReport.add(event);
+    }
+
+    /** {@code ActivityEvents.json} has one overload per event type; this picks it for any event the recorder sends. */
+    private static String json(ReportEvent event) {
+        if (event instanceof ReportEvent.InvestigationStarted e) return ActivityEvents.json(e);
+        if (event instanceof ReportEvent.StepStarted e) return ActivityEvents.json(e);
+        if (event instanceof ReportEvent.StepRecorded e) return ActivityEvents.json(e);
+        if (event instanceof ReportEvent.InvestigationFinished e) return ActivityEvents.json(e);
+        throw new IllegalArgumentException("Not an event the recorder sends: " + event.getClass().getSimpleName());
+    }
+
+    private static void send(HtmlReportWriter w, ReportEvent event) {
+        if (event instanceof ReportEvent.InvestigationStarted e) w.investigationStarted(e);
+        else if (event instanceof ReportEvent.StepStarted e) w.stepStarted(e);
+        else if (event instanceof ReportEvent.StepRecorded e) w.stepRecorded(e);
     }
 
     private void feed(String json) {
@@ -308,39 +752,27 @@ public final class RecorderService implements Disposable {
         if (!reply.contains("success")) LOG.warn("Agent Debug Recorder: event not taken by the live view: " + reply);
     }
 
-    private interface WriterCall {
-        void run(HtmlReportWriter writer) throws Exception;
-    }
-
-    private void withWriter(WriterCall call) {
+    /** Every breakpoint of the project, enabled or not, as IntelliJ holds them in memory (one call, no disk). */
+    private List<Steps.BreakpointAtStart> currentBreakpoints() {
         try {
-            if (writer == null) writer = new HtmlReportWriter(new ReportSettings("html", reportFolder(), project.getName()));
-            call.run(writer);
-        } catch (Exception e) {
-            LOG.warn("Agent Debug Recorder: report writer failed", e);
-        }
-    }
-
-    private List<String> currentBreakpoints() {
-        try {
-            XBreakpoint<?>[] all = ReadAction.compute(
-                    () -> XDebuggerManager.getInstance(project).getBreakpointManager().getAllBreakpoints());
-            List<String> lines = new ArrayList<>();
-            for (XBreakpoint<?> breakpoint : all)
-                if (breakpoint.isEnabled()) lines.add(BreakpointTracker.describe(breakpoint));
-            return lines;
+            XBreakpoint<?>[] all = ReadAction.nonBlocking(
+                    () -> XDebuggerManager.getInstance(project).getBreakpointManager().getAllBreakpoints())
+                    .executeSynchronously();
+            List<Steps.BreakpointAtStart> found = new ArrayList<>();
+            for (XBreakpoint<?> breakpoint : all) found.add(BreakpointTracker.atStart(breakpoint));
+            return found;
         } catch (RuntimeException e) {
             LOG.warn("Agent Debug Recorder: could not list breakpoints", e);
             return List.of();
         }
     }
 
-    /** Appends the raw hook payload, one JSON line, to {@code debug-reports/capture/claude-hooks-<date>.jsonl}. */
+    /** Appends the hook payload, cleaned by {@link CaptureRedaction}, one JSON line, to {@code debug-reports/capture/claude-hooks-<date>.jsonl}. */
     private void capture(String body, Instant at) {
         try {
             Path folder = Files.createDirectories(reportFolder().resolve("capture"));
             Path file = folder.resolve("claude-hooks-" + LocalDate.now() + ".jsonl");
-            String line = "{\"receivedAt\":\"" + at + "\",\"payload\":" + body.replace('\r', ' ').replace('\n', ' ') + "}\n";
+            String line = "{\"receivedAt\":\"" + at + "\",\"payload\":" + CaptureRedaction.redact(body) + "}\n";
             Files.writeString(file, line, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException | RuntimeException e) {
             LOG.warn("Agent Debug Recorder: could not write the hook capture file", e);
@@ -360,6 +792,7 @@ public final class RecorderService implements Disposable {
     private void submit(Runnable work) {
         if (disposed) return;
         executor.execute(() -> {
+            if (disposed || project.isDisposed()) return;
             try {
                 work.run();
             } catch (RuntimeException e) {
@@ -368,23 +801,15 @@ public final class RecorderService implements Disposable {
         });
     }
 
+    /**
+     * Stops at once and waits for nothing (AR-05, decision D11): an investigation still open when the project closes
+     * is lost, which is documented as best effort.
+     */
     @Override
     public void dispose() {
-        quietCheck.cancel(false);
         disposed = true;
-        Future<?> last = executor.submit(() -> {
-            try {
-                finish("Recording ended: the project was closed.");
-            } catch (RuntimeException e) {
-                LOG.warn("Agent Debug Recorder: could not finish the recording", e);
-            }
-        });
-        try {
-            last.get(3, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            LOG.info("Agent Debug Recorder: last recording not finished in time");
-        }
-        executor.shutdown();
+        staleCheck.cancel(false);
+        executor.shutdownNow();
     }
 
     // ---------------------------------------------------------------- tests
@@ -398,5 +823,46 @@ public final class RecorderService implements Disposable {
     @TestOnly
     public void awaitRecorded() throws Exception {
         executor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+    }
+
+    /** Ends whatever an earlier test left open, without a report and without holding its agent turn. */
+    @TestOnly
+    public void resetForTest() throws Exception {
+        executor.submit(() -> {
+            // The live view's store is shared too: an investigation left open would stay its "current" one.
+            if (openId != null) feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, Instant.now(),
+                    ReportEvent.Outcome.ENDED_WITHOUT_FINISH, "Ended by the test set-up.", List.of())));
+            openId = null;
+            openSession = null;
+            reportFile = null;
+            holdTurn = false;
+            pending.clear();
+            forReport.clear();
+            jvmPauses.clear();
+            jvmSessions.clear();
+            jvmLooking.clear();
+            observedDuring.clear();
+            lastFailedLaunch = null;
+            activeSessions = 0;
+            programState = null;
+            programWhere = null;
+            programName = null;
+            agentFinished = false;
+            agentConclusion = null;
+            replies.clear();
+            answering = null;
+        }).get(10, TimeUnit.SECONDS);
+    }
+
+    /** Runs the check for calls with no reply as if it were {@code now}. */
+    @TestOnly
+    public void checkStaleAt(@NotNull Instant now) throws Exception {
+        executor.submit(() -> closeStaleCalls(now)).get(10, TimeUnit.SECONDS);
+    }
+
+    /** The open investigation's report file, once written (null before Claude's first answer). */
+    @TestOnly
+    public @Nullable Path reportFileForTest() throws Exception {
+        return executor.submit(() -> reportFile).get(10, TimeUnit.SECONDS);
     }
 }

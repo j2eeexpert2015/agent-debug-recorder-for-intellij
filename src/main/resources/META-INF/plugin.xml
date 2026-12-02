@@ -9,7 +9,9 @@
         <ul>
             <li>Watches debug sessions, pauses (file, line, method, thread) and breakpoint changes. It never steps,
             evaluates or changes anything in the debugger.</li>
-            <li>Optionally receives Claude Code hook events, so every agent tool call appears in the call log.</li>
+            <li>Optionally receives Claude Code hook events, so every call to IntelliJ IDEA's MCP tools appears in the
+            call log. <b>Set Up Claude Code</b> writes the hooks into the project's personal Claude Code settings after
+            showing exactly what changes.</li>
             <li>Writes the report to the <code>debug-reports</code> folder of the project.</li>
         </ul>
     ]]></description>
@@ -18,14 +20,34 @@
     <depends>com.intellij.modules.xdebugger</depends>
     <!-- Since 2026.2 the embedded browser (JCEF) is the bundled Web Browser (JCEF) plugin; needed by the live view. -->
     <depends>com.intellij.modules.jcef</depends>
+    <!-- Optional: with the Java plugin, a pause is named by its method from the source code (JavaFrameNamer). -->
+    <depends optional="true" config-file="agentDebugRecorder-java.xml">com.intellij.java</depends>
 
     <resource-bundle>messages.AgentDebugRecorderBundle</resource-bundle>
+
+    <extensionPoints>
+        <!-- Names the method of a pause from the source code; one implementation per language plugin. -->
+        <extensionPoint name="frameNamer" dynamic="true"
+                        interface="org.learningfromexperience.agentdebugrecorder.debugger.FrameNamer"/>
+        <!-- Watches a debug session through a language's own debugger interface (Java: the method the JVM paused in). -->
+        <extensionPoint name="debugSessionWatcher" dynamic="true"
+                        interface="org.learningfromexperience.agentdebugrecorder.debugger.DebugSessionWatcher"/>
+    </extensionPoints>
 
     <extensions defaultExtensionNs="com.intellij">
         <toolWindow id="AgentDebugRecorder" anchor="bottom" icon="AllIcons.Actions.StartDebugger"
                     factoryClass="org.learningfromexperience.agentdebugrecorder.ui.RecorderToolWindowFactory"/>
         <postStartupActivity implementation="org.learningfromexperience.agentdebugrecorder.startup.RecorderStartupActivity"/>
+        <fileEditorProvider implementation="org.learningfromexperience.agentdebugrecorder.ui.RecordingFileEditorProvider"/>
+        <registryKey key="agent.debug.recorder.open.on.start" defaultValue="false" restartRequired="false"
+                     description="Agent Debug Recorder: also open the live view in an editor tab by itself when an investigation starts."/>
+        <registryKey key="agent.debug.recorder.show.tool.window.on.start" defaultValue="true" restartRequired="false"
+                     description="Agent Debug Recorder: show the Agent Debug Recorder tool window by itself when an investigation starts."/>
         <notificationGroup id="Agent Debug Recorder" displayType="BALLOON" key="notification.group.recorder"/>
+        <registryKey key="agent.debug.recorder.capture.hooks" defaultValue="false" restartRequired="false"
+                     description="Agent Debug Recorder: keep every Claude Code hook event in debug-reports/capture (for diagnosis; local paths removed)."/>
+        <registryKey key="agent.debug.recorder.receiver.enabled" defaultValue="true" restartRequired="true"
+                     description="Agent Debug Recorder: listen on 127.0.0.1 for Claude Code hook events. Off: only IntelliJ's own debugger events are recorded."/>
     </extensions>
 
     <projectListeners>
@@ -38,15 +60,25 @@
     <actions>
         <group id="AgentDebugRecorder.ToolsMenu" popup="true">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
-            <action id="AgentDebugRecorder.Start"
-                    class="org.learningfromexperience.agentdebugrecorder.actions.StartRecordingAction"
-                    icon="AllIcons.Actions.Execute"/>
-            <action id="AgentDebugRecorder.Finish"
-                    class="org.learningfromexperience.agentdebugrecorder.actions.FinishRecordingAction"
-                    icon="AllIcons.Actions.Suspend"/>
+            <action id="AgentDebugRecorder.OpenInEditor"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.OpenInEditorAction"
+                    icon="AllIcons.General.ExpandComponent"/>
+            <action id="AgentDebugRecorder.OpenInWindow"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.OpenInSeparateWindowAction"
+                    icon="AllIcons.Actions.MoveToWindow"/>
+            <action id="AgentDebugRecorder.MarkFinished"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.MarkFinishedAction"
+                    icon="AllIcons.Actions.Checked"/>
             <action id="AgentDebugRecorder.OpenReports"
                     class="org.learningfromexperience.agentdebugrecorder.actions.OpenReportsFolderAction"
                     icon="AllIcons.Actions.MenuOpen"/>
+            <separator/>
+            <action id="AgentDebugRecorder.SetUpClaude"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.SetUpClaudeCodeAction"
+                    icon="AllIcons.General.Settings"/>
+            <action id="AgentDebugRecorder.RemoveClaudeSetup"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.RemoveClaudeCodeSetupAction"
+                    icon="AllIcons.Actions.GC"/>
             <action id="AgentDebugRecorder.CopyClaudeHooks"
                     class="org.learningfromexperience.agentdebugrecorder.actions.CopyClaudeHookConfigAction"
                     icon="AllIcons.Actions.Copy"/>

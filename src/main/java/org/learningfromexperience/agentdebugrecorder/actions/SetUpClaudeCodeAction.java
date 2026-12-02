@@ -5,15 +5,18 @@ import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
 import org.jetbrains.annotations.NotNull;
-import org.learningfromexperience.agentdebugrecorder.recording.RecorderService;
+import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupFlow;
 
-/** Finishes the open recording now and writes its HTML report. Only records; nothing in the debugger is touched. */
-public final class FinishRecordingAction extends DumbAwareAction {
+/**
+ * Writes the recorder's Claude Code hooks into this project's {@code .claude/settings.local.json} after showing exactly
+ * what changes (research: {@code docs/research/agent-setup.md}; decided by Ayan, 1 Dec 2026).
+ */
+public final class SetUpClaudeCodeAction extends DumbAwareAction {
 
     @Override
     public void actionPerformed(@NotNull AnActionEvent e) {
         Project project = e.getProject();
-        if (project != null) RecorderService.getInstance(project).finishByUser();
+        if (project != null) ClaudeSetupFlow.configure(project);
     }
 
     @Override

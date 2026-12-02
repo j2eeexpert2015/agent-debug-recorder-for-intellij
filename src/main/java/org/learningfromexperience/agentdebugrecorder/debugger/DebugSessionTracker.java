@@ -4,6 +4,7 @@ import com.intellij.openapi.Disposable;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.SimpleColoredText;
 import com.intellij.xdebugger.XDebugProcess;
 import com.intellij.xdebugger.XDebugSession;
@@ -45,6 +46,13 @@ public final class DebugSessionTracker implements XDebuggerManagerListener {
         Disposable whileRunning = Disposer.newDisposable(recorder, "Agent Debug Recorder: " + name);
         listening.put(debugProcess, whileRunning);
         session.addSessionListener(new SessionListener(session, name, recorder), whileRunning);
+        for (DebugSessionWatcher watcher : DebugSessionWatcher.EP_NAME.getExtensionList()) {
+            try {
+                watcher.watch(session, whileRunning);
+            } catch (RuntimeException e) {
+                LOG.warn("Agent Debug Recorder: " + watcher.getClass().getSimpleName() + " could not watch " + name, e);
+            }
+        }
     }
 
     @Override
@@ -61,10 +69,12 @@ public final class DebugSessionTracker implements XDebuggerManagerListener {
         @Override
         public void sessionPaused() {
             try {
+                // Only what the debugger already has is read here: file and line. The method comes from the JVM
+                // (JvmPauseWatcher) or, failing that, from the source code (FrameNamer), on the recorder's thread.
                 XSourcePosition position = session.getCurrentPosition();
-                String fileName = position == null ? null : position.getFile().getName();
+                VirtualFile file = position == null ? null : position.getFile();
                 int line = position == null ? 0 : position.getLine() + 1;
-                recorder.paused(name, fileName, line, presentation(session.getCurrentStackFrame()), thread(session));
+                recorder.paused(name, file, line, presentation(session.getCurrentStackFrame()), thread(session));
             } catch (RuntimeException e) {
                 LOG.warn("Agent Debug Recorder: could not read the pause", e);
             }
