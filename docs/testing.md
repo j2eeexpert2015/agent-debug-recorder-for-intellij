@@ -27,7 +27,7 @@ say why (script errors, whether the page holds the tabs script, the page state) 
 purpose is `SettingsFileTest.refusesSymbolicLink` on Windows machines that don't allow creating symbolic links, and
 `GitExcludeTest.trackedByGit` when git is not installed; JUnit reports both as skipped with the reason.
 
-## Test catalogue for Set Up Claude Code
+## Test catalogue for Set Up Agent Recording (Claude Code)
 
 All with a fake port and token. Classes in `src/test/java/.../setup` and `.../hooks`.
 
@@ -77,11 +77,11 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-25 | JSON results per field; long variable trees kept | `StepsTest.resultLinesPerField` |
 | U-26 | Error and interruption of a failed call | `StepsTest.failedCallDetails` |
 | U-27 | Newer payload fields: error, is_interrupt, duration_ms, prompt_id, effort, last_assistant_message | `HookEventsTest.parsesNewerFields` |
-| U-28 | Conclusion limit 4000 characters with a visible marker | `RecordingLimitsTest.conclusionLimit` |
+| U-28 | Conclusion and message limit 20 000 characters (4000 until v0.3-38e), cut at a line end and never inside a code block, with a visible marker | `RecordingLimitsTest.conclusionLimit` |
 | U-29 | JVM names: lambdas, inner classes, constructors | `StepsTest.jvmNames` |
 | R-07 | (v0.3-9) also: call stack joined with " < " and the variables table in the pause | `testMethodFromTheRunningProgram` |
 | R-10 | The agent's breakpoint call and IntelliJ's "added"/"changed" are one step; a change outside a call stays its own step | `testBreakpointCallAndItsObservationsAreOneStep` |
-| R-11 | A debug session started after the agent's launch call timed out or failed, or while it waited, says so ("Started 223 s after Claude's launch call for it timed out.") | `testLateLaunchIsExplained` |
+| R-11 | A debug session started after the agent's launch call timed out or failed, or while it waited, says so ("Started 223 s after the launch call from the agent (Claude) timed out.") | `testLateLaunchIsExplained` |
 | U-30 | Titles and kinds of frame values, stack, threads, value by path, run to line, set variable | `StepsTest.remainingTools` |
 | U-31 | Variables as an aligned "Variable  Type  Value" table | `StepsTest.variableTable` |
 | H-01 | Receiver answers: 204 accepted, 401 wrong or empty token, 405 not POST, 404 other path | `HookServerTest` |
@@ -105,12 +105,29 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | (Eclipse) | Taken with the sync to `e3d030d`: IdeLookTest, HtmlReportWriterTest (HW-U7), ActivityAppTest (AA-U8..U10): look, layout, Timeline by step | `report` module |
 | BR-06 | Tabs (the Eclipse page's set, v0.3-26): shown by default for a recording; Timeline, Communication and call log, Runtime sequence, Prompt, Conclusion, Agent details, each showing its own part; nothing cut off at 1300x280 (tool window), 855x520, 1023x418, 1600x900; One page brings every part back | `ActivityBrowserTest.tabs` |
 | BR-07 | The message arrow reaches its boxes after a resize, after a tab change and in the one-page view (Ayan's screenshot, 1 Dec 16:34) | `ActivityBrowserTest.arrowFollowsTheDiagram` |
-| BR-08 | Status line from the newest message: YOUR TURN (Claude answered or asked), NEEDS YOU (permission), TURN FAILED, AGENT WORKING (your message); "No agent activity" without events | `ActivityBrowserTest.agentLifecycleStatus` |
+| BR-08 | Status line from the newest message: AGENT (CLAUDE) ANSWERED (YOUR TURN before v0.3-36), NEEDS YOU (permission), TURN FAILED, AGENT WORKING (your message); "No agent activity" without events | `ActivityBrowserTest.agentLifecycleStatus` |
 | BR-10 | The conversation in the Timeline: Claude red, you blue, the message text in a bubble; only the newest glows, in the live view only (the test's message is stamped now, as a message glows for 2 minutes only); INFO cyan; messages are not calls in the call log | `ActivityBrowserTest.conversationInTheTimeline` |
-| BR-11 | A report written at Claude's answer says CLAUDE ANSWERED, one with the "Investigation ended (" step says FINISHED; the late-launch line is under "Debug session started" in the Timeline; YOUR TURN blinks while Claude's answer is the newest thing and stops (no dot, no glow) once something newer happened | `ActivityBrowserTest.claudeAnsweredAndLateLaunch` |
+| BR-11 | A report written at the agent's answer says AGENT (CLAUDE) ANSWERED, one with the "Investigation ended (" step says FINISHED; the late-launch line is under "Debug session started" in the Timeline; YOUR TURN blinks while Claude's answer is the newest thing and stops (no dot, no glow) once something newer happened | `ActivityBrowserTest.claudeAnsweredAndLateLaunch` |
 | BR-12 | IntelliJ's backgrounds and fonts: white or #1E1F22 page; Inter and JetBrains Mono loaded from the page itself (no download, nothing installed) | `ActivityBrowserTest.intellijBackgroundsAndFonts` |
-| BR-13 | While IntelliJ builds before a launch the status line says BUILDING with rows for Claude, IntelliJ, Build and Debugger; after Claude's call timed out the build still runs; the report has the launch, build and session steps and no live rows | `ActivityBrowserTest.launchPipeline` |
+| BR-13 | While IntelliJ builds before a launch the status line says BUILDING with rows for Agent (Claude), IntelliJ, Build and Debugger; after Claude's call timed out the build still runs; the report has the launch, build and session steps and no live rows | `ActivityBrowserTest.launchPipeline` |
 | U-38..U-46 | IntelliJ's launch pipeline as steps (`LaunchActivityTracker`, fixed times): launch with its build linked by execution id; failed build and launch not started; cancelled build; what IntelliJ was still doing when Claude's call ended; unrelated builds never attributed; link by name only when unambiguous, concurrent launches; missing, repeated and out-of-order events; nothing shown without an investigation, indexing only while a launch waits, open steps closed at the end; the timeout asked for and the time taken | `LaunchActivityTrackerTest` |
+| U-47 | The debugging skill's text: minutes (1-15), the MCP server's tool names, build first only when chosen, no placeholders left | `DebugSkillTest.text` |
+| U-48 | Ours, edited or someone else's: only ours, unedited, is updated or removed | `DebugSkillTest.oursOrYours` |
+| U-49 | Skill install, update, remove on a real folder; a file changed in between is not touched | `DebugSkillTest.onDisk` |
+| U-50 | Claude Code's paste markers taken out of a prompt | `StepsTest.pasteTags` |
+| U-51 | Claude's shell commands as steps: the command on one line, cut at 90 characters; an exit code as the error | `StepsTest.shellCommands` |
+| U-52 | The agent is named "agent (Claude)": the name from the hook client ("Claude Code" -> "Claude", another client as named), message titles and lines, SessionEnd line; the message kinds do not name it | `StepsTest.agentNamedWithBrackets` |
+| BR-19 | Tabs on Timeline: a new row scrolls the page to it when you were at the bottom; scrolled up, or Follow off, the page stays | `ActivityBrowserTest.timelineFollows` |
+| BR-18 | IntelliJ's live view: the agent's answer as Markdown in its bubble (headings, bold, code, a table; script stays text) and whole in the live Conclusion; your prompt as text; Open report and End investigation call IntelliJ (`adAction`); a saved report has neither | `ActivityBrowserTest.markdownAndLiveButtons` |
+| U-55 | Recording state for the tool window icon: none before an investigation, recording while it is open (also while the answer waits for you), not after it ended | `ToolWindowIconTest.recordingState` |
+| BR-17 | A long message folds at exactly 8 lines with "show all", opens, stays open across redraws, folds again; a short one has no button | `ActivityBrowserTest.longMessageFolds` |
+| U-54 | The icon files: Classic 13 px, New UI 16 and 20 px, editor tab 16 px, light and dark, IntelliJ's gray and red, no gray-dot icon (v0.3-37a); the New UI mapping and plugin.xml name them, not IntelliJ's Debug icon | `IconFilesTest.iconFiles` |
+| R-27 | A 2300-character answer is kept whole in its message step (was cut at 300) | `RecorderServiceTest.testLongAnswerKeptWhole` |
+| BR-16 | Nothing remembered: a stored view or tab is ignored, a page opens in Tabs on Timeline, a new investigation goes back to it | `ActivityBrowserTest.nothingRemembered` |
+| U-53 | A skill written by v0.3-32..34 (marker "Set Up Claude Code") is still ours: updated to the new marker, removable; edited stays edited | `DebugSkillTest.olderMarkerStillOurs` |
+| BR-15 | The page names the agent "Agent (Claude)" in the status line and the Timeline, for a new report and for one written before v0.3-34 ("Claude: ...", "from Claude, ...") | `ActivityBrowserTest.agentNamedWithBrackets` |
+| R-26 | A shell command is a step, open while it runs, then failed with "Error: Exit code 7"; shell commands alone write no report | `RecorderServiceTest.testShellCommandsAreRecorded` |
+| BR-14 | A running shell command: SHELL in the status line, not in the call log, agent busy and MCP server idle in the diagram; the tab row wraps; Claude's answer as the Conclusion while the investigation is open | `ActivityBrowserTest.shellAndLiveConclusion` |
 | R-23 | Claude's launch call times out while IntelliJ builds: the call's lines, the build and launch steps with times, the late session, the same steps in the report | `RecorderServiceTest.testLaunchPipelineIsRecorded` |
 | R-24 | Launch steps still open at the end are closed as still in progress; nothing added after | `RecorderServiceTest.testOpenLaunchActivityClosedAtTheEnd` |
 | R-25 | The build listener in plugin.xml reaches the recorder through IntelliJ's message bus | `LaunchListenersTest.testBuildEventsFromTheMessageBus` |
@@ -119,7 +136,7 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | L-01..L-04 | SessionEnd reasons, StopFailure, permission/idle notifications, duplicates | `AgentLifecycleTest` |
 | U-37 | Lifecycle fields parsed | `HookEventsTest.lifecycleFields` |
 | SET-24 | An old five-event setup needs an update; the update adds the new hooks once and keeps the rest | `ClaudeHookSettingsTest.upgradeAddsLifecycleHooks` |
-| R-21 | Mark as Finished: the investigation ends with the "Investigation ended (from recorder - Mark as Finished)" step, the report is written again in place, later events of that conversation are ignored, the next prompt starts a new investigation | `RecorderServiceTest.testMarkAsFinished` |
+| R-21 | End Investigation (Mark as Finished until v0.3-37): the investigation ends with the "Investigation ended (from recorder - End Investigation)" step, the report is written again in place, later events of that conversation are ignored, the next prompt starts a new investigation | `RecorderServiceTest.testMarkAsFinished` |
 | R-22 | SessionEnd reasons shown as sent ("Investigation ended (SessionEnd - prompt_input_exit)", unknown values unchanged); a SessionEnd of another conversation changes nothing; FINISHED when Claude had answered | `RecorderServiceTest.testSessionEndReasonAsSent` |
 | R-15 (v0.3-28) | /clear (SessionEnd) ends the investigation: "Investigation ended (SessionEnd - clear)", ENDED as Claude never answered, the report written, later events of that conversation ignored | `RecorderServiceTest.testSessionEndEndsTheInvestigation` |
 | R-06 (v0.3-28) | A prompt from another conversation starts a new investigation and leaves the last one as written at Claude's answer, with no "ended" step | `RecorderServiceTest.testReplyContinuesAndAnotherConversationStartsANewOne` |
@@ -136,5 +153,32 @@ the recorder uses).
 ## Checked by hand (not automated yet)
 
 The dialog itself, the notification texts, and Claude Code actually sending hooks after setup. Steps:
-`docs/handoff.md`, "Manual check of Set Up Claude Code". The UI suite (Starter + Driver) will take over the dialog
+`docs/handoff.md`, "Manual check of Set Up Agent Recording (Claude Code)". The UI suite (Starter + Driver) will take over the dialog
 and menu parts.
+
+## By hand for v0.3-38: IntelliJ 2026.3 and router mode
+
+- **Two IntelliJ versions.** `gradlew runIde` opens 2026.2.5, `gradlew runIde263` opens 2026.3, each with its own
+  sandbox (set up the MCP server and Set Up Agent Recording in each). Run the test prompt below in both. Check: the
+  badge, the Markdown answer, End investigation, Open report, the separate window (minimize, maximize, taskbar).
+- **Router mode (REC-87).** IntelliJ 2026.2+ can hide the debugger tools behind one tool, `execute_tool` (Settings |
+  Tools | MCP Server, Exposed Tools: debugger tools "Router-only"). With it on, the recorder may see every debugger call
+  as `execute_tool`. To find out what it receives: turn on the registry key `agent.debug.recorder.capture.hooks`
+  (Help > Find Action > Registry), run the test prompt, and look at `debug-reports/capture/claude-hooks-<date>.jsonl`
+  (it holds project paths: keep it inside the team). Then turn both off again.
+
+## Test prompt for a run by hand (2 Dec 2026)
+
+The demo's orders are `ORD-1001` and `ORD-1002`, and the app's port comes from its configuration (8085 in Ayan's
+setup), so the prompt names neither a bare `1001` nor a port:
+
+```
+In this project, find out why confirming order ORD-1001 fails and the order stays unconfirmed. Use only IntelliJ IDEA's debugger tools for debugging and do everything yourself, without asking me anything:
+1. Set line breakpoints where you think the confirmation fails.
+2. Start the run configuration DebuggingDemoApplication in debug mode. Read the port it listens on from its console.
+3. Send the failing request yourself in the background so it doesn't block you: POST /api/orders/ORD-1001/confirm on that port.
+4. At each pause, read the variables of the top frame, then resume.
+5. When the request has finished, explain the root cause, with the class, line and variable values that show it. Don't modify any code.
+6. Clean up: remove the breakpoints you set and stop the debug session.
+```
+

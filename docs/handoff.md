@@ -32,16 +32,16 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
   `agentDebugRecorder.xml` (not roaming). It answers 204 at once, then gives the payload to the recorder of the project
   whose folder contains the payload's `cwd`. A payload from a folder that isn't open is dropped (D2). If the saved port
   is taken at start, it uses another and the startup activity offers to update the Claude Code setup.
-- `setup/*` (new in v0.3): **Set Up Claude Code** writes the recorder's hooks into `<project>/.claude/settings.local.json`
-  after a preview; **Remove Claude Code Setup** takes only ours out. Decisions and design:
+- `setup/*` (new in v0.3): **Set Up Agent Recording (Claude Code)** writes the recorder's hooks into `<project>/.claude/settings.local.json`
+  after a preview; **Remove Agent Recording Setup (Claude Code)** takes only ours out. Decisions and design:
   `docs/research/agent-setup.md`. Pure parts (`StrictJson`, `ClaudeHookSettings`, `SettingsFile`, `GitExclude`) are
   unit-tested; `ClaudeSetupFlow` runs file work in background tasks and the dialog on the UI thread.
 - `hooks/HookConfig`: the wanted hook entries, five events, tool hooks only for IntelliJ's MCP server
-  (`^mcp__idea__.*` by default). Copy Claude Code Hook Configuration (manual fallback) uses the same entries.
+  (`^(mcp__idea__.*|Bash)$` by default since v0.3-33: IntelliJ's MCP tools and Claude's shell commands). Copy Agent Recording Hooks (Claude Code) (manual fallback) uses the same entries.
 - `recording/RecorderService`: one per project. It turns everything into the shared report events on one background
   thread: the `ActivityStore` for the live view and the `HtmlReportWriter` for the report get the same events.
   Recording starts with your prompt to Claude Code and writes the report at each answer of Claude, with the program's
-  status; a reply in the same Claude conversation continues it, SessionEnd or Mark as Finished ends it (v0.3-28, REC-62). Raw hook payloads go to
+  status; a reply in the same Claude conversation continues it, SessionEnd or End Investigation (Mark as Finished until v0.3-37) ends it (v0.3-28, REC-62). Raw hook payloads go to
   `debug-reports/capture/claude-hooks-<date>.jsonl` (to be off by default in v0.3: D3).
 - `ui/ActivityPanel`: JCEF page from `ActivityApp.shell`, updated with `ActivityApp.update` when the store changes.
 - Format rules taken from the report module: a pause is a `STOP` step "Paused at Class.method:line" with `Thread:` and
@@ -59,6 +59,10 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 
 ## 4. Done
 
+- 2 Dec: v0.3-32, the debugging skill (REC-66): `setup/DebugSkill` (template `resources/claude/intellij-debugging/SKILL.md`),
+  written by Set Up Agent Recording (Claude Code), removed by Remove; settings page `settings/RecorderSettingsConfigurable`
+  (Tools > Agent Debug Recorder), values in `ClaudeSetupState`. Paste markers out of prompts (REC-67).
+
 - 2 Dec: v0.3-31, IntelliJ's launch pipeline visible (REC-65): `recording/LaunchActivityTracker` (plain Java) and the
   `launch` listeners (ExecutionListener, ProjectTaskListener, DumbModeListener in plugin.xml). Passive. Research and the
   two timeouts: docs/research/launch-timeout.md.
@@ -66,7 +70,7 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 - 2 Dec: CI/CD (REC-64): `.github/workflows/build.yml` tests on Windows and builds the zip for every push to `main` or
   `work/**`, and creates a pre-release on `main`; `release.yml` removed. Commands: docs/local-commands.md, 5 and 6.
 
-- 1 Dec: v0.3 drop 1 built (BUILD SUCCESSFUL) and Set Up Claude Code checked by hand, steps 1–4 (hook received at
+- 1 Dec: v0.3 drop 1 built (BUILD SUCCESSFUL) and Set Up Agent Recording (Claude Code) checked by hand, steps 1–4 (hook received at
   02:14:25). Step 5 (Remove) is kept for the end of the next round, so the setup stays in place.
 - 1 Dec: rerun of scenario 1 with the new setup; its report (`BatchDiscountApp-v2.html`) showed ten defects, all
   fixed in drop 2 (REC-26).
@@ -84,7 +88,7 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 
 **v0.3-16: the agent's lifecycle** (docs/research/agent-lifecycle.md). New hooks SessionEnd, StopFailure, Notification;
 `AgentLifecycle` (reducer), `RecorderService.agentLifecycle()`/`finishAfterAgent()`, status line in activity-app.js,
-startup offers to update old setups. To check: Set Up Claude Code again (or accept the update), restart Claude, run
+startup offers to update old setups. To check: Set Up Agent Recording (Claude Code) again (or accept the update), restart Claude, run
 the BatchDiscountApp prompt, then `/clear` while the program is still paused: the live view shows SESSION ENDED and the
 recording ends when the program ends. Esc: not detected (no mod, Ayan 17:00).
 
@@ -126,7 +130,7 @@ variables in Spring Boot.
 
 **v0.3-10 (`agent-debug-recorder-v0.3-10.zip`), from the 1 Dec 10:49 run of v0.3-9.** That run confirmed the JVM
 route (method, frames, variables), the merge of breakpoint changes into the agent's call, the late-launch line and
-Remove Claude Code Setup (file left as `{}`).
+Remove Agent Recording Setup (Claude Code) (file left as `{}`).
 - Plain values for BigDecimal, BigInteger, boxed primitives and enums (`KnownValues`, REC-36).
 - "Relocated line breakpoint to …" for a moved breakpoint (REC-37).
 - Every breakpoint at start, by kind, disabled marked (REC-38): IntelliJ's own exception breakpoints now show.
@@ -168,7 +172,7 @@ rules.**
 
 | Defect (rerun report) | Fix |
 |---|---|
-| No conclusion; "Recording ended … 30 seconds" | The `Stop` hook's `last_assistant_message` is the conclusion (at most 4000 characters, cut text says how much), outcome Finished. If a debug session is still running, the end waits for it or for the quiet period |
+| No conclusion; "Recording ended … 30 seconds" | The `Stop` hook's `last_assistant_message` is the conclusion (at most 20 000 characters since v0.3-38e, 4000 before; cut at a line end, never inside a code block, and the cut text says how much), outcome Finished. If a debug session is still running, the end waits for it or for the quiet period |
 | Eclipse statements ("After it finishes…", "the agent passes it") and Eclipse labels in the diagram | Mode `RECORDED` wording in `ActivityPage` and `activity-app.js` (`report/ORIGIN.md`) |
 | Method `unknown` (`BatchPricingService.unknown:12`) | Named by the running JVM through the Java plugin's public debugger interface (`DebugSessionWatcher` extension point, `JvmPauseWatcher`); if not available, from the Java code (`FrameNamer`, `JavaFrameNamer`); otherwise the step says why. A "Method: …, from …" line on every pause; the debugger's frame text is kept as a technical line. Research: `docs/research/pause-method-name.md` |
 | Thread `"main"@1 in group "main": RUNNING` | Shown as `main` |
@@ -179,15 +183,35 @@ rules.**
 | Steps in the order results came back | Running from `PreToolUse`, completed by the result |
 | Effort not shown | From `effort.level`, shown with the request |
 
+Naming (v0.3-34, REC-72): the recording, report and live view never name the agent bare: "agent (Claude)" /
+"Agent (Claude)", built from `Steps.AGENT` / `AGENT_TITLE` (`Steps.agentName(HOOK_CLIENT)`) in Java and `agT()` /
+`AgT()` in the page. Another agent later: give its client name to `agentName` and the text follows. Claude Code's own
+names (its settings files, `/mcp`) stay as they are. The setup actions (v0.3-35, REC-73) say what is set up and for
+which agent: Set Up Agent Recording (Claude Code), Remove Agent Recording Setup (Claude Code), Copy Agent Recording
+Hooks (Claude Code); the dialog's first line says Claude Code itself is not changed. The skill's marker became
+"(Set Up Agent Recording)"; `DebugSkill` still treats the older "(Set Up Claude Code)" marker as ours.
+
+Live view buttons (v0.3-38, REC-82, REC-86): the page calls IntelliJ through `window.adAction`, a `JBCefJSQuery` in
+`ui/ActivityPanel` ("endInvestigation", "openReport", "copyReportPath"; others ignored). Open report uses the report the
+recorder wrote at the agent's answer (`RecorderService.currentReport()`) until the store has it. The separate window is a
+`FrameWrapper` (`ui/LiveViewWindow`): minimize, maximize, taskbar button, maximized the first time.
+
+Icons (v0.3-36/37, REC-76, REC-79): our own recording-card icon (`AgentDebugRecorderIcons`, files in
+`src/main/resources/icons`, New UI ones under `icons/expui/toolwindow` through `AgentDebugRecorderIconMappings.json`).
+The tool window button always has the red dot; while recording it also has IntelliJ's green "running" badge
+(`ui/ToolWindowIcon`, started by `RecorderStartupActivity`). The live view's editor tab gets the icon from
+`RecordingFileIconProvider`. IntelliJ still tries to reopen that tab after a restart; no public API prevents it
+(REC-81).
+
 Recording rules (v0.3-25, Ayan 1 Dec: "Claude starts, we start; Claude answers, we stop"): your prompt starts a
-recording; each answer of Claude (Stop) writes the report, in place, with "When Claude answered: program ..." as its
+recording; each answer of Claude (Stop) writes the report, in place, with "When the agent (Claude) answered: program ..." as its
 last step; a reply in the same conversation (hook `session_id`) continues it; a prompt from another conversation starts
 a new one; debugging without a prompt is not recorded. A call with no reply for 5 minutes is closed as "outcome unknown"; a
 conversation with no debugging writes no report; only explicit signals end an investigation (v0.3-28, REC-62): Claude Code's
-SessionEnd ("Investigation ended (SessionEnd - clear)", the reason as sent) and Mark as Finished ("Investigation ended
-(from recorder - Mark as Finished)"); the report is written once more, FINISHED if Claude answered, ENDED if not. A
+SessionEnd ("Investigation ended (SessionEnd - clear)", the reason as sent) and End Investigation ("Investigation ended
+(from recorder - End Investigation)"; "Mark as Finished" before v0.3-38); the report is written once more, FINISHED if Claude answered, ENDED if not. A
 prompt from another conversation without a SessionEnd only starts a new investigation; the last one stays as written at
-Claude's answer. Until it ends, a report says CLAUDE ANSWERED, not FINISHED (REC-60); raw capture off by default (registry key
+Claude's answer. Until it ends, a report says AGENT (CLAUDE) ANSWERED (CLAUDE ANSWERED before v0.3-34), not FINISHED (REC-60); raw capture off by default (registry key
 `agent.debug.recorder.capture.hooks`). The values are in `RecordingLimits`. Closing the project does not wait (D11):
 the report is as written at Claude's last answer.
 
@@ -198,7 +222,7 @@ To check:
 2. `runIde`, then scenario 1's prompt in the sandbox terminal. In the report: the agent's conclusion, Finished, pause
    at `BatchPricingService.price:12` with the line "Method: price, from the running program (JVM)", thread `main`, the failed WAIT_FOR_PAUSE
    with its error, steps in call order, Effort shown, no "Eclipse" anywhere.
-3. Then step 5 of the setup check (Remove Claude Code Setup), and the rest of v0.3: receiver hardening (D10), editor-tab
+3. Then step 5 of the setup check (Remove Agent Recording Setup (Claude Code)), and the rest of v0.3: receiver hardening (D10), editor-tab
    live view and status strip (REC-22, REC-17), the UI test suite, Playwright limited to Chromium.
 
 ### On another machine
@@ -206,7 +230,7 @@ To check:
 - JDK 25 on `JAVA_HOME`. Clone this repository and `agentic-debugging-demo-applications`.
 - `runIde` (`docs/local-commands.md` 1). The first run downloads Gradle and IntelliJ IDEA; the first browser test run
   downloads Chromium.
-- The sandbox, its MCP setup and the receiver's port and token are per machine: run Set Up Claude Code there.
+- The sandbox, its MCP setup and the receiver's port and token are per machine: run Set Up Agent Recording (Claude Code) there.
 
 ## 6. Not checked by the assistant
 

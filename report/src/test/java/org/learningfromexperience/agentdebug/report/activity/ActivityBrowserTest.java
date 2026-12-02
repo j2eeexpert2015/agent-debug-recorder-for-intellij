@@ -390,16 +390,16 @@ class ActivityBrowserTest {
                 i.analysis(), i.skill(), i.model(), i.effort());
     }
 
-    /** A message as the recorder writes it ("Message: from Claude, ..." or "Message: from you, ..."). */
+    /** A message as the recorder writes it since v0.3-34 ("Message: from agent (Claude), ..." or "Message: from you, ..."). */
     private static ActivityStore.Step messageStep(boolean fromClaude, String text, String status, String kind) {
         return messageStep(fromClaude, text, status, kind, "2026-11-30T17:25:10Z");
     }
 
     /** The same, at the given time (the live view only lets a message glow for two minutes after it). */
     private static ActivityStore.Step messageStep(boolean fromClaude, String text, String status, String kind, String at) {
-        return new ActivityStore.Step("OTHER", (fromClaude ? "Claude: " : "You: ") + text, status,
-                List.of(text, ReportFormat.TECHNICAL_DETAILS, "Message: " + (fromClaude ? "from Claude, " : "from you, ") + kind,
-                        "Source: agent hook, sent by Claude Code"), 0, at, at);
+        return new ActivityStore.Step("OTHER", (fromClaude ? "Agent (Claude): " : "You: ") + text, status,
+                List.of(text, ReportFormat.TECHNICAL_DETAILS, "Message: " + (fromClaude ? "from agent (Claude), " : "from you, ") + kind,
+                        "Source: agent hook, sent by the agent (Claude)"), 0, at, at);
     }
 
     private static Page liveView(List<String> problems, ActivityStore.Investigation inv) {
@@ -414,9 +414,9 @@ class ActivityBrowserTest {
     @DisplayName("BR-08: the status line says who has to act, from the newest message; never 'working' for ever")
     void agentLifecycleStatus() {
         Object[][] cases = {
-                {messageStep(true, "Please send the request.", "INFO", "Claude's answer, waiting for you"), "YOUR TURN"},
-                {messageStep(true, "Claude needs your permission to use Bash", "INFO", "Claude asks for your permission"), "NEEDS YOU"},
-                {messageStep(true, "The turn ended with an API error: rate_limit.", "FAILED", "Claude's turn failed"), "TURN FAILED"},
+                {messageStep(true, "Please send the request.", "INFO", "answer, waiting for you"), "AGENT (CLAUDE) ANSWERED"},
+                {messageStep(true, "Claude needs your permission to use Bash", "INFO", "asks for your permission"), "NEEDS YOU"},
+                {messageStep(true, "The turn ended with an API error: rate_limit.", "FAILED", "turn failed"), "TURN FAILED"},
                 {messageStep(false, "done, I sent it", "INFO", "your reply"), "AGENT WORKING"},
                 {null, "NO ACTIVITY"}};   // the steps are from 30 Nov: long without any event
         for (Object[] c : cases) {
@@ -443,7 +443,7 @@ class ActivityBrowserTest {
                 List.of("No breakpoints.", ReportFormat.TECHNICAL_DETAILS, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"),
                 0, "2026-11-30T17:23:05Z", "2026-11-30T17:23:05Z"));
         String justNow = java.time.Instant.now().toString(); // the newest message glows only for two minutes
-        steps.add(messageStep(true, "Please send the request and tell me.", "INFO", "Claude's answer, waiting for you", justNow));
+        steps.add(messageStep(true, "Please send the request and tell me.", "INFO", "answer, waiting for you", justNow));
         ActivityStore.Investigation inv = new ActivityStore.Investigation(base.id(), base.mode(), base.client(), base.request(),
                 base.requestExact(), base.startedAt(), steps, base.droppedSteps(), null, null, base.cleanup(), base.reportFile(),
                 null, ActivityStore.PROGRAM_RUNNING, null, base.lastActivity(), base.analysis(), base.skill(), base.model(), base.effort());
@@ -451,7 +451,7 @@ class ActivityBrowserTest {
         Page live = liveView(problems, inv);
         try {
             live.click(tab("Timeline"));
-            assertEquals(List.of("cv y|YOU", "cv c glow|CLAUDE"), live.evaluate("() => Array.from(document.querySelectorAll('#dbg tr.cv'))"
+            assertEquals(List.of("cv y|YOU", "cv c glow|AGENT"), live.evaluate("() => Array.from(document.querySelectorAll('#dbg tr.cv'))"
                     + ".map(r => r.className.trim() + '|' + r.querySelector('.st').textContent)"));
             assertEquals("Please send the request and tell me.", live.evaluate("() => document.querySelector('#dbg tr.cv.c .msg').textContent"));
             assertEquals("rgb(220, 38, 38)", live.evaluate("() => getComputedStyle(document.querySelector('#dbg tr.cv.c .st')).backgroundColor"));
@@ -460,13 +460,13 @@ class ActivityBrowserTest {
                     "INFO is cyan, not grey");
             assertEquals(Boolean.TRUE, live.evaluate("() => /waiting for you/.test(document.querySelector('#dbg tr.cv.glow .cvh').textContent)"));
             assertEquals(0, ((Number) live.evaluate("() => Array.from(document.querySelectorAll('#logsc li .m'))"
-                    + ".filter(e => /^(You|Claude):/.test(e.textContent)).length")).intValue(), "messages are not calls in the call log");
+                    + ".filter(e => /^(You|Agent \\(Claude\\)):/.test(e.textContent)).length")).intValue(), "messages are not calls in the call log");
             assertEquals(List.of(), problems);
         } finally {
             live.close();
         }
         // the saved report: the same colours and tags, nothing glows (Claude's answer at its time, before the finish)
-        steps.set(steps.size() - 1, messageStep(true, "Please send the request and tell me.", "INFO", "Claude's answer, waiting for you"));
+        steps.set(steps.size() - 1, messageStep(true, "Please send the request and tell me.", "INFO", "answer, waiting for you"));
         Page report = page(problems);
         try {
             report.setContent(ActivityApp.report(new ActivityStore.Investigation(inv.id(), inv.mode(), inv.client(), inv.request(),
@@ -499,11 +499,11 @@ class ActivityBrowserTest {
     }
 
     @Test
-    @DisplayName("BR-11: a report says CLAUDE ANSWERED until it is finished; YOUR TURN stops blinking once something newer happens; the late-launch line shows in the Timeline")
+    @DisplayName("BR-11: a report says AGENT (CLAUDE) ANSWERED until it is finished; the live AGENT (CLAUDE) ANSWERED stops blinking once something newer happens; the late-launch line shows in the Timeline")
     void claudeAnsweredAndLateLaunch() {
-        ActivityStore.Step answer = messageStep(true, "I could not start it.", "INFO", "Claude's answer, waiting for you");
+        ActivityStore.Step answer = messageStep(true, "I could not start it.", "INFO", "answer, waiting for you");
         ActivityStore.Step late = observed("Debug session started: App",
-                "Started 223 s after Claude's launch call for it timed out.", "2026-11-30T17:25:20Z");
+                "Started 223 s after the launch call from the agent (Claude) timed out.", "2026-11-30T17:25:20Z");
         ActivityStore.Step end = new ActivityStore.Step("OTHER", "Investigation ended (from recorder - Mark as Finished)", "INFO",
                 List.of("The investigation ended here.", ReportFormat.TECHNICAL_DETAILS, "Source: Agent Debug Recorder"), 0,
                 "2026-11-30T17:26:00Z", "2026-11-30T17:26:00Z");
@@ -512,13 +512,13 @@ class ActivityBrowserTest {
         try {
             page.setContent(ActivityApp.report(with(List.of(answer), true), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
             String top = (String) page.evaluate("() => document.getElementById('top').innerText");
-            assertTrue(top.contains("CLAUDE ANSWERED") && !top.contains("FINISHED"), "written at Claude's answer: " + top);
+            assertTrue(top.contains("AGENT (CLAUDE) ANSWERED") && !top.contains("FINISHED"), "written at Claude's answer: " + top);
             page.setContent(ActivityApp.report(with(List.of(answer, late, end), true), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
             top = (String) page.evaluate("() => document.getElementById('top').innerText");
-            assertTrue(top.contains("FINISHED") && !top.contains("CLAUDE ANSWERED"), "finished: " + top);
+            assertTrue(top.contains("FINISHED") && !top.contains("ANSWERED"), "finished: " + top);
             page.click(tab("Timeline"));
             assertEquals(Boolean.TRUE, page.evaluate("() => Array.from(document.querySelectorAll('#dbg tr')).some(r => "
-                    + "r.innerText.includes('Debug session started: App') && r.innerText.includes('223 s after Claude\\'s launch call for it timed out'))"),
+                    + "r.innerText.includes('Debug session started: App') && r.innerText.includes('223 s after the launch call from the agent (Claude) timed out'))"),
                     "the late-launch line under the step");
             assertEquals(List.of(), problems);
         } finally {
@@ -526,21 +526,21 @@ class ActivityBrowserTest {
         }
         // live: Claude's answer blinks while it is the newest thing, and stops once something newer happens
         java.time.Instant now = java.time.Instant.now();
-        ActivityStore.Step recentAnswer = messageStep(true, "I could not start it.", "INFO", "Claude's answer, waiting for you",
+        ActivityStore.Step recentAnswer = messageStep(true, "I could not start it.", "INFO", "answer, waiting for you",
                 now.minusSeconds(30).toString());
         ActivityStore.Step recentLate = observed("Debug session started: App",
-                "Started 223 s after Claude's launch call for it timed out.", now.minusSeconds(5).toString());
+                "Started 223 s after the launch call from the agent (Claude) timed out.", now.minusSeconds(5).toString());
         Page blinking = liveView(problems, with(List.of(recentAnswer), false));
         try {
             assertEquals(1, ((Number) blinking.evaluate("() => document.querySelectorAll('.nowbar .chip .ldot').length")).intValue(),
-                    "YOUR TURN blinks while Claude's answer is the newest thing");
+                    "AGENT (CLAUDE) ANSWERED blinks while the answer is the newest thing");
         } finally {
             blinking.close();
         }
         Page live = liveView(problems, with(List.of(recentAnswer, recentLate), false));
         try {
             String top = (String) live.evaluate("() => document.getElementById('top').innerText");
-            assertTrue(top.contains("YOUR TURN"), top);
+            assertTrue(top.contains("AGENT (CLAUDE) ANSWERED") && !top.contains("YOUR TURN"), top);
             assertEquals(0, ((Number) live.evaluate("() => document.querySelectorAll('.nowbar .chip .ldot').length")).intValue(),
                     "no blinking once something newer than Claude's message happened");
             assertEquals(0, ((Number) live.evaluate("() => document.querySelectorAll('#dbg tr.cv.glow').length")).intValue());
@@ -594,6 +594,7 @@ class ActivityBrowserTest {
                 "Linked to the launch by IntelliJ's execution id.", t, "Activity: build", src), 218_000,
                 now.minusSeconds(68).toString(), now.plusSeconds(150).toString()));
         steps.add(new ActivityStore.Step("LAUNCH", "Debug session started: App", "OK", List.of("Session: App",
+                // the wording before v0.3-34, as older reports have it: still shown
                 "Started 3 min 2 s after Claude's launch call for it timed out.", t, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"),
                 0, now.plusSeconds(155).toString(), now.plusSeconds(155).toString()));
         return steps;
@@ -608,7 +609,7 @@ class ActivityBrowserTest {
         try {
             assertEquals(Boolean.TRUE, live.evaluate("() => document.querySelector('.nowbar .chip').innerText.includes('BUILDING')"));
             String rows = (String) live.evaluate("() => document.querySelector('#nowh .lrows').innerText");
-            for (String part : List.of("Claude", "Waiting for the launch result", "IntelliJ", "Launch scheduled", "not started yet",
+            for (String part : List.of("Agent (Claude)", "Waiting for the launch result", "IntelliJ", "Launch scheduled", "not started yet",
                     "Build", "Running for", "no further progress reported", "Debugger", "Not started yet"))
                 assertTrue(rows.contains(part), part + " in: " + rows);
         } finally {
@@ -638,5 +639,215 @@ class ActivityBrowserTest {
         } finally {
             report.close();
         }
+    }
+
+    @Test
+    @DisplayName("BR-14: a running shell command is SHELL, not an MCP message; Claude's answer shows as the Conclusion while the investigation is open; the tab row wraps")
+    void shellAndLiveConclusion() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        ActivityStore.Step shell = new ActivityStore.Step("OTHER", "Shell: curl -s http://localhost:8080/", "RUNNING", List.of(), -1,
+                now.minusSeconds(40).toString(), null);
+        Page live = liveView(problems, with(List.of(shell), false));
+        try {
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.querySelector('.nowbar .chip').innerText.includes('SHELL')"));
+            assertTrue(((String) live.evaluate("() => document.querySelector('.nowbar').innerText")).contains("curl -s http://localhost:8080/"));
+            assertEquals(Boolean.FALSE, live.evaluate("() => document.getElementById('p1log').innerText.includes('Shell:')"),
+                    "not an MCP message in the call log");
+            assertEquals(Boolean.FALSE, live.evaluate("() => document.getElementById('n-mcp').classList.contains('busy')"),
+                    "the MCP server is not busy with a shell command");
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.getElementById('n-agent').classList.contains('busy')"));
+            // v0.3-38a: on failure, say which rules for the tab row the page has (it failed once on Ayan's machine and not here)
+            String why = (String) live.evaluate("() => { var out = []; for (const sh of document.styleSheets) { var n = 0;"
+                    + " for (const r of sh.cssRules) { n++; if (r.cssText.indexOf('avtabs') >= 0) out.push(r.cssText.slice(0, 160)); }"
+                    + " out.push('rules: ' + n); } out.push('width: ' + innerWidth + ', body: ' + document.body.className); return out.join(' || '); }");
+            assertEquals("wrap", live.evaluate("() => getComputedStyle(document.querySelector('#avbar .avtabs')).flexWrap"), why);
+        } finally {
+            live.close();
+        }
+        ActivityStore.Step answer = messageStep(true, "The order ORD-1001 is confirmed twice.", "INFO", "answer, waiting for you",
+                now.minusSeconds(5).toString());
+        Page answered = liveView(problems, with(List.of(answer), false));
+        try {
+            answered.click(tab("Conclusion"));
+            String conclusion = (String) answered.evaluate("() => document.getElementById('cc').innerText");
+            assertTrue(conclusion.contains("The order ORD-1001 is confirmed twice."), conclusion);
+            assertTrue(conclusion.contains("The investigation is still open"), conclusion);
+            assertTrue(conclusion.contains("Answer of the agent (Claude) at"), conclusion);
+            assertEquals(List.of(), problems);
+        } finally {
+            answered.close();
+        }
+    }
+
+    @Test
+    @DisplayName("BR-15: the page names the agent as 'agent (Claude)', never bare, also for a report written before v0.3-34")
+    void agentNamedWithBrackets() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        // before v0.3-34 the recorder wrote "Claude: ..." and "Message: from Claude, Claude's answer, waiting for you"
+        ActivityStore.Step old = new ActivityStore.Step("OTHER", "Claude: Please send the request.", "INFO",
+                List.of("Please send the request.", ReportFormat.TECHNICAL_DETAILS, "Message: from Claude, Claude's answer, waiting for you",
+                        "Source: agent hook, sent by Claude Code"), 0, now.minusSeconds(5).toString(), now.minusSeconds(5).toString());
+        for (ActivityStore.Step answer : List.of(old,
+                messageStep(true, "Please send the request.", "INFO", "answer, waiting for you", now.minusSeconds(5).toString()))) {
+            Page live = liveView(problems, with(List.of(answer), false));
+            try {
+                String top = (String) live.evaluate("() => document.getElementById('top').innerText");
+                assertTrue(top.contains("AGENT (CLAUDE) ANSWERED") && top.contains("Agent (Claude) answered at"), top);
+                live.click(tab("Timeline"));
+                String timeline = (String) live.evaluate("() => document.getElementById('dbg').textContent");
+                assertTrue(timeline.contains("Agent (Claude) \u2192 you"), timeline);
+                assertEquals(List.of(), problems);
+            } finally {
+                live.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("BR-16: nothing is remembered: a page opens in Tabs on Timeline whatever was chosen before, and a new investigation goes back to it")
+    void nothingRemembered() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        Page live = liveView(problems, with(List.of(messageStep(true, "Done.", "INFO", "answer, waiting for you", now.minusSeconds(5).toString())), false));
+        try {
+            live.evaluate("() => { try { localStorage.setItem('adView', 'page'); localStorage.setItem('adTab', 'cc'); } catch (e) {} }");
+            live.click(tab("Conclusion"));
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.body.classList.contains('av-cc')"));
+            // the next investigation (another id) starts on Timeline again
+            ActivityStore.Investigation base = with(List.of(), false);
+            ActivityStore.Investigation next = new ActivityStore.Investigation("bbbb1111-2222-3333-4444-555566667777", base.mode(),
+                    base.client(), base.request(), base.requestExact(), base.startedAt(), base.steps(), base.droppedSteps(), null, null,
+                    base.cleanup(), base.reportFile(), null, base.program(), null, base.lastActivity(), base.analysis(), base.skill(),
+                    base.model(), base.effort());
+            live.addScriptTag(new Page.AddScriptTagOptions().setContent(ActivityApp.update(next, 0, ZONE)));
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.body.classList.contains('av') && document.body.classList.contains('av-tl')"));
+        } finally {
+            live.close();
+        }
+        Page again = liveView(problems, with(List.of(), false));
+        try {
+            assertEquals(Boolean.TRUE, again.evaluate("() => document.body.classList.contains('av') && document.body.classList.contains('av-tl')"),
+                    "a stored choice from before v0.3-36 is ignored");
+            assertEquals(List.of(), problems);
+        } finally {
+            again.close();
+        }
+    }
+
+    @Test
+    @DisplayName("BR-17: a long message folds at 8 whole lines with 'show all', opens and folds again; a short one has no button")
+    void longMessageFolds() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        String longText = String.join("\n", java.util.Collections.nCopies(14, "The cause is the audit call that marks the transaction rollback-only."));
+        Page live = liveView(problems, with(List.of(
+                messageStep(false, "Short prompt", "INFO", "your prompt", now.minusSeconds(60).toString()),
+                messageStep(true, longText, "INFO", "answer, waiting for you", now.minusSeconds(5).toString())), false));
+        try {
+            String q = "() => Array.from(document.querySelectorAll('#p2b tr.cv')).map(r => r.querySelector('.msg').className"
+                    + " + '|' + (r.querySelector('.mm') ? r.querySelector('.mm').textContent : '-'))";
+            assertEquals(List.of("msg|-", "msg clip|show all \u25be"), live.evaluate(q));
+            Number shown = (Number) live.evaluate("() => document.querySelectorAll('#p2b .msg.clip .mt')[0].clientHeight");
+            Number line = (Number) live.evaluate("() => parseFloat(getComputedStyle(document.querySelector('#p2b .mt')).lineHeight)");
+            assertEquals(8 * line.doubleValue(), shown.doubleValue(), 1.0, "exactly 8 lines, no part of a 9th");
+            live.click("#p2b .mm");
+            assertEquals(List.of("msg|-", "msg|show less \u25b4"), live.evaluate(q));
+            live.waitForTimeout(1500);   // stays open across the live view's redraws
+            assertEquals(List.of("msg|-", "msg|show less \u25b4"), live.evaluate(q));
+            live.click("#p2b .mm");
+            assertEquals(List.of("msg|-", "msg clip|show all \u25be"), live.evaluate(q));
+            assertEquals(List.of(), problems);
+        } finally {
+            live.close();
+        }
+    }
+
+    /** The investigation with a report file, as IntelliJ's live view gives it once the report is written (v0.3-38). */
+    private static ActivityStore.Investigation withReportFile(ActivityStore.Investigation b, String file) {
+        return new ActivityStore.Investigation(b.id(), b.mode(), b.client(), b.request(), b.requestExact(), b.startedAt(),
+                b.steps(), b.droppedSteps(), b.outcome(), b.conclusion(), b.cleanup(), file, b.finishedAt(), b.program(),
+                b.programWhere(), b.lastActivity(), b.analysis(), b.skill(), b.model(), b.effort());
+    }
+
+    @Test
+    @DisplayName("BR-18: IntelliJ's live view: the agent's answer as Markdown (bubble and Conclusion, whole), your prompt as text; Open report and End investigation buttons reach IntelliJ; none in a saved report")
+    void markdownAndLiveButtons() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        String answer = "## Root cause\n\nThe **audit** call in `AuditService` rolls back.\n\n| Pause | Line |\n|---|---|\n| 1 | 29 |\n\nLast line <script>x</script>";
+        ActivityStore.Investigation inv = withReportFile(with(List.of(
+                messageStep(false, "Find **why** ORD-1001 fails", "INFO", "your prompt", now.minusSeconds(60).toString()),
+                messageStep(true, answer, "INFO", "answer, waiting for you", now.minusSeconds(5).toString())), false),
+                "C:/demo/debug-reports/DebuggingDemoApplication-v1.html");
+        Page live = page(problems);
+        try {
+            live.setContent(ActivityApp.shell(false));
+            live.addScriptTag(new Page.AddScriptTagOptions().setContent(
+                    "window.__calls=[];window.adAction=function(n){window.__calls.push(n);return '';};" + ActivityApp.update(inv, 0, ZONE)));
+            String bubbles = (String) live.evaluate("() => Array.from(document.querySelectorAll('#p2b tr.cv .mt')).map(m => m.innerHTML).join('|||')");
+            String[] parts = bubbles.split("\\|\\|\\|");
+            assertTrue(parts[0].contains("**why**") && !parts[0].contains("<b>"), "your prompt stays text: " + parts[0]);
+            assertTrue(parts[1].contains("<h4>Root cause</h4>") && parts[1].contains("<b>audit</b>") && parts[1].contains("<code>AuditService</code>")
+                    && parts[1].contains("<table class=\"mdt\">") && !parts[1].contains("<script>"), "the answer as Markdown: " + parts[1]);
+            live.click(tab("Conclusion"));
+            String conclusion = (String) live.evaluate("() => document.getElementById('cc').innerText");
+            assertTrue(conclusion.contains("Root cause") && conclusion.contains("Last line"), "the whole answer, not its first line: " + conclusion);
+            String top = (String) live.evaluate("() => document.getElementById('top').innerText");
+            assertTrue(top.contains("Open report") && top.contains("End investigation"), top);
+            live.click("#top .ijb >> text=Open report");
+            live.click("#top .ijb.end");
+            assertEquals(List.of("openReport", "endInvestigation"), live.evaluate("() => window.__calls"));
+            assertEquals(List.of(), problems);
+        } finally {
+            live.close();
+        }
+        Page report = page(problems);
+        try {
+            report.setContent(ActivityApp.report(investigation(true), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            assertEquals(0, ((Number) report.evaluate("() => document.querySelectorAll('.ijb').length")).intValue(),
+                    "a saved report has no IntelliJ buttons");
+            assertEquals(List.of(), problems);
+        } finally {
+            report.close();
+        }
+    }
+
+    private static ActivityStore.Investigation steps(int count, java.time.Instant now) {
+        List<ActivityStore.Step> list = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            java.time.Instant t = now.minusSeconds(400 - i * 4L);
+            list.add(new ActivityStore.Step("OTHER", "Step " + i, "OK", List.of(), 0, t.toString(), t.plusMillis(50).toString()));
+        }
+        return with(list, false);
+    }
+
+    @Test
+    @DisplayName("BR-19: in Tabs on Timeline a new row scrolls the page to it when you were at the bottom; scrolled up, the page stays; Follow off, never")
+    void timelineFollows() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        for (String mode : List.of("bottom", "up", "off")) {
+            Page live = liveView(problems, steps(40, now));
+            try {
+                live.setViewportSize(1000, 700);
+                live.waitForTimeout(200);
+                if (mode.equals("up")) live.evaluate("() => window.scrollTo(0, 200)");
+                else live.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)");
+                if (mode.equals("off")) live.evaluate("() => { follow = false; }");
+                live.waitForTimeout(200);
+                double before = ((Number) live.evaluate("() => window.scrollY")).doubleValue();
+                live.addScriptTag(new Page.AddScriptTagOptions().setContent(ActivityApp.update(steps(43, now), 0, ZONE)));
+                live.waitForTimeout(1200);
+                double after = ((Number) live.evaluate("() => window.scrollY")).doubleValue();
+                double bottom = ((Number) live.evaluate("() => document.documentElement.scrollHeight - window.innerHeight")).doubleValue();
+                if (mode.equals("bottom")) assertEquals(bottom, after, 2.0, "followed to the new row");
+                else assertEquals(before, after, 2.0, mode + ": the page stays where it was");
+            } finally {
+                live.close();
+            }
+        }
+        assertEquals(List.of(), problems);
     }
 }

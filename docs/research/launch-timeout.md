@@ -73,10 +73,23 @@ through the same project task manager.
 - The same steps in the report; steps still open when the investigation ends are closed as "Still in progress when the
   investigation ended."
 
-## 5. Still open
+## 5. Confirmed in Ayan's run (2 Dec 2026, 10:58, sandbox, v0.3-31)
 
-- Which timer ended Ayan's calls: check `claude mcp get idea` (transport) and a run with a per-server `timeout` in
-  Claude Code's configuration (diagnostic, not a default we ship).
+- `claude mcp get idea`: `Type: http`, URL `http://127.0.0.1:64342/stream`, user config.
+- Claude's launch call asked IntelliJ for `timeout: 90000` and ended after **1 min 0 s** with "The operation timed
+  out.", while IntelliJ's Before launch build was still running (59 s); the build took 1 min 17 s, the session started
+  18 s after the call ended. So the call was ended by **Claude Code's 60 s request limit** for an HTTP server, not by
+  IntelliJ's wait.
+- Nothing failed: IntelliJ went on, Claude checked the debugger status and continued.
+
+Decided (Ayan, 11:00-11:07): Claude Code's limit is not changed by us. The project skill (v0.3-32,
+`.claude/skills/intellij-debugging/SKILL.md`) tells Claude to check the status every 15-20 s for up to N minutes
+(default 3) after a timeout and never to launch twice. Optional, by hand: a per-server `timeout` on the `idea` entry
+(`claude mcp add-json idea "{\"type\":\"http\",\"url\":\"http://127.0.0.1:64342/stream\",\"timeout\":300000}" -s user`)
+for projects whose builds regularly take longer than a minute.
+
+## 6. Still open
+
 - Application readiness (Spring Boot "Started … in N s") is not the debug session; not claimed.
 - Real Before launch builds are not covered by the automatic tests: IntelliJ's test framework skips compiling before a
   run (`ExecutionManagerImpl`: unit test mode). Checked by hand in a run.

@@ -16,7 +16,7 @@ import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupState;
 import java.awt.datatransfer.StringSelection;
 
 /**
- * Copies the Claude Code hook settings for this IDE to the clipboard: the manual fallback to Set Up Claude Code, for
+ * Copies the Claude Code hook settings for this IDE to the clipboard: the manual fallback to Set Up Agent Recording (Claude Code), for
  * when the user prefers to edit the settings file himself. Same entries as the setup writes.
  */
 public final class CopyClaudeHookConfigAction extends DumbAwareAction {

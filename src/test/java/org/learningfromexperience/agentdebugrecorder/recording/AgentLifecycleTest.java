@@ -37,7 +37,7 @@ class AgentLifecycleTest {
         assertEquals("Agent session ended (logged out)", AgentLifecycle.sessionEnded("logout").title());
         assertEquals("Agent session ended (other)", AgentLifecycle.sessionEnded("other").title());
         assertEquals("Agent session ended", AgentLifecycle.sessionEnded(null).title());
-        assertTrue(AgentLifecycle.sessionEnded(null).details().contains("Claude Code did not say why."));
+        assertTrue(AgentLifecycle.sessionEnded(null).details().contains("The agent (Claude) did not say why."));
     }
 
     @Test

@@ -100,6 +100,13 @@ public final class SettingsFile {
         }
     }
 
+    /** Deletes the file if it is still as in {@code expected} (it must have existed); otherwise {@link Changed}. */
+    public static void delete(@NotNull Snapshot expected) throws IOException {
+        Snapshot now = read(expected.path());
+        if (!expected.exists() || !now.exists() || !Arrays.equals(now.digest(), expected.digest())) throw new Changed();
+        Files.delete(expected.path());
+    }
+
     static byte @NotNull [] digest(byte @NotNull [] bytes) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(bytes);

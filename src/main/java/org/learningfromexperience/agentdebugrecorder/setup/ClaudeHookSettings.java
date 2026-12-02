@@ -21,7 +21,7 @@ import java.util.Map;
  * loopback address ({@code 127.0.0.1} or {@code localhost}) with the path {@value HookProtocol#PATH}, and whose headers
  * include {@value HookProtocol#TOKEN_HEADER}. Nothing else is ever changed or removed: other hooks, other products'
  * HTTP hooks (another host, another path), permissions and unknown settings stay as they are, in their order. Entries
- * pasted earlier with Copy Claude Code Hook Configuration match too, so Set Up replaces them instead of doubling them.
+ * pasted earlier with Copy Agent Recording Hooks (Claude Code) match too, so Set Up replaces them instead of doubling them.
  *
  * <p><b>Configure</b> removes our handlers wherever they are, drops matcher groups and event lists that only held
  * ours, then appends one group per event at the end of that event's list. When the file already holds exactly the

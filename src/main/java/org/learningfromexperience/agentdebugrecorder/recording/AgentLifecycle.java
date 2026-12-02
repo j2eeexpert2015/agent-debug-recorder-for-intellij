@@ -75,7 +75,7 @@ final class AgentLifecycle {
         String why = reason == null || reason.isBlank() ? null : REASONS.getOrDefault(reason, reason.replace('_', ' '));
         String title = SESSION_ENDED + (why == null ? "" : " (" + why + ")");
         List<String> details = new ArrayList<>();
-        details.add(why == null ? "Claude Code did not say why." : "Claude Code's reason: " + reason + ".");
+        details.add(why == null ? "The " + Steps.AGENT + " did not say why." : "Reason from the " + Steps.AGENT + ": " + reason + ".");
         details.add("The recorder only listens: the program being debugged, if any, keeps running.");
         return new Change(Kind.SESSION_ENDED, title, false, List.copyOf(details), true);
     }
@@ -94,7 +94,7 @@ final class AgentLifecycle {
         String text = message == null || message.isBlank() ? null : cut(message);
         return switch (type.toLowerCase(Locale.ROOT)) {
             case "permission_prompt" -> new Change(Kind.WAITING_FOR_PERMISSION, WAITING_PERMISSION, false,
-                    text == null ? List.of("Claude Code is asking you before a tool call.") : List.of(text), false);
+                    text == null ? List.of("The " + Steps.AGENT + " is asking you before a tool call.") : List.of(text), false);
             case "idle_prompt" -> new Change(Kind.WAITING_FOR_INPUT, WAITING_INPUT, false,
                     text == null ? List.of("The agent finished about a minute ago and is waiting for you.") : List.of(text),
                     false);

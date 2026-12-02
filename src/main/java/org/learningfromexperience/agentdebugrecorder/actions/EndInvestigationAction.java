@@ -9,16 +9,17 @@ import org.learningfromexperience.agentdebug.report.activity.ActivityStore;
 import org.learningfromexperience.agentdebugrecorder.recording.RecorderService;
 
 /**
- * Mark as Finished (Ayan, 1 Dec 2026 23:10): ends the open investigation now and writes its report one last time, as
- * finished. Only you know when you are done: Claude sends the same signal whether it asks you something or wraps up.
- * Never touches the program or the debugger.
+ * End Investigation (was Mark as Finished, renamed in v0.3-38: Ayan, 2 Dec 16:56, the outcome may be finished or not):
+ * ends the open investigation now and writes its report one last time, FINISHED if the agent answered, ENDED if not.
+ * Only you know when you are done: the agent sends the same signal whether it asks you something or wraps up. Never
+ * touches the agent, the program or the debugger. Also offered as a button inside the live view.
  */
-public final class MarkFinishedAction extends DumbAwareAction {
+public final class EndInvestigationAction extends DumbAwareAction {
 
     @Override
     public void actionPerformed(@NotNull AnActionEvent e) {
         Project project = e.getProject();
-        if (project != null) RecorderService.getInstance(project).markFinished();
+        if (project != null) RecorderService.getInstance(project).endInvestigation();
     }
 
     @Override

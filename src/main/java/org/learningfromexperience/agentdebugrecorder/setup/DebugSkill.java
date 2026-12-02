@@ -1,0 +1,130 @@
+package org.learningfromexperience.agentdebugrecorder.setup;
+
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.HexFormat;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The Claude Code skill Set Up Agent Recording (Claude Code) writes into the project (Ayan, 2 Dec 2026, 11:02-11:07):
+ * {@code .claude/skills/intellij-debugging/SKILL.md}. It tells Claude how to start a debug session with IntelliJ's
+ * debugger tools and how to wait for a slow launch: after a timeout, check the debugger status every 15 to 20 s for up
+ * to N minutes, never launch a second time. N comes from the project's setting (Settings | Tools | Agent Debug
+ * Recorder, or the Set Up dialog), {@link #DEFAULT_MINUTES} when never set. Plain Java, text in and text out.
+ *
+ * <p>Ours or yours: the last line of the file is a marker with a digest of everything above it. A file with the marker
+ * and a matching digest is ours, as we wrote it, and may be updated or removed. A file whose digest no longer matches
+ * was edited by hand and is left alone; a file without the marker is someone else's skill and is left alone too.
+ */
+public final class DebugSkill {
+
+    public static final int DEFAULT_MINUTES = 3, MIN_MINUTES = 1, MAX_MINUTES = 15;
+    public static final boolean DEFAULT_BUILD_FIRST = false;
+    public static final boolean DEFAULT_INSTALL = true;
+    static final String MARKER_START = "<!-- Written by Agent Debug Recorder for IntelliJ (Set Up Agent Recording). Edits are kept; sha256=";
+    /** Ours as written since v0.3-35, or as v0.3-32..34 wrote it ("(Set Up Claude Code)"), so an older skill is still ours. */
+    private static final Pattern MARKER = Pattern.compile("\\n<!-- Written by Agent Debug Recorder for IntelliJ \\(Set Up (?:Agent Recording|Claude Code)\\)\\. Edits are kept; sha256=([0-9a-f]{64}) -->");
+    private static final String TEMPLATE = template();
+
+    /** What is in the skill's place now. */
+    public enum Found { NONE, OURS, OURS_EDITED, OTHER }
+
+    /**
+     * What Set Up or Remove does with the skill.
+     *
+     * @param newText the text to write, or null
+     * @param delete  remove the file (ours, unedited)
+     * @param change  one line for the dialog, saying what happens
+     */
+    public record Plan(@Nullable String newText, boolean delete, @NotNull String change) {
+        public boolean writes() {
+            return newText != null || delete;
+        }
+    }
+
+    private DebugSkill() {
+    }
+
+    public static @NotNull Path file(@NotNull Path root) {
+        return root.resolve(".claude").resolve("skills").resolve("intellij-debugging").resolve("SKILL.md");
+    }
+
+    public static int clamp(int minutes) {
+        return Math.max(MIN_MINUTES, Math.min(MAX_MINUTES, minutes));
+    }
+
+    /** The skill for these settings, with its marker. */
+    public static @NotNull String render(int minutes, boolean buildFirst, @NotNull String serverName) {
+        String body = TEMPLATE
+                .replace("{{BUILD_FIRST}}", buildFirst
+                        ? "- Build the project first with `mcp__{{SERVER}}__build_project` and wait for it to finish.\n" : "")
+                .replace("{{SERVER}}", serverName)
+                .replace("{{MINUTES}}", Integer.toString(clamp(minutes)));
+        if (!body.endsWith("\n")) body += "\n";
+        return body + MARKER_START + digest(body) + " -->\n";
+    }
+
+    public static @NotNull Found found(@Nullable String text) {
+        if (text == null) return Found.NONE;
+        String normal = text.replace("\r\n", "\n");
+        Matcher m = MARKER.matcher(normal);
+        if (!m.find()) return Found.OTHER;
+        String body = normal.substring(0, m.start() + 1);
+        boolean nothingAfter = normal.substring(m.end()).isBlank();   // text added below the marker is an edit too
+        return nothingAfter && digest(body).equals(m.group(1)) ? Found.OURS : Found.OURS_EDITED;
+    }
+
+    /** Set Up: write ours (new, or updated when unedited); leave an edited one or someone else's alone. */
+    public static @NotNull Plan configure(@Nullable String current, @NotNull String wanted) {
+        return switch (found(current)) {
+            case NONE -> new Plan(wanted, false, "Add the debugging skill .claude/skills/intellij-debugging/SKILL.md");
+            case OURS -> wanted.equals(current.replace("\r\n", "\n"))
+                    ? new Plan(null, false, "The debugging skill is already up to date")
+                    : body(wanted).equals(body(current))
+                    ? new Plan(wanted, false, "Update the debugging skill (written by an older Agent Debug Recorder)")
+                    : new Plan(wanted, false, "Update the debugging skill (new settings)");
+            case OURS_EDITED -> new Plan(null, false, "The debugging skill was edited by hand: left as it is");
+            case OTHER -> new Plan(null, false, "A skill named intellij-debugging that the recorder did not write is there: left as it is");
+        };
+    }
+
+    /** Remove: delete ours when unedited; leave an edited one or someone else's. */
+    public static @NotNull Plan remove(@Nullable String current) {
+        return switch (found(current)) {
+            case NONE -> new Plan(null, false, "No debugging skill to remove");
+            case OURS -> new Plan(null, true, "Remove the debugging skill .claude/skills/intellij-debugging/SKILL.md");
+            case OURS_EDITED -> new Plan(null, false, "The debugging skill was edited by hand: kept (delete it yourself if you like)");
+            case OTHER -> new Plan(null, false, "A skill named intellij-debugging that the recorder did not write is there: kept");
+        };
+    }
+
+    /**
+     * The skill without its marker: the same body under another marker is the same skill written by an older version
+     * (the marker changed in v0.3-35), so Set Up says that instead of "new settings" (Ayan, 2 Dec 13:51).
+     */
+    private static @NotNull String body(@NotNull String text) {
+        String normal = text.replace("\r\n", "\n");
+        Matcher m = MARKER.matcher(normal);
+        return m.find() ? normal.substring(0, m.start() + 1) : normal;
+    }
+
+    static @NotNull String digest(@NotNull String body) {
+        return HexFormat.of().formatHex(SettingsFile.digest(body.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String template() {
+        try (InputStream in = DebugSkill.class.getResourceAsStream("/claude/intellij-debugging/SKILL.md")) {
+            if (in == null) throw new IllegalStateException("Missing resource /claude/intellij-debugging/SKILL.md");
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

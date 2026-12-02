@@ -1,0 +1,101 @@
+package org.learningfromexperience.agentdebugrecorder.setup;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The debugging skill Set Up Agent Recording (Claude Code) writes (v0.3-32): its text, ours or yours, install, update, remove. */
+class DebugSkillTest {
+
+    @Test
+    @DisplayName("U-47: the skill's text: the minutes, the server's tool names, build first only when chosen, no placeholders left")
+    void text() {
+        String skill = DebugSkill.render(3, false, "idea");
+        assertTrue(skill.startsWith("---\nname: intellij-debugging\ndescription: "));
+        assertTrue(skill.contains("for up to 3 minutes in total"));
+        assertTrue(skill.contains("Do not call `mcp__idea__xdebug_start_debugger_session` again"));
+        assertTrue(skill.contains("`mcp__idea__xdebug_get_debugger_status` every 15 to 20 seconds"));
+        assertFalse(skill.contains("build_project"));
+        assertFalse(skill.contains("{{"));
+        String build = DebugSkill.render(5, true, "my-ide");
+        assertTrue(build.contains("- Build the project first with `mcp__my-ide__build_project`"));
+        assertTrue(build.contains("for up to 5 minutes"));
+        assertTrue(DebugSkill.render(99, false, "idea").contains("for up to 15 minutes"), "kept within 1 to 15");
+        assertTrue(DebugSkill.render(0, false, "idea").contains("for up to 1 minutes"));
+        assertTrue(skill.endsWith(" -->\n"));
+    }
+
+    @Test
+    @DisplayName("U-48: ours, edited, someone else's: only ours unedited is updated or removed")
+    void oursOrYours() {
+        String ours = DebugSkill.render(3, false, "idea");
+        assertEquals(DebugSkill.Found.NONE, DebugSkill.found(null));
+        assertEquals(DebugSkill.Found.OURS, DebugSkill.found(ours));
+        assertEquals(DebugSkill.Found.OURS, DebugSkill.found(ours.replace("\n", "\r\n")), "line endings changed by git");
+        String edited = ours.replace("every 15 to 20 seconds", "every 30 seconds");
+        assertEquals(DebugSkill.Found.OURS_EDITED, DebugSkill.found(edited));
+        assertEquals(DebugSkill.Found.OTHER, DebugSkill.found("---\nname: intellij-debugging\n---\nMine.\n"));
+
+        assertEquals(ours, DebugSkill.configure(null, ours).newText());
+        assertNull(DebugSkill.configure(ours, ours).newText(), "already up to date: nothing written");
+        String five = DebugSkill.render(5, false, "idea");
+        assertEquals(five, DebugSkill.configure(ours, five).newText(), "our unedited skill follows the settings");
+        assertNull(DebugSkill.configure(edited, five).newText(), "an edited skill is kept");
+        assertNull(DebugSkill.configure("mine", five).newText());
+
+        assertTrue(DebugSkill.remove(ours).delete());
+        assertFalse(DebugSkill.remove(edited).writes());
+        assertFalse(DebugSkill.remove("mine").writes());
+        assertFalse(DebugSkill.remove(null).writes());
+    }
+
+    @Test
+    @DisplayName("U-49: install, update and remove on a real folder; a file changed in between is not touched")
+    void onDisk() throws Exception {
+        Path root = Files.createTempDirectory("skill-test");
+        Path file = DebugSkill.file(root);
+        assertEquals(root.resolve(".claude/skills/intellij-debugging/SKILL.md"), file);
+        SettingsFile.Snapshot none = SettingsFile.read(file);
+        SettingsFile.replace(none, DebugSkill.configure(none.text(), DebugSkill.render(3, false, "idea")).newText());
+        assertEquals(DebugSkill.Found.OURS, DebugSkill.found(Files.readString(file)));
+
+        SettingsFile.Snapshot ours = SettingsFile.read(file);
+        Files.writeString(file, Files.readString(file) + "\nmy note\n");
+        boolean refused = false;
+        try {
+            SettingsFile.delete(ours);
+        } catch (SettingsFile.Changed e) {
+            refused = true;
+        }
+        assertTrue(refused, "changed since it was read: not deleted");
+        assertTrue(Files.exists(file));
+        assertEquals(DebugSkill.Found.OURS_EDITED, DebugSkill.found(Files.readString(file)));
+
+        Files.writeString(file, DebugSkill.render(3, false, "idea"));
+        SettingsFile.Snapshot again = SettingsFile.read(file);
+        assertTrue(DebugSkill.remove(again.text()).delete());
+        SettingsFile.delete(again);
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    @DisplayName("U-53: a skill written by v0.3-32..34 (marker 'Set Up Claude Code') is still ours and is updated to the new marker")
+    void olderMarkerStillOurs() {
+        String now = DebugSkill.render(3, false, "idea");
+        assertTrue(now.contains("(Set Up Agent Recording)"));
+        String older = now.replace("(Set Up Agent Recording)", "(Set Up Claude Code)");
+        assertEquals(DebugSkill.Found.OURS, DebugSkill.found(older));
+        assertEquals(now, DebugSkill.configure(older, now).newText());
+        assertEquals("Update the debugging skill (written by an older Agent Debug Recorder)", DebugSkill.configure(older, now).change());
+        assertEquals("Update the debugging skill (new settings)", DebugSkill.configure(older, DebugSkill.render(5, false, "idea")).change());
+        assertTrue(DebugSkill.remove(older).delete());
+        assertEquals(DebugSkill.Found.OURS_EDITED, DebugSkill.found(older.replace("every 15 to 20 seconds", "every 30 seconds")));
+    }
+}

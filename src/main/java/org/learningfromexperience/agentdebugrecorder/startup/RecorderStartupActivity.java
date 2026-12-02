@@ -3,6 +3,7 @@ package org.learningfromexperience.agentdebugrecorder.startup;
 import com.intellij.notification.NotificationAction;
 import com.intellij.notification.NotificationGroupManager;
 import com.intellij.notification.NotificationType;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.startup.ProjectActivity;
 import kotlin.Unit;
@@ -14,6 +15,7 @@ import org.learningfromexperience.agentdebugrecorder.hooks.HookServer;
 import org.learningfromexperience.agentdebugrecorder.setup.ClaudeHookSettings;
 import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupFlow;
 import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupService;
+import org.learningfromexperience.agentdebugrecorder.ui.ToolWindowIcon;
 
 /**
  * Starts the hook receiver when a project opens, so agent hook events are received from the start. When the receiver
@@ -30,6 +32,8 @@ public final class RecorderStartupActivity implements ProjectActivity {
     public @Nullable Object execute(@NotNull Project project, @NotNull Continuation<? super Unit> continuation) {
         HookServer server = HookServer.getInstance();
         server.ensureStarted();
+        // the tool window button follows the recording state (v0.3-37); it changes on the UI thread only
+        ApplicationManager.getApplication().invokeLater(() -> ToolWindowIcon.getInstance(project).start(), project.getDisposed());
         // A setup that points at an old port, or lacks hooks a newer version uses (v0.3-16: SessionEnd, StopFailure,
         // Notification), is offered an update; the file is never rewritten without asking.
         if (server.running() && ClaudeSetupService.getInstance(project).inspect(server.port(), server.token())

@@ -35,7 +35,7 @@ import java.util.concurrent.Executors;
 /**
  * Receives agent hook events on {@code 127.0.0.1} and hands each one to the recorder of the project the agent works in.
  * One receiver per IDE; its port and token are kept in the IDE's own settings (not shared, not roaming), so the hook
- * settings written by Set Up Claude Code keep working after a restart. If the saved port is taken by another program,
+ * settings written by Set Up Agent Recording (Claude Code) keep working after a restart. If the saved port is taken by another program,
  * another port is used and {@link #portChanged()} tells the startup activity to offer an update of the setup.
  *
  * <p>Never in the agent's way: every request is answered at once with 204 before the event is recorded, and the

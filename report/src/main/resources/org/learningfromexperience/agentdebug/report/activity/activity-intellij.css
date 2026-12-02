@@ -22,3 +22,14 @@ body.light{--bg:#FFFFFF;--panel:#F7F8FA;--panel2:#FFFFFF}
   border-radius:8px;background:var(--panel);font:400 12px/1.45 var(--sans)}
 .lrows .lk{color:var(--muted);font-weight:600}
 .lrows .lv{color:var(--text);overflow-wrap:anywhere}
+/* Busy or waiting boxes in the diagram (Agent, MCP server, plugin, program): the whole border glows in the box's own
+   colour, pulsing, instead of only a faint background change (Ayan, 2 Dec 13:10: "glow, not blue"). The glow is a
+   separate layer (::before), so the dark theme's flat borders stay as they are when idle. */
+.stage .nd.busy::before,.stage .nd.wait::before{content:'';position:absolute;inset:-2px;border-radius:11px;pointer-events:none;
+  border:2px solid var(--c);animation:ndglow 1.6s ease-in-out infinite;animation-delay:var(--ph16,0ms)}
+@keyframes ndglow{0%,100%{opacity:.45;box-shadow:0 0 3px 0 color-mix(in srgb,var(--c) 30%,transparent)}
+  50%{opacity:1;box-shadow:0 0 14px 3px color-mix(in srgb,var(--c) 60%,transparent)}}
+body.still .stage .nd::before{animation:none!important;opacity:.8}
+/* The tab row wraps to a second line instead of scrolling sideways (with Inter it no longer fit at about 880 px and a
+   scroll bar appeared, Ayan 2 Dec 12:57). */
+#avbar .avtabs{flex-wrap:wrap;overflow:visible}

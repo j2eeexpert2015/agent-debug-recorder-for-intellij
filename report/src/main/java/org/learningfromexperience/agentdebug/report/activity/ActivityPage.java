@@ -1169,7 +1169,7 @@ public final class ActivityPage {
 
     private static String waitingHead() {
         return "<h1>Agent Activity</h1><div class=\"banner waiting\"><span class=\"dot\"></span><span class=\"what\">"
-                + "Waiting for an agent debugging session. Start a debugging prompt in Claude Code; its steps appear here."
+                + "Waiting for an agent debugging session. Start a debugging prompt in the agent (Claude Code); its steps appear here."
                 + "</span></div>";
     }
 

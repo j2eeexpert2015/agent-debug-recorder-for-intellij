@@ -8,7 +8,7 @@
 - Recording of debug sessions, pauses (class, method, line, thread) and breakpoint changes, by listening only
 - Live view in the Agent Debug Recorder tool window (the Eclipse Agentic Debugger's page, layout C4)
 - HTML report in the project's `debug-reports` folder when a recording ends
-- Claude Code tool calls through HTTP hooks (Copy Claude Code Hook Configuration); raw events kept in `debug-reports/capture`
+- Claude Code tool calls through HTTP hooks (Copy Agent Recording Hooks (Claude Code)); raw events kept in `debug-reports/capture`
 - Open Reports Folder action (Start Recording and Finish Recording were removed in v0.3-25: Claude's prompt starts a
   recording and its answers write the report)
 - The conversation with Claude in the Timeline: your messages in blue, Claude's in red; the newest glows in the live view
@@ -17,7 +17,7 @@
 - Claude Code's SessionEnd (/clear, /resume, logout, exit) ends the investigation of its conversation: "Investigation
   ended (SessionEnd - clear)", the reason as Claude Code sent it
 
-- Set Up Claude Code and Remove Claude Code Setup: the recorder's hooks are written into the project's `.claude/settings.local.json` after a preview, merged with what is there, kept out of git through `.git/info/exclude`, and taken out again on request
+- Set Up Agent Recording (Claude Code) and Remove Agent Recording Setup (Claude Code): the recorder's hooks are written into the project's `.claude/settings.local.json` after a preview, merged with what is there, kept out of git through `.git/info/exclude`, and taken out again on request
 - Automated tests from the start: `fastTest`, `test` (JUnit 5 and the IntelliJ test framework), browser tests of the live view and report in Chromium (`:report:browserTest`), `regressionTest`
 - Apache License 2.0
 - Pauses show the call stack (up to 20 frames) and the variables of the top frame (`this` and locals, objects one level deep), read from the running JVM without running program code
@@ -37,6 +37,68 @@
 - Effort level reported by the agent is shown with the request
 - Tool calls show as running from the moment the agent calls them; a call with no reply for 5 minutes is closed as "outcome unknown"
 - A failed or interrupted tool call shows the error the agent's client reported
+
+### Changed (v0.3-38)
+- Mark as Finished is now End Investigation, with a stop-square icon and an "End investigation" button in the live view
+- The agent's messages in the Timeline and the completion window's summary are shown as Markdown
+- The separate window is a normal window: minimize, maximize, a taskbar button; it opens maximized the first time
+- Open report in the live view and the completion window, as soon as the report is written
+
+### Changed (v0.3-38e)
+- The conclusion and messages are kept up to 20 000 characters (was 4000); a longer text is cut at the end of a line, never inside a code block
+
+### Added (v0.3-38d)
+- In Tabs on Timeline the page follows new rows while you are at the bottom (Follow on)
+
+### Added (v0.3-38)
+- `gradlew runIde263`: a second sandbox on IntelliJ IDEA 2026.3
+
+### Fixed (v0.3-38)
+- The live Conclusion showed only the first line of the agent's answer
+
+### Changed (v0.3-37)
+- The tool window button shows whether this project is recording: IntelliJ's green "running" badge on the red-dot icon
+  while recording (the red dot stays when not recording, so the button is easy to find)
+- A long message in the Timeline folds at 8 lines with "show all"; it no longer shows part of a 9th line
+
+### Changed (v0.3-36)
+- Our own icon, a recording card with a red record dot, on the tool window and the live view's editor tab (it was
+  IntelliJ's Debug icon)
+- After the agent's answer the live view says AGENT (CLAUDE) ANSWERED, like the report (it said YOUR TURN)
+- The live view and report always open in Tabs on Timeline; nothing is remembered between investigations
+
+### Fixed (v0.3-36)
+- A long answer or prompt was cut at 300 characters in the Timeline and the live view's Conclusion
+- Set Up said "new settings" for a skill written by an older version; the dialog's intro line had no space under it
+
+### Changed (v0.3-35)
+- The setup actions say what they set up: Set Up Agent Recording (Claude Code), Remove Agent Recording Setup (Claude
+  Code), Copy Agent Recording Hooks (Claude Code). The dialog says that Claude Code itself is not changed
+
+### Fixed (v0.3-35)
+- The out-of-date setup notice and dialog gave a wrong reason; the minutes hint ran past the dialog's edge
+
+### Changed (v0.3-34)
+- The agent is named "agent (Claude)" everywhere in the recording, report and live view, never "Claude" alone, so
+  another agent will read "agent (its name)": "Agent (Claude): <answer>", AGENT (CLAUDE) ANSWERED, "When the agent
+  (Claude) answered: ...". Older reports still show correctly
+
+### Added (v0.3-33)
+- Claude's shell commands (Bash) are recorded: "Shell: <command>" steps with result or exit code, SHELL in the live view.
+  Run Set Up Agent Recording (Claude Code) once more to update the hooks
+- The live view shows Claude's latest answer as the Conclusion while the investigation is open
+- Busy boxes in the diagram glow along their whole border
+
+### Fixed (v0.3-33)
+- Durations such as "3 min 60 s"; the tab row scrolled sideways in a narrow window; long hints ran past the settings
+  page and the Set Up dialog
+
+### Added (v0.3-32)
+- Set Up Agent Recording (Claude Code) writes a debugging skill into the project: how Claude waits for a slow debug launch (check the
+  status for up to 3 minutes, never launch twice); Settings > Tools > Agent Debug Recorder for the minutes and build first
+
+### Fixed (v0.3-32)
+- A pasted prompt no longer shows Claude Code's `<pasted_content>` markers
 
 ### Added (v0.3-31)
 - IntelliJ's launch pipeline in the live view and the report: the launch, its Before launch build, other builds and

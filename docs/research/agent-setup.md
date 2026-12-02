@@ -31,7 +31,7 @@
 
 | | A. One-click setup from our plugin (recommended) | B. A Claude Code plugin (marketplace) | C. Clipboard (today) |
 |---|---|---|---|
-| User steps | Click **Tools → Agent Debug Recorder → Set Up Claude Code**, confirm | Add a marketplace, run `/plugin install`, then still supply port and token | Copy, open file, paste, keep it out of git |
+| User steps | Click **Tools → Agent Debug Recorder → Set Up Agent Recording (Claude Code)**, confirm | Add a marketplace, run `/plugin install`, then still supply port and token | Copy, open file, paste, keep it out of git |
 | Port and token | Written for the user | A plugin can't give an HTTP hook a per-user port. It needs a fixed port, plus the token in an environment variable that only reaches Claude started from IntelliJ's terminal | Pasted by hand |
 | Works with Claude in an outside terminal | Yes | Only with extra steps | Yes |
 | Official mechanism | Claude Code's documented settings file; same pattern as IntelliJ's Auto-Configure | Claude Code's documented plugin system | Same file as A |
@@ -41,14 +41,14 @@ B is the right tool for distributing hooks with fixed values, but our hook needs
 
 ## 3. Recommended design (option A)
 
-- **Set Up Claude Code** (Tools menu and tool window):
+- **Set Up Agent Recording (Claude Code)** (Tools menu and tool window):
   1. A dialog shows the target file (`<project>/.claude/settings.local.json`) and exactly which entries will be added.
   2. On confirm, the entries are merged into the file. Everything else in the file stays untouched.
   3. If the project folder is a git repository and `.git/info/exclude` doesn't list the file yet,
      `/.claude/settings.local.json` is added there. This is git's standard per-clone ignore file, which is never
      committed, so `.gitignore` is not changed. The dialog says so before anything is written.
 - **Our entries are recognisable**: they are the hook entries whose URL path is `/agent-debug-recorder/hook`. Only those are ever changed or removed.
-- **Remove Claude Code Setup**: deletes only our entries.
+- **Remove Agent Recording Setup (Claude Code)**: deletes only our entries.
 - **Self-repair**: the port and token are already kept across IDE restarts. If the port must change because another program took it, the plugin offers *Update setup* in a notification. It never rewrites the file silently.
 - **Safety**:
   - Invalid JSON in the existing file → nothing is written; the user is told.
@@ -80,7 +80,7 @@ B is the right tool for distributing hooks with fixed values, but our hook needs
    by the setup. It works with Claude Code in IntelliJ's terminal and in any outside terminal. (An environment
    variable, option B, would only reach Claude started from IntelliJ's terminal.)
 2. **Working agreement changed** as proposed in section 4 (`docs/working-agreement.md`).
-3. **Hooks only for IntelliJ's tools.** The tool matcher is `^mcp__<server>__.*`, where `<server>` is the name of
+3. **Hooks only for IntelliJ's tools** (and, since v0.3-33, Claude Code's shell tool `Bash`: `^(mcp__<server>__.*|Bash)$`). The tool matcher was `^mcp__<server>__.*`, where `<server>` is the name of
    IntelliJ's MCP server in Claude Code (`idea` by default; editable in the dialog, letters, digits, `-` and `_` only).
    Before, it was every MCP server's tools (`mcp__.*`).
 

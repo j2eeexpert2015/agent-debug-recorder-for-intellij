@@ -1,0 +1,24 @@
+---
+name: intellij-debugging
+description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_*), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, and never to start a second one.
+---
+
+# Debugging with IntelliJ IDEA's debugger tools
+
+## Starting a debug session
+
+{{BUILD_FIRST}}- Start the debug session once, with `mcp__{{SERVER}}__xdebug_start_debugger_session`.
+- IntelliJ IDEA builds the project before it starts the program (the run configuration's Before launch build), and it
+  may first finish loading or indexing the project. This can take minutes.
+- The call can end with a timeout, often after about 60 seconds, while IntelliJ is still building or starting the
+  program. A timeout does not mean the launch failed: IntelliJ carries on.
+
+## After a timeout, or a result without a running session
+
+1. Do not call `mcp__{{SERVER}}__xdebug_start_debugger_session` again: a second launch would start the program twice.
+2. Check `mcp__{{SERVER}}__xdebug_get_debugger_status` every 15 to 20 seconds, for up to {{MINUTES}} minutes in total from
+   the launch call.
+3. As soon as a session is there, continue with it, using the session id it reports.
+4. If no session has appeared after {{MINUTES}} minutes, stop. Tell the user that IntelliJ IDEA did not start the debug
+   session within {{MINUTES}} minutes, what the status showed, and that the IDE's Build and Run windows say why (for
+   example a failed build: IntelliJ does not start the program then). Do not start another launch.

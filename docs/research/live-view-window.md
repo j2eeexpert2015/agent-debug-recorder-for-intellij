@@ -31,3 +31,12 @@
 **Update 1 Dec 21:35 (v0.3-26):** the tabs now come from the Eclipse page (built into `activity-app.js`, tab set
 Timeline, Communication and call log, Runtime sequence, Prompt, Conclusion, Agent details); `agent-view.js`/`.css` are
 removed. IntelliJ still opens in Tabs.
+
+**Update 2 Dec 17:01 (v0.3-38):** the separate window is a `FrameWrapper` (IntelliJ Platform, public, used by other
+plugins such as Kotlin's) instead of the non-modal `DialogWrapper`. On Windows a dialog has only a close button and no
+taskbar entry, so it could not be minimized or maximized (Ayan). `FrameWrapper` makes a frame (`isDialog = false`):
+minimize, maximize and a taskbar button; its size and place are kept under `AgentDebugRecorder.LiveViewFrame`; the
+first time it opens maximized (`loadFrameState` with no saved state). It closes with its project. Checked in the
+intellij-community source (master, 2 Dec 2026): constructor `(project, dimensionKey, isDialog, title, component)`,
+`show()`, `close()`, `isDisposed`, `getFrame()`, `protected open loadFrameState(WindowState?)`; only `getStatusBar()` is
+marked obsolete.
