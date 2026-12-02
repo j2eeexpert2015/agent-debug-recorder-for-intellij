@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Set Up Claude Code's merge rules, on text only (docs/research/agent-setup.md; test catalogue SET-xx in
+ * Set Up Agent Recording (Claude Code)'s merge rules, on text only (docs/research/agent-setup.md; test catalogue SET-xx in
  * docs/testing.md). Fake port and token; never a real one.
  */
 class ClaudeHookSettingsTest {
@@ -99,7 +99,7 @@ class ClaudeHookSettingsTest {
         List<Object> pre = event(after, "PreToolUse");
         assertEquals(StrictJson.write(event(before, "PreToolUse").get(0)), StrictJson.write(pre.get(0)),
                 "the user's Bash group first, unchanged");
-        assertEquals("^mcp__idea__.*", StrictJson.asObject(pre.get(1)).get("matcher"), "ours appended after it");
+        assertEquals("^(mcp__idea__.*|Bash)$", StrictJson.asObject(pre.get(1)).get("matcher"), "ours appended after it");
         assertEquals(StrictJson.write(event(before, "SessionStart")), StrictJson.write(event(after, "SessionStart")));
     }
 
@@ -172,7 +172,7 @@ class ClaudeHookSettingsTest {
         assertEquals(ClaudeHookSettings.State.NEEDS_UPDATE, ClaudeHookSettings.inspect(legacy, WANTED));
         Map<String, Object> after = parse(ClaudeHookSettings.configure(legacy, HookConfig.groups(PORT, TOKEN, "intellij")).newText());
         assertEquals(1, event(after, "PreToolUse").size(), "the old broad group replaced, not kept beside");
-        assertEquals("^mcp__intellij__.*", StrictJson.asObject(event(after, "PreToolUse").get(0)).get("matcher"));
+        assertEquals("^(mcp__intellij__.*|Bash)$", StrictJson.asObject(event(after, "PreToolUse").get(0)).get("matcher"));
     }
 
     @Test

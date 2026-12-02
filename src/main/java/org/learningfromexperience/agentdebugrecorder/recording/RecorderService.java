@@ -21,7 +21,6 @@ import org.jetbrains.annotations.TestOnly;
 import org.learningfromexperience.agentdebug.report.ActivityEvents;
 import org.learningfromexperience.agentdebug.report.HtmlReportWriter;
 import org.learningfromexperience.agentdebug.report.IdeLook;
-import org.learningfromexperience.agentdebug.report.Redaction;
 import org.learningfromexperience.agentdebug.report.ReportEvent;
 import org.learningfromexperience.agentdebug.report.ReportEvent.StepKind;
 import org.learningfromexperience.agentdebug.report.ReportEvent.StepStatus;
@@ -74,8 +73,8 @@ import java.util.concurrent.TimeUnit;
  * report never waits for the program to end. A reply in the same Claude conversation (its session ID) continues the same
  * investigation, including what the debugger did in between (the pause your request caused), and the report is
  * written again at the next answer. A prompt from another Claude conversation ({@code /clear}, a new {@code claude})
- * closes it and starts a new one. Your prompts and Claude's answers are steps of their own ("You: ...",
- * "Claude: ..."), marked by a {@code Message:} line, so the page shows the conversation apart from the tool calls.
+ * closes it and starts a new one. Your prompts and the agent's answers are steps of their own ("You: ...",
+ * "Agent (Claude): ..."), marked by a {@code Message:} line, so the page shows the conversation apart from the tool calls.
  * <p>
  * A tool call is shown as running from its {@code PreToolUse} event, so the timeline keeps the order the agent called
  * the tools in; a call with no reply for {@link RecordingLimits#NO_REPLY} is closed as "no reply".
@@ -92,7 +91,7 @@ public final class RecorderService implements Disposable {
     /** Registry key: keep the raw hook payloads in {@code debug-reports/capture} (off by default; for diagnosis). */
     public static final String CAPTURE_KEY = "agent.debug.recorder.capture.hooks";
     static final String MODE = "RECORDED";
-    static final String CLAUDE_CODE = "Claude Code (hooks)";
+    static final String CLAUDE_CODE = Steps.HOOK_CLIENT + " (hooks)";
     private static final DateTimeFormatter ID_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
     /** Where the JVM paused, as the Java debugger reported it ({@code java.JvmPauseWatcher}). */
@@ -120,7 +119,8 @@ public final class RecorderService implements Disposable {
 
     // Confined to the executor thread.
     /** The report of the open investigation once written: written again, in place, at each later answer. */
-    private @Nullable Path reportFile;
+    /** Written on the recorder's thread, read by Open report on the UI thread. */
+    private volatile @Nullable Path reportFile;
     /** The Claude conversation (hook session ID) the open investigation belongs to. */
     private @Nullable String openSession;
     private final List<ReportEvent> forReport = new ArrayList<>();
@@ -144,7 +144,7 @@ public final class RecorderService implements Disposable {
     private @Nullable String programState;
     private @Nullable String programWhere;
     private @Nullable String programName;
-    /** After Mark as Finished or SessionEnd: the rest of that conversation is ignored until your next prompt. */
+    /** After End Investigation or SessionEnd: the rest of that conversation is ignored until your next prompt. */
     private boolean holdTurn;
     private int counter;
     private Instant lastEvent = Instant.EPOCH;
@@ -184,15 +184,21 @@ public final class RecorderService implements Disposable {
 
     // ---------------------------------------------------------------- input, from any thread
 
+    /** The report written for the open investigation so far (first at the agent's answer), or null. For Open report. */
+    public @Nullable Path currentReport() {
+        return reportFile;
+    }
+
     /**
-     * Mark as Finished (Ayan, 1 Dec 23:10): you end the investigation now. Its report is written one last time with
-     * everything recorded so far, ending in "Investigation ended (from recorder - Mark as Finished)"; the program is not
-     * touched. What Claude still sends for this turn is ignored; your next prompt starts a new recording.
+     * End Investigation (was Mark as Finished until v0.3-37; Ayan, 1 Dec 23:10 and 2 Dec 16:56): you end the
+     * investigation now. Its report is written one last time with everything recorded so far, ending in "Investigation
+     * ended (from recorder - End Investigation)"; the agent and the program are not touched. What the agent still sends
+     * for this turn is ignored; your next prompt starts a new recording.
      */
-    public void markFinished() {
+    public void endInvestigation() {
         submit(() -> {
             if (openId == null) return;
-            close(Instant.now(), Steps.MARK_FINISHED, List.of("You clicked Mark as Finished in the Agent Debug Recorder tool window."),
+            close(Instant.now(), Steps.END_INVESTIGATION, List.of("You clicked End Investigation in Agent Debug Recorder."),
                     Steps.RECORDER_SOURCE);
             holdTurn = true;
         });
@@ -212,13 +218,13 @@ public final class RecorderService implements Disposable {
             String launching = pendingKey(t -> t.equals("xdebug_start_debugger_session"));
             if (launching != null) {
                 Pending call = pending.get(launching);
-                lines.add("Started while Claude's launch call for it was still waiting ("
+                lines.add("Started while the launch call from the " + Steps.AGENT + " was still waiting ("
                         + Duration.between(call.start(), at).toSeconds() + " s after the call began).");
             } else if (lastFailedLaunch != null && lastFailedLaunch.at().plus(RecordingLimits.QUIET).isAfter(at)) {
                 // What was observed, not a conclusion: a session of this name started this long after the call failed
                 // (Ayan, 1 Dec 23:07). Shown under the step in the Timeline.
                 String error = lastFailedLaunch.error();
-                lines.add("Started " + Duration.between(lastFailedLaunch.at(), at).toSeconds() + " s after Claude's launch call for it "
+                lines.add("Started " + Duration.between(lastFailedLaunch.at(), at).toSeconds() + " s after the launch call from the " + Steps.AGENT + " "
                         + (error != null && error.toLowerCase(java.util.Locale.ROOT).contains("timed out") ? "timed out."
                         : "failed" + (error == null ? "." : " (" + error + ").")));
             }
@@ -467,6 +473,7 @@ public final class RecorderService implements Disposable {
 
     private void prompt(@Nullable String prompt, @Nullable String session, Instant at) {
         lifecycle.newTurn();
+        prompt = Steps.withoutPasteTags(prompt);
         String background = Steps.backgroundTask(prompt);
         if (background != null) {
             // Claude Code's own message, not the user's: it never opens a recording or becomes its request.
@@ -476,7 +483,7 @@ public final class RecorderService implements Disposable {
             if (agentFinished) answering = "a background task finished";
             agentFinished = false;
             agentConclusion = null;
-            step(StepKind.OTHER, background, StepStatus.INFO, List.of("Sent by Claude Code, not typed by you."), at, at);
+            step(StepKind.OTHER, background, StepStatus.INFO, List.of("Sent by the " + Steps.AGENT + ", not typed by you."), at, at);
             return;
         }
         // A prompt from another Claude conversation without a SessionEnd before it (a killed terminal, a second claude):
@@ -501,9 +508,15 @@ public final class RecorderService implements Disposable {
         }
     }
 
-    /** One message between you and Claude: its own step, apart from the tool calls (Ayan, 1 Dec 2026). */
+    /**
+     * One message between you and the agent: its own step, apart from the tool calls (Ayan, 1 Dec 2026). The text is kept
+     * like the conclusion, up to {@link RecordingLimits#CONCLUSION_MAX_CHARS}: cut at 300 characters (a tool value's
+     * limit), the live view's Conclusion and the Timeline showed "... (2099 more characters)" while the report's
+     * Conclusion was whole (Ayan, 2 Dec 14:02).
+     */
     private void message(boolean fromClaude, String text, String kind, StepStatus status, Instant at) {
-        step(StepKind.OTHER, Steps.messageTitle(fromClaude, text), status, Steps.messageDetails(fromClaude, Redaction.shorten(text), kind), at, at);
+        step(StepKind.OTHER, Steps.messageTitle(fromClaude, text), status,
+                Steps.messageDetails(fromClaude, RecordingLimits.conclusion(text), kind), at, at);
     }
 
     private void toolStarted(HookEvent event, Instant at) {
@@ -595,7 +608,7 @@ public final class RecorderService implements Disposable {
         if (change == null || openId == null) return;
         if (change.kind() == AgentLifecycle.Kind.WAITING_FOR_PERMISSION) {
             lastEvent = at;
-            message(true, event.message() == null || event.message().isBlank() ? "Claude needs your permission to continue."
+            message(true, event.message() == null || event.message().isBlank() ? Steps.AGENT_TITLE + " needs your permission to continue."
                     : event.message(), Steps.MESSAGE_PERMISSION, StepStatus.INFO, at);
             return;
         }
@@ -616,8 +629,8 @@ public final class RecorderService implements Disposable {
         if (!debugged) return;
         List<String> lines = new ArrayList<>();
         if (activeSessions > 0 && programName != null) lines.add("The debug session is still on in IntelliJ IDEA: " + programName + ".");
-        lines.add("The recording follows Claude's answers; what IntelliJ does after this one is recorded only if you reply to Claude.");
-        step(StepKind.OTHER, "When Claude answered: " + programStatus(), StepStatus.INFO, Steps.observedDetails(lines), at, at);
+        lines.add("The recording follows the answers of the " + Steps.AGENT + "; what IntelliJ does after this one is recorded only if you reply to it.");
+        step(StepKind.OTHER, "When the " + Steps.AGENT + " answered: " + programStatus(), StepStatus.INFO, Steps.observedDetails(lines), at, at);
         writeReport(ReportEvent.Outcome.FINISHED, agentConclusion, at);
     }
 
@@ -738,7 +751,7 @@ public final class RecorderService implements Disposable {
         boolean answered = !replies.isEmpty();
         ReportEvent.Outcome outcome = answered ? ReportEvent.Outcome.FINISHED : ReportEvent.Outcome.ENDED_WITHOUT_FINISH;
         String conclusion = answered ? RecordingLimits.conclusion(Steps.conclusion(replies))
-                : "Claude did not answer before the investigation ended (" + why + ").";
+                : "The " + Steps.AGENT + " did not answer before the investigation ended (" + why + ").";
         List<String> details = new ArrayList<>(said);
         details.add("The program was not touched.");
         details.add(Steps.TECH);
@@ -754,12 +767,12 @@ public final class RecorderService implements Disposable {
      * as written at Claude's last answer ("Claude answered"); with no answer at all it is written now, without one.
      */
     private void leave(Instant at) {
-        closePending(at, "No reply: another Claude conversation started.");
+        closePending(at, "No reply: another conversation with the " + Steps.AGENT + " started.");
         apply(launches.closeShown(at));
         boolean answered = !replies.isEmpty();
         ReportEvent.Outcome outcome = answered ? ReportEvent.Outcome.FINISHED : ReportEvent.Outcome.ENDED_WITHOUT_FINISH;
         String conclusion = answered ? RecordingLimits.conclusion(Steps.conclusion(replies))
-                : "Claude did not answer before another Claude conversation started.";
+                : "The " + Steps.AGENT + " did not answer before another conversation with it started.";
         if (!answered) writeReport(outcome, conclusion, at);
         feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of())));
         forget();

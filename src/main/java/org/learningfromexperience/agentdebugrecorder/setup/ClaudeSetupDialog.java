@@ -4,6 +4,8 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.ui.ValidationInfo;
 import com.intellij.ui.DocumentAdapter;
+import com.intellij.ui.JBIntSpinner;
+import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBScrollPane;
 import com.intellij.ui.components.JBTextArea;
@@ -16,6 +18,7 @@ import org.jetbrains.annotations.Nullable;
 import org.learningfromexperience.agentdebugrecorder.AgentDebugRecorderBundle;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookConfig;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookProtocol;
+import org.learningfromexperience.agentdebugrecorder.ui.WrappedLabel;
 
 import javax.swing.JComponent;
 import javax.swing.event.DocumentEvent;
@@ -24,8 +27,8 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 /**
- * The Set Up Claude Code dialog: where the hooks go, the MCP server name, what git does, and exactly what changes in
- * the file (never the token). No file work here; the preview was read before and the change is written after, both in
+ * The Set Up Agent Recording (Claude Code) dialog: where the hooks go, the MCP server name, what git does, the debugging skill and how
+ * long it lets Claude wait for a slow debug launch (v0.3-32), and exactly what changes (never the token). No file work here; the preview was read before and the change is written after, both in
  * background tasks ({@link ClaudeSetupFlow}).
  */
 final class ClaudeSetupDialog extends DialogWrapper {
@@ -38,11 +41,25 @@ final class ClaudeSetupDialog extends DialogWrapper {
     private final JBTextArea changes = new JBTextArea(9, 70);
     private final String lastHookText;
     private ClaudeHookSettings.Plan plan;
+    private DebugSkill.Plan skillPlan;
+    private final JBCheckBox installSkill = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.skill"));
+    private final JBIntSpinner minutes = new JBIntSpinner(DebugSkill.DEFAULT_MINUTES, DebugSkill.MIN_MINUTES, DebugSkill.MAX_MINUTES);
+    private final boolean buildFirst;
 
     ClaudeSetupDialog(@NotNull Project project, @NotNull ClaudeSetupService.Preview preview, @NotNull String serverName,
                       @Nullable Instant lastHook) {
         super(project);
         this.preview = preview;
+        ClaudeSetupState saved = ClaudeSetupState.getInstance(project);
+        this.buildFirst = saved.buildFirst();
+        installSkill.setSelected(saved.installSkill());
+        minutes.setNumber(saved.launchWaitMinutes());
+        installSkill.addActionListener(e -> {
+            minutes.setEnabled(installSkill.isSelected());
+            refresh();
+        });
+        minutes.addChangeListener(e -> refresh());
+        minutes.setEnabled(installSkill.isSelected());
         setTitle(AgentDebugRecorderBundle.message("setup.dialog.title"));
         setOKButtonText(AgentDebugRecorderBundle.message("setup.dialog.ok"));
         server.setText(serverName);
@@ -66,7 +83,10 @@ final class ClaudeSetupDialog extends DialogWrapper {
     protected @Nullable JComponent createCenterPanel() {
         JBLabel serverHint = new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.server.hint"));
         serverHint.setComponentStyle(UIUtil.ComponentStyle.SMALL);
+        JBLabel intro = wrapped(AgentDebugRecorderBundle.message("setup.dialog.intro"), false);
+        intro.setBorder(JBUI.Borders.emptyBottom(8));   // space before "Project folder:" (Ayan's screenshot, 2 Dec 13:51)
         return FormBuilder.createFormBuilder()
+                .addComponent(intro)
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.folder"),
                         new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.folder.value", preview.root().toString())))
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.file"),
@@ -74,6 +94,9 @@ final class ClaudeSetupDialog extends DialogWrapper {
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.server"), server)
                 .addComponentToRightColumn(serverHint)
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.git"), new JBLabel(gitText()))
+                .addComponent(installSkill)
+                .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.minutes"), minutes)
+                .addComponentToRightColumn(wrapped(AgentDebugRecorderBundle.message("setup.dialog.minutes.hint"), true))
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.receiver"),
                         new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.receiver.value",
                                 HookProtocol.HOST + ":" + preview.port())))
@@ -97,6 +120,25 @@ final class ClaudeSetupDialog extends DialogWrapper {
         return server.getText().strip();
     }
 
+    boolean installSkill() {
+        return installSkill.isSelected();
+    }
+
+    int launchWaitMinutes() {
+        return minutes.getNumber();
+    }
+
+    /** What happens with the debugging skill for the choices as made. */
+    @NotNull DebugSkill.Plan skillPlan() {
+        refresh();
+        return skillPlan;
+    }
+
+    /** Wrapped text (see {@link WrappedLabel}). */
+    static JBLabel wrapped(String text, boolean small) {
+        return WrappedLabel.of(text, small);
+    }
+
     /** The plan for the server name as entered. */
     @NotNull ClaudeHookSettings.Plan plan() {
         refresh();
@@ -110,8 +152,14 @@ final class ClaudeSetupDialog extends DialogWrapper {
             return;
         }
         plan = ClaudeSetupService.plan(preview, name);
+        skillPlan = ClaudeSetupService.skillPlan(preview, installSkill.isSelected(),
+                DebugSkill.render(minutes.getNumber(), buildFirst, name));
         state.setText(stateText(plan.before()));
-        changes.setText(plan.problem() != null ? plan.problem() : "• " + String.join("\n• ", plan.changes()));
+        // two files now: say which each line is about (Ayan, 2 Dec 12:48)
+        java.util.List<String> all = new java.util.ArrayList<>();
+        for (String c : plan.changes()) all.add("Hooks (settings.local.json): " + c);
+        all.add("Skill: " + skillPlan.change());
+        changes.setText(plan.problem() != null ? plan.problem() : "• " + String.join("\n• ", all));
         changes.setCaretPosition(0);
         changes.setBorder(JBUI.Borders.empty(4));
     }

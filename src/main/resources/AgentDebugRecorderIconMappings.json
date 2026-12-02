@@ -1,0 +1,9 @@
+{
+  "icons": {
+    "expui": {
+      "toolwindow": {
+        "recorder.svg": "icons/recorder.svg"
+      }
+    }
+  }
+}

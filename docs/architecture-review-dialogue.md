@@ -405,7 +405,8 @@ No decisions are recorded as accepted until owner approves. Claude should respon
 | 1 Dec 2026 | D8 | IDE UI end-to-end tests (`src/testUi`) are written in Kotlin. Test-only, never shipped; the plugin stays Java. | Starter + Driver API is Kotlin-first (Section 10.4) | Decided |
 | 1 Dec 2026 | D9 | Playwright for Java for report and browser tests; Jest not adopted. | Section 10.4 | Decided |
 | 1 Dec 2026 | AR-01 (C3) | A tool call with no reply is marked "outcome unknown" after **5 minutes**, or earlier at the end of its turn (Stop). | Provisional value; see table below | Decided, revisable |
-| 1 Dec 2026 | AR-01 / AR-03 (C1, C8) | The agent conclusion is kept up to **4 000 characters**. Longer text is cut and visibly marked (no silent truncation). | Provisional value; see table below | Decided, revisable |
+| 1 Dec 2026 | AR-01 / AR-03 (C1, C8) | The agent conclusion is kept up to **4 000 characters**. Longer text is cut and visibly marked (no silent truncation). | Provisional value; see table below | Superseded on 2 Dec 2026 (20 000) |
+| 2 Dec 2026 | REC-90 (C8) | The conclusion and messages are kept up to **20 000 characters**. The cut is at the end of a line, and a code block that would be left open is not started; the marker "… (N characters not shown)" stays. | Ayan, 2 Dec 21:18: a detailed answer of about 6 000 characters lost its end ("1985 characters not shown"). The 4 000 revisit condition ("real conclusions are regularly cut") was met. 20 000 is about 3 000 words: room for detailed answers with tables and code, and still a bound on report and live-view size | Decided, revisable |
 | 1 Dec 2026 | D1 / AR-01 | Lifecycle approved as in Section 10.1, with the quiet period set to **5 minutes** (not 2). | Owner; provisional value, see table below | Decided, revisable |
 | 1 Dec 2026 | D3 / AR-03 | Raw capture (the test-only copy of every hook payload) is off by default. | Owner | Decided |
 | 1 Dec 2026 | D4 / AR-08 | Clipboard setup stays for now. Owner finds it too complicated: simplifying setup is the next research item (`docs/research/agent-setup.md`, REC-18) after v0.3 starts. | Owner | Decided; improvement pending |
@@ -421,7 +422,7 @@ No decisions are recorded as accepted until owner approves. Claude should respon
 | Value | Setting | Why this value | Revisit when |
 |---|---|---|---|
 | No-reply call → "outcome unknown" | 5 min, or end of turn | Longer than the 60 s cut-offs seen in Test B and than normal tool calls; short enough that a lost reply doesn't hold a recording open | Real runs show legitimate calls longer than 5 min |
-| Agent conclusion length | 4 000 characters, cut with a visible "… (N characters not shown)" marker | No industry standard exists for this. Test B's conclusion was about 1 800 characters, so 4 000 keeps a full conclusion with margin and keeps report and live-view size bounded. The existing 300-character limit for other values is far too short for a conclusion. | Real conclusions are regularly cut |
+| Agent conclusion length | 20 000 characters since 2 Dec 2026 (was 4 000), cut at a line end and never inside a code block, with a visible "… (N characters not shown)" marker | No industry standard exists for this. Test B's conclusion was about 1 800 characters, so 4 000 keeps a full conclusion with margin and keeps report and live-view size bounded. The existing 300-character limit for other values is far too short for a conclusion. | Real conclusions are regularly cut |
 | Quiet period before auto-end (D1) | 5 min after the last relevant activity, with no active debug session | Owner's choice (1 Dec 2026), longer than the 2 min first proposed, so slow builds and agent thinking time don't split one investigation | Investigations end too late or get split |
 
 Append subsequent rounds after this section; preserve history. Keep STATUS.md and handoff.md synchronized only after an actual agreed change or verified milestone.
@@ -525,7 +526,7 @@ The main structural change is a pure **recording core** with no platform imports
 | C5 | **Debugger observation.** Recorder-local session IDs and per-session state; source-position frames with raw-presentation fallback; separate thread label; breakpoint identity and deduplication; snapshots taken in a non-blocking read action, never on the EDT. | AR-02, AR-05, AR-07; REC-9, REC-20 |
 | C6 | **Project routing.** Strict `cwd` match, longest root wins, case-insensitive only on Windows, no fallback. | AR-02 |
 | C7 | **Receiver.** As in 10.1 AR-04, with a port-change notification and the hook-config "repair" action reusing the existing copy action. | AR-04 |
-| C8 | **Privacy.** Capture off by default with a setting; structured redaction of nested values, errors and conclusions; a bounded conclusion of about 4 000 characters. | AR-03 (D3) |
+| C8 | **Privacy.** Capture off by default with a setting; structured redaction of nested values, errors and conclusions; a bounded conclusion (4 000 characters at first, 20 000 since 2 Dec 2026). | AR-03 (D3) |
 | C9 | **Copied report module, minimal changes.** Host branding and capability flags (IntelliJ labels; Stop and source controls hidden); end reason and conclusion shown; every change listed in `ORIGIN.md`. | AR-06 (D5); Test B labels and Stop |
 | C10 | **Disposal and threading.** As in 10.1 AR-05. The panel's update timer stays on the EDT but serialises a bounded model, with the time measured in a test. | AR-05 |
 | C11 | **Live view placement.** Full live view as an editor tab plus a compact status strip in the tool window. | REC-22, REC-17 (agreed) |

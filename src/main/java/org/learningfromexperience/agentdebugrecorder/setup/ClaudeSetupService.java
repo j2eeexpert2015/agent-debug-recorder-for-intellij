@@ -13,13 +13,14 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Set Up Claude Code for one project: reads the project's {@code .claude/settings.local.json}, plans the change, and
+ * Set Up Agent Recording (Claude Code) for one project: reads the project's {@code .claude/settings.local.json}, plans the change, and
  * writes it after the user confirmed. File and process work only; it is called off the UI thread
  * ({@link ClaudeSetupFlow} runs it in background tasks). The decisions are in {@link ClaudeHookSettings},
  * {@link SettingsFile} and {@link GitExclude}, which are plain Java and unit-tested.
  *
  * <p>Claude Code reads {@code .claude/settings.local.json} from the folder it is started in, so the setup writes into
- * the project folder and the dialog says to start Claude Code there.
+ * the project folder and the dialog says to start Claude Code there. Since v0.3-32 it also writes the debugging skill,
+ * {@code .claude/skills/intellij-debugging/SKILL.md} ({@link DebugSkill}), and Remove takes it out again, when unedited.
  */
 @Service(Service.Level.PROJECT)
 public final class ClaudeSetupService {
@@ -36,10 +37,17 @@ public final class ClaudeSetupService {
      * @param token    the receiver's token (never shown)
      * @param exclude  what happens with {@code .git/info/exclude}
      * @param problem  why the operation can't go ahead, or null
+     * @param skill    the debugging skill's file as read, or null when it couldn't be read
      */
     public record Preview(@NotNull Operation operation, @NotNull Path root, @NotNull Path file,
                           SettingsFile.@Nullable Snapshot snapshot, int port, @NotNull String token,
-                          @NotNull GitExclude.Exclude exclude, @Nullable String problem) {
+                          @NotNull GitExclude.Exclude exclude, @Nullable String problem,
+                          SettingsFile.@Nullable Snapshot skill) {
+
+        /** The skill file's text, or null when there is none (or it couldn't be read). */
+        public @Nullable String skillText() {
+            return skill == null ? null : skill.text();
+        }
 
         /** The file's text, or null when there is no file (or it couldn't be read). */
         public @Nullable String text() {
@@ -89,13 +97,69 @@ public final class ClaudeSetupService {
             problem = "Git tracks .claude/settings.local.json in this project, so the private token would end up in "
                     + "the repository. Remove the file from git (keeping it on disk), then try again.";
         }
-        return new Preview(operation, root, file, snapshot, port, token, exclude, problem);
+        SettingsFile.Snapshot skill = null;
+        try {
+            skill = SettingsFile.read(DebugSkill.file(root));
+        } catch (IOException e) {
+            // a skill that can't be read (a link, too large, not UTF-8) is left alone: no plan for it
+        }
+        return new Preview(operation, root, file, snapshot, port, token, exclude, problem, skill);
     }
 
     /** The change for the preview and the given server name. Pure; cheap enough for the dialog to call as you type. */
     public static @NotNull ClaudeHookSettings.Plan plan(@NotNull Preview preview, @NotNull String serverName) {
         if (preview.operation() == Operation.REMOVE) return ClaudeHookSettings.remove(preview.text());
         return ClaudeHookSettings.configure(preview.text(), HookConfig.groups(preview.port(), preview.token(), serverName));
+    }
+
+    /**
+     * What happens with the debugging skill: written or updated (Set Up, when installing it is chosen), removed (Remove,
+     * when unedited), or left alone. Pure.
+     */
+    public static @NotNull DebugSkill.Plan skillPlan(@NotNull Preview preview, boolean install, @NotNull String skillText) {
+        if (preview.skill() == null) return new DebugSkill.Plan(null, false, "The debugging skill's file can't be read: left as it is");
+        if (preview.operation() == Operation.REMOVE) return DebugSkill.remove(preview.skillText());
+        if (!install) return new DebugSkill.Plan(null, false, "The debugging skill is not installed (your choice)");
+        return DebugSkill.configure(preview.skillText(), skillText);
+    }
+
+    /** Writes or removes the skill as planned, if its file is unchanged since {@link #prepare}. Off the UI thread. */
+    public void applySkill(@NotNull Preview preview, @NotNull DebugSkill.Plan plan) throws IOException {
+        if (preview.skill() == null || !plan.writes()) return;
+        Path file = DebugSkill.file(preview.root());
+        if (plan.delete()) {
+            SettingsFile.delete(preview.skill());
+            try {
+                java.nio.file.Files.deleteIfExists(file.getParent());   // only when empty
+            } catch (java.nio.file.DirectoryNotEmptyException ignored) {
+                // something else is in the folder: it stays
+            }
+        } else {
+            SettingsFile.replace(preview.skill(), plan.newText());
+        }
+        LocalFileSystem.getInstance().refreshIoFiles(List.of(file.toFile()));
+    }
+
+    /**
+     * Rewrites our skill with the current settings, when it is there and unedited (after the settings page changed).
+     * Returns what happened, in one line. Off the UI thread.
+     */
+    public @NotNull String refreshSkill() throws IOException {
+        Path root = root();
+        if (root == null) return "This project has no folder.";
+        SettingsFile.Snapshot skill = SettingsFile.read(DebugSkill.file(root));
+        DebugSkill.Found found = DebugSkill.found(skill.text());
+        if (found != DebugSkill.Found.OURS) return switch (found) {
+            case NONE -> "The debugging skill is not in this project yet: Set Up Agent Recording (Claude Code) adds it.";
+            case OURS_EDITED -> "The debugging skill was edited by hand, so it was not changed.";
+            default -> "A skill named intellij-debugging that the recorder did not write is there; it was not changed.";
+        };
+        ClaudeSetupState state = ClaudeSetupState.getInstance(project);
+        DebugSkill.Plan plan = DebugSkill.configure(skill.text(), state.skillText(state.serverName()));
+        if (plan.newText() == null) return "The debugging skill is already up to date.";
+        SettingsFile.replace(skill, plan.newText());
+        LocalFileSystem.getInstance().refreshIoFiles(List.of(DebugSkill.file(root).toFile()));
+        return "The debugging skill was updated.";
     }
 
     /**

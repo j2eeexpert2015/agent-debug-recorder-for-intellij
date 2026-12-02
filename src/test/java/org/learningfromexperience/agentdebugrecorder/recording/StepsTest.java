@@ -306,4 +306,50 @@ class StepsTest {
         value.put("b", List.of("x\"y", true));
         assertEquals("{\"a\":1,\"b\":[\"x\\\"y\",true]}", Steps.json(value));
     }
+
+    @Test
+    @DisplayName("U-50: Claude Code's paste markers are taken out of your prompt; the pasted text stays")
+    void pasteTags() {
+        assertEquals("In this project, find out why.\n1. Set breakpoints.",
+                Steps.withoutPasteTags("\n\n<pasted_content id=\"f459\">\nIn this project, find out why.\n1. Set breakpoints.\n</pasted_content>\n"));
+        assertEquals("Look at <b>this</b>", Steps.withoutPasteTags("Look at <b>this</b>"));
+        assertNull(Steps.withoutPasteTags(null));
+        assertEquals("<pasted_content id=\"x\"></pasted_content>", Steps.withoutPasteTags("<pasted_content id=\"x\"></pasted_content>"),
+                "nothing but markers: kept as sent");
+    }
+
+    @Test
+    @DisplayName("U-51: Claude's shell commands (Bash) as steps: the command on one line, cut at 90 characters; an exit code as the error")
+    void shellCommands() {
+        ToolName bash = ToolName.of("Bash");
+        assertEquals("Shell: curl -s -X POST http://localhost:8085/api/orders/ORD-1001/confirm",
+                Steps.toolTitle(bash, java.util.Map.of("command", "curl -s -X POST\n  http://localhost:8085/api/orders/ORD-1001/confirm",
+                        "description", "Send the request")));
+        String longOne = "for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8080/ && break; sleep 5; done; curl -s -o /dev/null -w x";
+        String title = Steps.toolTitle(bash, java.util.Map.of("command", longOne));
+        assertEquals(98, title.length(), title);
+        assertTrue(title.endsWith("\u2026"));
+        assertEquals("Shell command", Steps.toolTitle(bash, java.util.Map.of()));
+        assertEquals(org.learningfromexperience.agentdebug.report.ReportEvent.StepKind.OTHER, Steps.kind("Bash", java.util.Map.of("command", "curl x")));
+        java.util.List<String> failed = Steps.toolDetails(bash, java.util.Map.of("command", "curl x"), null, "Exit code 7", false, "Claude Code");
+        assertEquals("Error: Exit code 7", failed.get(0));
+        assertTrue(failed.contains("Tool: Bash"));
+    }
+
+    @Test
+    @DisplayName("U-52: the recording names the agent 'agent (Claude)', never bare; the name comes from the hook client")
+    void agentNamedWithBrackets() {
+        assertEquals("Claude", Steps.agentName("Claude Code"));
+        assertEquals("Claude", Steps.agentName("Claude Code (hooks)"));
+        assertEquals("GitHub Copilot", Steps.agentName("GitHub Copilot"), "another agent: its own name");
+        assertEquals("unknown", Steps.agentName(null));
+        assertEquals("agent (Claude)", Steps.AGENT);
+        assertEquals("Agent (Claude): Which order fails?", Steps.messageTitle(true, "Which order fails?"));
+        assertEquals("You: ORD-1001", Steps.messageTitle(false, "ORD-1001"));
+        assertEquals(java.util.List.of("Which order fails?", Steps.TECH, "Message: from agent (Claude), " + Steps.MESSAGE_ANSWER,
+                "Source: agent hook, sent by the agent (Claude)"), Steps.messageDetails(true, "Which order fails?", Steps.MESSAGE_ANSWER));
+        assertEquals("The agent (Claude) sent SessionEnd with reason clear (/clear).", Steps.sessionEndInWords("clear"));
+        for (String kind : java.util.List.of(Steps.MESSAGE_ANSWER, Steps.MESSAGE_PERMISSION, Steps.MESSAGE_FAILED))
+            assertFalse(kind.contains("Claude"), kind);
+    }
 }

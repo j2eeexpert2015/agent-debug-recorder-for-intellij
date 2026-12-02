@@ -276,21 +276,37 @@ public final class Steps {
 
     /** Detail lines of a step the debugger reported (session started, resumed, ended, breakpoint). */
     /**
+     * The client whose hooks the recorder receives; the only one so far. The recording never names the agent bare: it
+     * says "agent (Claude)", so another agent later reads "agent (its name)" (Ayan, 2 Dec 2026).
+     */
+    public static final String HOOK_CLIENT = "Claude Code";
+    /** "agent (Claude)": the agent as the recording names it in a sentence. */
+    public static final String AGENT = "agent (" + agentName(HOOK_CLIENT) + ")";
+    /** "Agent (Claude)": the same at the start of a title or sentence. */
+    public static final String AGENT_TITLE = "Agent (" + agentName(HOOK_CLIENT) + ")";
+
+    /** The agent's short name from its client: "Claude Code" -> "Claude"; any other client as it is named. */
+    public static @NotNull String agentName(@org.jetbrains.annotations.Nullable String client) {
+        String name = client == null || client.isBlank() ? "unknown" : client.strip();
+        return name.equals("Claude Code") || name.startsWith("Claude Code ") ? "Claude" : name;
+    }
+
+    /**
      * The conversation between you and Claude (Ayan, 1 Dec 2026): each message is a step whose technical part has a
      * {@code Message:} line saying which one it is; the page draws these as messages (Claude's in red, yours in blue),
      * apart from the tool calls and the debugger's events.
      */
     public static final String MESSAGE_PROMPT = "your prompt";
     public static final String MESSAGE_REPLY = "your reply";
-    public static final String MESSAGE_ANSWER = "Claude's answer, waiting for you";
-    public static final String MESSAGE_PERMISSION = "Claude asks for your permission";
-    public static final String MESSAGE_FAILED = "Claude's turn failed";
-    static final String MESSAGE_SOURCE = "Source: agent hook, sent by Claude Code";
+    public static final String MESSAGE_ANSWER = "answer, waiting for you";
+    public static final String MESSAGE_PERMISSION = "asks for your permission";
+    public static final String MESSAGE_FAILED = "turn failed";
+    static final String MESSAGE_SOURCE = "Source: agent hook, sent by the " + AGENT;
     /** The last step of an investigation that is known to be over: "Investigation ended (SessionEnd - clear)",
-     * "Investigation ended (from recorder - Mark as Finished)". The page shows FINISHED or ENDED only after it, "Claude
-     * answered" before (Ayan, 1 Dec 22:57 and 23:30). */
+     * "Investigation ended (from recorder - End Investigation)". The page shows FINISHED or ENDED only after it, "agent
+     * answered" before (Ayan, 1 Dec 22:57 and 23:30). Reports before v0.3-38 say "(from recorder - Mark as Finished)". */
     public static final String ENDED_TITLE = "Investigation ended (";
-    public static final String MARK_FINISHED = "from recorder - Mark as Finished";
+    public static final String END_INVESTIGATION = "from recorder - End Investigation";
 
     /** "Investigation ended (SessionEnd - clear)": the reason exactly as Claude Code sent it. */
     public static String endedTitle(String why) {
@@ -307,22 +323,22 @@ public final class Steps {
             case "other" -> "another reason";
             default -> null;
         };
-        return "Claude Code sent SessionEnd with reason " + (reason == null ? "(none)" : reason)
+        return "The " + AGENT + " sent SessionEnd with reason " + (reason == null ? "(none)" : reason)
                 + (what == null ? "." : " (" + what + ").");
     }
     static final String RECORDER_SOURCE = "Source: Agent Debug Recorder";
     private static final int MESSAGE_TITLE_CHARS = 160;
 
-    /** "You: ..." or "Claude: ...", on one line, cut at {@value #MESSAGE_TITLE_CHARS} characters. */
+    /** "You: ..." or "Agent (Claude): ...", on one line, cut at {@value #MESSAGE_TITLE_CHARS} characters. */
     public static @NotNull String messageTitle(boolean fromClaude, @NotNull String text) {
         String line = text.strip().replaceAll("\\s+", " ");
         if (line.length() > MESSAGE_TITLE_CHARS) line = line.substring(0, MESSAGE_TITLE_CHARS) + "\u2026";
-        return (fromClaude ? "Claude: " : "You: ") + line;
+        return (fromClaude ? AGENT_TITLE + ": " : "You: ") + line;
     }
 
     /** The message's whole text, then the technical lines: which message it is and where it came from. */
     public static @NotNull List<String> messageDetails(boolean fromClaude, @NotNull String text, @NotNull String kind) {
-        return List.of(text.strip(), TECH, "Message: " + (fromClaude ? "from Claude, " : "from you, ") + kind, MESSAGE_SOURCE);
+        return List.of(text.strip(), TECH, "Message: " + (fromClaude ? "from " + AGENT + ", " : "from you, ") + kind, MESSAGE_SOURCE);
     }
 
     /**
@@ -348,6 +364,18 @@ public final class Steps {
     private static String seconds(long ms) {
         long s = Math.round(ms / 1000.0);
         return s < 60 ? s + " s" : s / 60 + " min " + s % 60 + " s";
+    }
+
+    private static final Pattern PASTE_TAG = Pattern.compile("</?pasted_content\\b[^>]*>");
+
+    /**
+     * Your prompt without Claude Code's paste markers: text pasted into Claude Code reaches the hook wrapped in
+     * {@code <pasted_content id="f459">...</pasted_content>} (Ayan's run, 2 Dec 2026). The text inside is kept as it is.
+     */
+    public static @Nullable String withoutPasteTags(@Nullable String prompt) {
+        if (prompt == null || !prompt.contains("pasted_content")) return prompt;
+        String clean = PASTE_TAG.matcher(prompt).replaceAll("").strip();
+        return clean.isEmpty() ? prompt : clean;
     }
 
     public static @NotNull List<String> observedDetails(@NotNull List<String> lines) {
@@ -411,6 +439,11 @@ public final class Steps {
         String line = input.get("line") == null ? null : text(input.get("line"));
         String where = file == null ? null : line == null ? file : file + ":" + line;
         return switch (tool) {
+            // Claude Code's shell tool (v0.3-33): the command itself, on one line
+            case "Bash" -> {
+                String command = string(input.get("command"), "").strip().replaceAll("\\s+", " ");
+                yield command.isEmpty() ? "Shell command" : "Shell: " + (command.length() > 90 ? command.substring(0, 90) + "\u2026" : command);
+            }
             case "xdebug_set_breakpoint" -> {
                 String condition = string(input.get("condition"), null);
                 yield "Set breakpoint" + (where == null ? "" : " " + where)

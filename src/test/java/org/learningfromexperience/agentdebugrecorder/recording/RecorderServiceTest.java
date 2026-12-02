@@ -111,7 +111,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertTrue(pause.details().contains(
                 "Method: quote, from the source code at line 4 (not a Java debug session)"));
         assertTrue(investigation.steps().stream().anyMatch(s -> s.title().equals("Resume the program")));
-        step(investigation, "When Claude answered: program paused at OrderService.quote:4");
+        step(investigation, "When the agent (Claude) answered: program paused at OrderService.quote:4");
         assertEquals(1, reports().size());
         assertTrue(Files.readString(reports().get(0)).contains("\"outcome\":\"FINISHED\""));
         assertFalse("capture is off by default", Files.exists(folder.resolve("capture")));
@@ -139,12 +139,12 @@ public class RecorderServiceTest extends BasePlatformTestCase {
 
         ActivityStore.Investigation investigation = current();
         assertNotNull(conclusion);
-        assertEquals(Steps.messageTitle(true, conclusion), step(investigation, "Claude: ").title());
+        assertEquals(Steps.messageTitle(true, conclusion), step(investigation, "Agent (Claude): ").title());
         assertEquals("medium", investigation.effort());
 
         List<String> agentCalls = investigation.steps().stream().map(ActivityStore.Step::title)
                 .filter(t -> !t.startsWith("Breakpoints at start") && !t.startsWith("Debug session") && !t.startsWith("Program ended")
-                        && !t.startsWith("You: ") && !t.startsWith("Claude: ") && !t.startsWith("When Claude answered"))
+                        && !t.startsWith("You: ") && !t.startsWith("Agent (Claude): ") && !t.startsWith("When the agent (Claude) answered"))
                 .toList();
         assertEquals("List run configurations", agentCalls.get(0));
         assertTrue(agentCalls.get(1), agentCalls.get(1).startsWith("Set breakpoint BatchPricingService.java:12"));
@@ -163,7 +163,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals(34783, start.durationMs());
         assertEquals("OTHER", step(investigation, "List run configurations").kind());
         assertTrue(investigation.steps().stream().noneMatch(ActivityStore.Step::running));
-        step(investigation, "When Claude answered: program ended");
+        step(investigation, "When the agent (Claude) answered: program ended");
 
         assertEquals(1, reports().size());
         try (Stream<Path> files = Files.list(folder.resolve("capture"))) {
@@ -181,8 +181,8 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         stop("It is a demo.");
         recorder.awaitRecorded();
 
-        assertEquals("Claude: It is a demo.", step(current(), "Claude: ").title());
-        assertTrue(current().steps().stream().noneMatch(s -> s.title().startsWith("When Claude answered")));
+        assertEquals("Agent (Claude): It is a demo.", step(current(), "Agent (Claude): ").title());
+        assertTrue(current().steps().stream().noneMatch(s -> s.title().startsWith("When the agent (Claude) answered")));
         assertTrue(reports().isEmpty());
         assertNull(recorder.reportFileForTest());
     }
@@ -231,7 +231,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals("Debug it", first.request());
         assertFalse(first.finished());
         List<String> titles = first.steps().stream().map(ActivityStore.Step::title).toList();
-        assertTrue(titles.toString(), titles.indexOf("Claude: Send the request now.") < titles.indexOf("You: done, I sent it"));
+        assertTrue(titles.toString(), titles.indexOf("Agent (Claude): Send the request now.") < titles.indexOf("You: done, I sent it"));
         assertTrue("the pause between the turns is kept", titles.stream().anyMatch(t -> t.startsWith("Paused at")));
 
         prompt("s2", "Try again");
@@ -335,8 +335,8 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         List<ActivityStore.Step> started = current().steps().stream()
                 .filter(s -> s.title().startsWith("Debug session started")).toList();
         assertTrue(started.get(0).details().toString(), started.get(0).details().stream()
-                .anyMatch(d -> d.matches("Started \\d+ s after Claude's launch call for it timed out\\.")));
-        assertTrue(started.get(1).details().stream().anyMatch(d -> d.startsWith("Started while Claude's launch call for it was still waiting")));
+                .anyMatch(d -> d.matches("Started \\d+ s after the launch call from the agent \\(Claude\\) timed out\\.")));
+        assertTrue(started.get(1).details().stream().anyMatch(d -> d.startsWith("Started while the launch call from the agent (Claude) was still waiting")));
     }
 
     /**
@@ -381,7 +381,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals("OK", launched.status());
         assertTrue(launched.details().get(0).startsWith("IntelliJ started it "));
         assertTrue(step(current(), "Debug session started: App").details().stream()
-                .anyMatch(d -> d.matches("Started \\d+ s after Claude's launch call for it timed out\\.")));
+                .anyMatch(d -> d.matches("Started \\d+ s after the launch call from the agent \\(Claude\\) timed out\\.")));
 
         stop("Found it.");
         recorder.awaitRecorded();
@@ -395,7 +395,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         Object env = new Object(), build = new Object();
         recorder.launchScheduled(env, () -> 8L, "App", "Debug");
         recorder.buildStarted(build, 8L, "App");
-        recorder.markFinished();
+        recorder.endInvestigation();
         recorder.awaitRecorded();
         ActivityStore.Investigation ended = current();
         for (String title : List.of("IntelliJ launch: App (Debug)", "Build before launch: App")) {
@@ -410,6 +410,28 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         recorder.awaitRecorded();
         assertEquals("nothing added after the end", 1, current().steps().stream()
                 .filter(s -> s.title().equals("Build before launch: App")).count());
+    }
+
+    /**
+     * R-26 (Ayan, 2 Dec 13:10): Claude's shell commands are steps of the investigation: open while they run, then with
+     * their result or exit code. They do not count as debugging (a conversation with only shell commands writes no report).
+     */
+    public void testShellCommandsAreRecorded() throws Exception {
+        prompt("Check the app.");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_use_id\":\"b1\","
+                + "\"tool_input\":{\"command\":\"curl -s http://localhost:8080/\",\"description\":\"Is the app up?\"}}");
+        recorder.awaitRecorded();
+        assertTrue("open while it runs", step(current(), "Shell: curl -s http://localhost:8080/").running());
+        hook("{\"hook_event_name\":\"PostToolUseFailure\",\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_use_id\":\"b1\","
+                + "\"tool_input\":{\"command\":\"curl -s http://localhost:8080/\"},\"error\":\"Exit code 7\",\"duration_ms\":200000}");
+        recorder.awaitRecorded();
+        ActivityStore.Step shell = step(current(), "Shell: curl -s http://localhost:8080/");
+        assertEquals("FAILED", shell.status());
+        assertEquals("Error: Exit code 7", shell.details().get(0));
+        assertTrue(shell.details().contains("Tool: Bash"));
+        stop("The app is down.");
+        recorder.awaitRecorded();
+        assertTrue("only shell commands: no debugging, no report", reports().isEmpty());
     }
 
     /** R-12: a set_breakpoint call that moved a breakpoint ends with IntelliJ's "Relocated line breakpoint" title. */
@@ -467,7 +489,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         List<String> titles = investigation.steps().stream().map(ActivityStore.Step::title).toList();
         assertTrue(titles.toString(), titles.contains("Background task completed: Background command finished"));
         assertEquals(3, titles.stream().filter(t -> t.startsWith("You: ")).count());
-        assertEquals(3, titles.stream().filter(t -> t.startsWith("Claude: ")).count());
+        assertEquals(3, titles.stream().filter(t -> t.startsWith("Agent (Claude): ")).count());
         assertEquals("one report, written again in place", 1, reports().size());
     }
 
@@ -512,10 +534,10 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         ActivityStore.Investigation closed = current();
         assertTrue(closed.finished());
         assertEquals("ENDED_WITHOUT_FINISH", closed.outcome());
-        assertEquals("Claude did not answer before the investigation ended (SessionEnd - clear).", closed.conclusion());
+        assertEquals("The agent (Claude) did not answer before the investigation ended (SessionEnd - clear).", closed.conclusion());
         ActivityStore.Step last = closed.steps().get(closed.steps().size() - 1);
         assertEquals("Investigation ended (SessionEnd - clear)", last.title());
-        assertEquals("Claude Code sent SessionEnd with reason clear (/clear).", last.details().get(0));
+        assertEquals("The agent (Claude) sent SessionEnd with reason clear (/clear).", last.details().get(0));
         assertTrue("nothing after it", closed.steps().stream().noneMatch(s -> s.title().startsWith("Check the debugger")));
         assertEquals(1, reports().size());
         assertTrue(Files.readString(reports().get(0)).contains("Investigation ended (SessionEnd - clear)"));
@@ -538,11 +560,11 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals("Found it.", closed.conclusion());
         ActivityStore.Step last = closed.steps().get(closed.steps().size() - 1);
         assertEquals("Investigation ended (SessionEnd - prompt_input_exit)", last.title());
-        assertEquals("Claude Code sent SessionEnd with reason prompt_input_exit (exit from the prompt (/exit, Ctrl+C twice)).",
+        assertEquals("The agent (Claude) sent SessionEnd with reason prompt_input_exit (exit from the prompt (/exit, Ctrl+C twice)).",
                 last.details().get(0));
-        assertEquals("Claude Code sent SessionEnd with reason resume (/resume to another conversation).", Steps.sessionEndInWords("resume"));
-        assertEquals("Claude Code sent SessionEnd with reason logout (logout).", Steps.sessionEndInWords("logout"));
-        assertEquals("an unknown value as sent", "Claude Code sent SessionEnd with reason new_thing.", Steps.sessionEndInWords("new_thing"));
+        assertEquals("The agent (Claude) sent SessionEnd with reason resume (/resume to another conversation).", Steps.sessionEndInWords("resume"));
+        assertEquals("The agent (Claude) sent SessionEnd with reason logout (logout).", Steps.sessionEndInWords("logout"));
+        assertEquals("an unknown value as sent", "The agent (Claude) sent SessionEnd with reason new_thing.", Steps.sessionEndInWords("new_thing"));
     }
 
     /** R-16: the report is written at each answer, in place: one file, the newest answer in it. */
@@ -552,7 +574,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         recorder.awaitRecorded();
         Path first = recorder.reportFileForTest();
         assertNotNull(first);
-        step(current(), "When Claude answered: program running");
+        step(current(), "When the agent (Claude) answered: program running");
 
         prompt("done");
         recorder.paused("App", null, 5, null, "main");
@@ -561,7 +583,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals(first, recorder.reportFileForTest());
         assertEquals(1, reports().size());
         assertTrue(Files.readString(first).contains("The tier has a trailing space."));
-        assertEquals(2, current().steps().stream().filter(s -> s.title().startsWith("When Claude answered")).count());
+        assertEquals(2, current().steps().stream().filter(s -> s.title().startsWith("When the agent (Claude) answered")).count());
     }
 
     /** R-17 (v0.3-16): an API error ends the turn like an answer: Claude's message FAILED, the report written. */
@@ -570,9 +592,9 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         hook("{\"hook_event_name\":\"StopFailure\",\"error\":\"rate_limit\",\"error_details\":\"429\"}");
         recorder.awaitRecorded();
 
-        ActivityStore.Step failed = step(current(), "Claude: The turn ended with an API error: rate_limit.");
+        ActivityStore.Step failed = step(current(), "Agent (Claude): The turn ended with an API error: rate_limit.");
         assertEquals("FAILED", failed.status());
-        assertTrue(failed.details().contains("Message: from Claude, " + Steps.MESSAGE_FAILED));
+        assertTrue(failed.details().contains("Message: from agent (Claude), " + Steps.MESSAGE_FAILED));
         assertEquals(1, reports().size());
         assertTrue(closeByAnotherConversation().conclusion().contains("The turn ended with an API error: rate_limit."));
     }
@@ -588,9 +610,9 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         recorder.awaitRecorded();
 
         assertFalse(current().finished());
-        assertEquals(1, current().steps().stream().filter(s -> s.title().equals("Claude: Claude needs your permission to use Bash")).count());
+        assertEquals(1, current().steps().stream().filter(s -> s.title().equals("Agent (Claude): Claude needs your permission to use Bash")).count());
         assertTrue("waiting for your input is not recorded", current().steps().stream().noneMatch(s -> s.title().contains("waiting for your input")));
-        assertTrue(step(current(), "Claude: Claude needs").details().contains("Message: from Claude, " + Steps.MESSAGE_PERMISSION));
+        assertTrue(step(current(), "Agent (Claude): Claude needs").details().contains("Message: from agent (Claude), " + Steps.MESSAGE_PERMISSION));
     }
 
     /** R-19: debugging without a prompt is not recorded; a prompt then starts with the program's state. */
@@ -621,9 +643,23 @@ public class RecorderServiceTest extends BasePlatformTestCase {
 
         List<ActivityStore.Step> steps = current().steps();
         assertTrue(step(current(), "You: Find the bug").details().contains("Message: from you, " + Steps.MESSAGE_PROMPT));
-        assertTrue(step(current(), "Claude: Which order fails?").details().contains("Message: from Claude, " + Steps.MESSAGE_ANSWER));
+        assertTrue(step(current(), "Agent (Claude): Which order fails?").details().contains("Message: from agent (Claude), " + Steps.MESSAGE_ANSWER));
         assertTrue(step(current(), "You: Order 1001").details().contains("Message: from you, " + Steps.MESSAGE_REPLY));
         assertEquals("Find the bug", steps.stream().filter(s -> s.title().equals("You: Find the bug")).findFirst().orElseThrow().details().get(0));
+    }
+
+    /**
+     * R-27 (Ayan, 2 Dec 14:02): a long answer is kept whole in its message step, like the report's Conclusion (it was
+     * cut at 300 characters, so the live view's Conclusion ended in "... (2099 more characters)").
+     */
+    public void testLongAnswerKeptWhole() throws Exception {
+        prompt("Find the bug");
+        String answer = "The cause is the audit call. ".repeat(80).strip();   // about 2300 characters
+        stop(answer);
+        recorder.awaitRecorded();
+        ActivityStore.Step message = step(current(), "Agent (Claude): The cause");
+        assertEquals(answer, message.details().get(0));
+        assertFalse(message.details().get(0).contains("more characters"));
     }
 
     /**
@@ -639,18 +675,18 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         Path file = recorder.reportFileForTest();
         assertFalse("written at the answer, without the late session", Files.readString(file).contains("App (late)"));
 
-        recorder.markFinished();
+        recorder.endInvestigation();
         hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"mcp__idea__xdebug_get_debugger_status\","
                 + "\"tool_use_id\":\"q1\",\"tool_input\":{}}");
         recorder.awaitRecorded();
         ActivityStore.Investigation finished = current();
         assertTrue("finished in the live view", finished.finished());
         assertEquals("FINISHED", finished.outcome());
-        assertEquals("Investigation ended (from recorder - Mark as Finished)", finished.steps().get(finished.steps().size() - 1).title());
+        assertEquals("Investigation ended (from recorder - End Investigation)", finished.steps().get(finished.steps().size() - 1).title());
         assertTrue("the rest of the turn is ignored", finished.steps().stream().noneMatch(s -> s.title().startsWith("Check the debugger")));
         String report = Files.readString(file);
         assertTrue("one file, written again", reports().size() == 1 && report.contains("App (late)"));
-        assertTrue("the final step is in the report", report.contains("Investigation ended (from recorder - Mark as Finished)"));
+        assertTrue("the final step is in the report", report.contains("Investigation ended (from recorder - End Investigation)"));
 
         prompt("Next question");
         recorder.awaitRecorded();

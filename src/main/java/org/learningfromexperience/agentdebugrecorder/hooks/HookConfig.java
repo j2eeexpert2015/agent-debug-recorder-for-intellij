@@ -16,8 +16,8 @@ import java.util.regex.Pattern;
  * the recorder's loopback address with its token. Tool hooks match only the tools of IntelliJ IDEA's own MCP server
  * (decided by Ayan, 1 Dec 2026), never Read, Bash or other MCP servers' tools. Plain Java: unit-tested without an IDE.
  *
- * <p>Used by Set Up Claude Code (which merges these entries into the project's {@code .claude/settings.local.json})
- * and by Copy Claude Code Hook Configuration (the manual fallback).
+ * <p>Used by Set Up Agent Recording (Claude Code) (which merges these entries into the project's {@code .claude/settings.local.json})
+ * and by Copy Agent Recording Hooks (Claude Code) (the manual fallback).
  */
 public final class HookConfig {
 
@@ -43,10 +43,14 @@ public final class HookConfig {
         return SERVER_NAME.matcher(name).matches();
     }
 
-    /** The matcher for one MCP server's tools: tool names are {@code mcp__<server>__<tool>}. */
+    /**
+     * The matcher for one MCP server's tools ({@code mcp__<server>__<tool>}) and Claude Code's shell tool, {@code Bash}
+     * (v0.3-33, Ayan 2 Dec 13:10: Claude's shell commands, like curl while the program waits at a breakpoint, are part
+     * of the investigation; without them the live view showed minutes of "no activity").
+     */
     public static @NotNull String toolMatcher(@NotNull String server) {
         if (!validServerName(server)) throw new IllegalArgumentException("Invalid MCP server name");
-        return "^mcp__" + server + "__.*";
+        return "^(mcp__" + server + "__.*|Bash)$";
     }
 
     /** One hook handler: an HTTP POST to the receiver with the token header. */

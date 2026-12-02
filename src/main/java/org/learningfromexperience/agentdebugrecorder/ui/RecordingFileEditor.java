@@ -11,7 +11,6 @@ import com.intellij.ui.jcef.JBCefApp;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.learningfromexperience.agentdebugrecorder.AgentDebugRecorderBundle;
-import org.learningfromexperience.agentdebugrecorder.recording.RecorderService;
 
 import javax.swing.JComponent;
 import javax.swing.SwingConstants;
@@ -30,7 +29,7 @@ final class RecordingFileEditor extends UserDataHolderBase implements FileEditor
     RecordingFileEditor(@NotNull Project project, @NotNull RecordingVirtualFile file) {
         this.file = file;
         if (JBCefApp.isSupported()) {
-            ActivityPanel panel = new ActivityPanel(RecorderService.getInstance(project).store());
+            ActivityPanel panel = new ActivityPanel(project);
             Disposer.register(this, panel);
             component = panel.component();
         } else {

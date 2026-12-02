@@ -1,3 +1,4 @@
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import java.time.Duration
 
@@ -53,6 +54,15 @@ intellijPlatform {
             recommended()
         }
     }
+}
+
+// A second sandbox on IntelliJ IDEA 2026.3 (v0.3-38, Ayan 2 Dec 17:33): the plugin is built against 2026.2.5 and installs
+// in later versions too (no until-build), so it is tried on the newest one as well. "gradlew runIde263" opens it, with
+// a sandbox of its own (its settings, trusted projects and MCP server setup are separate from runIde's). The product
+// code IU is IntelliJ IDEA's, also for the unified distribution.
+intellijPlatformTesting.runIde.register("runIde263") {
+    type = IntelliJPlatformType.IntellijIdeaUltimate
+    version = "2026.3"
 }
 
 // Name every deprecated API in the build output, so it can be replaced (JetBrains: avoid deprecated API).

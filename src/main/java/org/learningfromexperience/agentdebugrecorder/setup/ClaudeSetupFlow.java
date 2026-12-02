@@ -17,7 +17,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 
 /**
- * The steps of Set Up Claude Code and Remove Claude Code Setup: read in the background, ask on the UI thread, write in
+ * The steps of Set Up Agent Recording (Claude Code) and Remove Agent Recording Setup (Claude Code): read in the background, ask on the UI thread, write in
  * the background, then tell the user. Nothing is written before the user confirms.
  */
 public final class ClaudeSetupFlow {
@@ -27,12 +27,12 @@ public final class ClaudeSetupFlow {
     private ClaudeSetupFlow() {
     }
 
-    /** Set Up Claude Code: preview, confirm, write. */
+    /** Set Up Agent Recording (Claude Code): preview, confirm, write. */
     public static void configure(@NotNull Project project) {
         start(project, ClaudeSetupService.Operation.CONFIGURE);
     }
 
-    /** Remove Claude Code Setup: confirm, then take only the recorder's hooks out. */
+    /** Remove Agent Recording Setup (Claude Code): confirm, then take only the recorder's hooks out. */
     public static void remove(@NotNull Project project) {
         start(project, ClaudeSetupService.Operation.REMOVE);
     }
@@ -93,7 +93,10 @@ public final class ClaudeSetupFlow {
             error(project, AgentDebugRecorderBundle.message("setup.dialog.file.invalid", plan.problem()));
             return;
         }
-        write(project, preview, plan, chosen);
+        ClaudeSetupState state = ClaudeSetupState.getInstance(project);
+        state.installSkill(dialog.installSkill());
+        state.launchWaitMinutes(dialog.launchWaitMinutes());
+        write(project, preview, plan, dialog.skillPlan(), chosen);
     }
 
     private static void confirmRemove(Project project, ClaudeSetupService.Preview preview) {
@@ -102,24 +105,25 @@ public final class ClaudeSetupFlow {
             error(project, AgentDebugRecorderBundle.message("setup.dialog.file.invalid", plan.problem()));
             return;
         }
-        if (!plan.writes()) {
+        DebugSkill.Plan skill = ClaudeSetupService.skillPlan(preview, false, "");
+        if (!plan.writes() && !skill.writes()) {
             Messages.showInfoMessage(project, AgentDebugRecorderBundle.message("setup.remove.nothing"),
                     AgentDebugRecorderBundle.message("setup.remove.title"));
             return;
         }
         int answer = Messages.showOkCancelDialog(project,
-                AgentDebugRecorderBundle.message("setup.remove.confirm", preview.file().toString()),
+                AgentDebugRecorderBundle.message("setup.remove.confirm", preview.file().toString()) + "\n\n" + skill.change(),
                 AgentDebugRecorderBundle.message("setup.remove.title"),
                 AgentDebugRecorderBundle.message("setup.remove.ok"), Messages.getCancelButton(),
                 Messages.getQuestionIcon());
         if (answer != Messages.OK) return;
-        write(project, preview, plan, ClaudeSetupState.getInstance(project).serverName());
+        write(project, preview, plan, skill, ClaudeSetupState.getInstance(project).serverName());
     }
 
     /** Writes after one more check on the UI thread: the file must not be open with unsaved changes. */
     private static void write(Project project, ClaudeSetupService.Preview preview, ClaudeHookSettings.Plan plan,
-                              String serverName) {
-        if (!plan.writes()) {
+                              DebugSkill.Plan skill, String serverName) {
+        if (!plan.writes() && !skill.writes()) {
             if (preview.operation() == ClaudeSetupService.Operation.CONFIGURE)
                 ClaudeSetupState.getInstance(project).serverName(serverName);
             show(project, AgentDebugRecorderBundle.message("setup.done.unchanged", preview.root().toString()),
@@ -145,6 +149,7 @@ public final class ClaudeSetupFlow {
                 }
                 try {
                     ClaudeSetupService.getInstance(project).apply(preview, plan, serverName);
+                    ClaudeSetupService.getInstance(project).applySkill(preview, skill);
                 } catch (SettingsFile.Changed e) {
                     changed = true;
                 } catch (IOException e) {
@@ -165,6 +170,27 @@ public final class ClaudeSetupFlow {
                 } else {
                     show(project, AgentDebugRecorderBundle.message("setup.removed"), NotificationType.INFORMATION);
                 }
+            }
+        }.queue();
+    }
+
+    /** After the settings page changed: rewrites our unedited skill with the new settings, in the background. */
+    public static void refreshSkill(@NotNull Project project) {
+        new Task.Backgroundable(project, AgentDebugRecorderBundle.message("setup.progress.write"), false) {
+            private String result;
+
+            @Override
+            public void run(@NotNull ProgressIndicator indicator) {
+                try {
+                    result = ClaudeSetupService.getInstance(project).refreshSkill();
+                } catch (IOException e) {
+                    result = AgentDebugRecorderBundle.message("setup.failed", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                }
+            }
+
+            @Override
+            public void onSuccess() {
+                if (!project.isDisposed()) show(project, result, NotificationType.INFORMATION);
             }
         }.queue();
     }

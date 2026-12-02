@@ -10,8 +10,10 @@ import org.jetbrains.annotations.NotNull;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookConfig;
 
 /**
- * What the user chose in Set Up Claude Code for this project: the name of IntelliJ IDEA's MCP server in Claude Code.
- * Kept in the project's workspace file (personal, not shared through version control).
+ * What the user chose in Set Up Agent Recording (Claude Code) and in Settings | Tools | Agent Debug Recorder for this project: the name
+ * of IntelliJ IDEA's MCP server in Claude Code, and the debugging skill's settings (v0.3-32): whether Set Up installs
+ * it, how long Claude keeps checking for a slow debug launch, and whether it builds first. Every value has its default
+ * here; kept in the project's workspace file (personal, not shared through version control).
  */
 @Service(Service.Level.PROJECT)
 @State(name = "AgentDebugRecorderClaudeSetup", storages = @Storage(StoragePathMacros.WORKSPACE_FILE))
@@ -20,6 +22,9 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
     /** What is kept. */
     public static final class Settings {
         public String serverName = HookConfig.DEFAULT_SERVER;
+        public boolean installSkill = DebugSkill.DEFAULT_INSTALL;
+        public int launchWaitMinutes = DebugSkill.DEFAULT_MINUTES;
+        public boolean buildFirst = DebugSkill.DEFAULT_BUILD_FIRST;
     }
 
     private Settings settings = new Settings();
@@ -46,5 +51,35 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
 
     public synchronized void serverName(@NotNull String name) {
         if (HookConfig.validServerName(name)) settings.serverName = name;
+    }
+
+    public synchronized boolean installSkill() {
+        return settings.installSkill;
+    }
+
+    public synchronized void installSkill(boolean install) {
+        settings.installSkill = install;
+    }
+
+    /** Minutes Claude keeps checking for a slow debug launch, within {@link DebugSkill#MIN_MINUTES}..{@link DebugSkill#MAX_MINUTES}. */
+    public synchronized int launchWaitMinutes() {
+        return DebugSkill.clamp(settings.launchWaitMinutes);
+    }
+
+    public synchronized void launchWaitMinutes(int minutes) {
+        settings.launchWaitMinutes = DebugSkill.clamp(minutes);
+    }
+
+    public synchronized boolean buildFirst() {
+        return settings.buildFirst;
+    }
+
+    public synchronized void buildFirst(boolean build) {
+        settings.buildFirst = build;
+    }
+
+    /** The skill's text for the current settings and the given server name. */
+    public @NotNull String skillText(@NotNull String serverName) {
+        return DebugSkill.render(launchWaitMinutes(), buildFirst(), serverName);
     }
 }

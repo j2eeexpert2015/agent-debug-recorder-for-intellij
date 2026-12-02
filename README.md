@@ -7,7 +7,7 @@ timeline and a self-contained HTML report.
 
 IntelliJ IDEA's own debugger, and its agentic debugging tools for agents such as Claude Code, do all the debugging.
 Agent Debug Recorder only **watches and records**. It never steps, evaluates or changes anything, and it never edits
-IntelliJ's settings. It changes your agent's configuration only when you click **Set Up Claude Code**, after showing
+IntelliJ's settings. It changes your agent's configuration only when you click **Set Up Agent Recording (Claude Code)**, after showing
 you exactly what changes.
 
 > **Status: preview (0.1.0).** Not yet on JetBrains Marketplace. Tested on Windows only.
@@ -42,7 +42,7 @@ Requires IntelliJ IDEA 2026.2 or later.
 
 1. Open the project you want to debug in IntelliJ IDEA, with IntelliJ's MCP server set up for Claude Code
    (Settings > Tools > MCP Server).
-2. **Tools > Agent Debug Recorder > Set Up Claude Code…** (also in the Agent Debug Recorder tool window's title bar).
+2. **Tools > Agent Debug Recorder > Set Up Agent Recording (Claude Code)…** (also in the Agent Debug Recorder tool window's title bar).
 3. Check the dialog: the file it writes (`.claude/settings.local.json` in the project folder: your personal Claude Code
    settings), the name of IntelliJ's MCP server as `/mcp` shows it in Claude Code (usually `idea`), and the list of
    changes. Press **Set Up**.
@@ -53,8 +53,17 @@ What the setup does and doesn't do:
 - It adds only its own hook entries; everything else in the file stays as it is. Running it again changes nothing.
 - The entries hold a private token. The file is kept out of git: the setup adds it to the repository's own
   `.git/info/exclude` (never committed). If git already tracks the file, the setup refuses.
-- **Remove Claude Code Setup…** takes only the recorder's entries out again.
-- Prefer to edit the file yourself? **Copy Claude Code Hook Configuration** copies the same entries.
+- **Remove Agent Recording Setup (Claude Code)…** takes only the recorder's entries out again.
+- Prefer to edit the file yourself? **Copy Agent Recording Hooks (Claude Code)** copies the same entries.
+- The hooks cover IntelliJ's MCP tools and the shell commands (`Bash`) of the agent (Claude), so a `curl` or `mvn` it runs while
+  debugging shows in the recording too. After updating the plugin from a version before 0.3-33, run Set Up once more.
+- It also adds a Claude Code skill, `.claude/skills/intellij-debugging/SKILL.md` (on by default; untick it in the
+  dialog). The skill tells the agent (Claude) how to wait for a slow debug launch: IntelliJ builds before it starts the
+  program, and the agent's launch call can time out meanwhile; the agent then checks the debugger status instead of
+  launching again, for
+  up to 3 minutes by default. Change the minutes in **Settings > Tools > Agent Debug Recorder** or in the dialog. The
+  skill holds no token and may be committed. A skill you edited by hand is never changed or removed.
+- The recording and report name the agent as "agent (Claude)", never "Claude" alone (since 0.3-34).
 
 ## Security and privacy
 
@@ -63,7 +72,7 @@ What the setup does and doesn't do:
 - **Local only.** The hook receiver listens on `127.0.0.1` only and accepts a request only with the private token from
   the setup. Nothing is sent anywhere else; the reports are files in the project's `debug-reports` folder.
 - **The token** is kept in `.claude/settings.local.json`, your personal Claude Code settings, which the setup keeps out
-  of git (`.git/info/exclude`). Don't paste it into chats or issues; run Set Up Claude Code again to get a new one.
+  of git (`.git/info/exclude`). Don't paste it into chats or issues; run Set Up Agent Recording (Claude Code) again to get a new one.
 - **Turning the receiver off.** Registry key `agent.debug.recorder.receiver.enabled` (Help > Find Action > Registry),
   then restart the IDE. Debug sessions are still recorded; Claude Code's tool calls are not.
 - **Capture files** (for diagnosing the recorder) are off by default: registry key `agent.debug.recorder.capture.hooks`.

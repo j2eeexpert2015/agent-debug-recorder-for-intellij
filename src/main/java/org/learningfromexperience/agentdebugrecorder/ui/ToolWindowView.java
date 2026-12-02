@@ -22,6 +22,7 @@ import java.awt.BorderLayout;
  */
 final class ToolWindowView implements Disposable {
 
+    private final Project project;
     private final ActivityStore store;
     private final RecorderStatusPanel strip;
     private final JPanel root = new JPanel(new BorderLayout());
@@ -29,6 +30,7 @@ final class ToolWindowView implements Disposable {
     private ActivityPanel page;
 
     ToolWindowView(@NotNull Project project) {
+        this.project = project;
         this.store = RecorderService.getInstance(project).store();
         this.strip = new RecorderStatusPanel(project);
         Disposer.register(this, strip);
@@ -46,7 +48,7 @@ final class ToolWindowView implements Disposable {
     private void refresh() {
         boolean recording = store.current() != null;
         if (recording && page == null) {
-            page = new ActivityPanel(store);
+            page = new ActivityPanel(project);
             Disposer.register(this, page);
             root.add(page.component(), BorderLayout.CENTER);
             root.revalidate();

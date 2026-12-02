@@ -10,8 +10,8 @@
             <li>Watches debug sessions, pauses (file, line, method, thread) and breakpoint changes. It never steps,
             evaluates or changes anything in the debugger.</li>
             <li>Optionally receives Claude Code hook events, so every call to IntelliJ IDEA's MCP tools appears in the
-            call log. <b>Set Up Claude Code</b> writes the hooks into the project's personal Claude Code settings after
-            showing exactly what changes.</li>
+            call log. <b>Set Up Agent Recording (Claude Code)</b> writes the hooks into the project's personal Claude Code
+            settings after showing exactly what changes; Claude Code itself is not changed.</li>
             <li>Writes the report to the <code>debug-reports</code> folder of the project.</li>
         </ul>
     ]]></description>
@@ -37,14 +37,20 @@
     </extensionPoints>
 
     <extensions defaultExtensionNs="com.intellij">
-        <toolWindow id="AgentDebugRecorder" anchor="bottom" icon="AllIcons.Actions.StartDebugger"
+        <toolWindow id="AgentDebugRecorder" anchor="bottom" icon="/icons/recorder.svg"
                     factoryClass="org.learningfromexperience.agentdebugrecorder.ui.RecorderToolWindowFactory"/>
         <postStartupActivity implementation="org.learningfromexperience.agentdebugrecorder.startup.RecorderStartupActivity"/>
         <fileEditorProvider implementation="org.learningfromexperience.agentdebugrecorder.ui.RecordingFileEditorProvider"/>
+        <fileIconProvider implementation="org.learningfromexperience.agentdebugrecorder.ui.RecordingFileIconProvider"/>
+        <iconMapper mappingFile="AgentDebugRecorderIconMappings.json"/>
         <registryKey key="agent.debug.recorder.open.on.start" defaultValue="false" restartRequired="false"
                      description="Agent Debug Recorder: also open the live view in an editor tab by itself when an investigation starts."/>
         <registryKey key="agent.debug.recorder.show.tool.window.on.start" defaultValue="true" restartRequired="false"
                      description="Agent Debug Recorder: show the Agent Debug Recorder tool window by itself when an investigation starts."/>
+        <!-- Settings | Tools | Agent Debug Recorder: the debugging skill's settings for this project (v0.3-32) -->
+        <projectConfigurable parentId="tools" id="agent.debug.recorder.settings"
+                             instance="org.learningfromexperience.agentdebugrecorder.settings.RecorderSettingsConfigurable"
+                             key="settings.title" bundle="messages.AgentDebugRecorderBundle" nonDefaultProject="true"/>
         <notificationGroup id="Agent Debug Recorder" displayType="BALLOON" key="notification.group.recorder"/>
         <registryKey key="agent.debug.recorder.capture.hooks" defaultValue="false" restartRequired="false"
                      description="Agent Debug Recorder: keep every Claude Code hook event in debug-reports/capture (for diagnosis; local paths removed)."/>
@@ -75,9 +81,9 @@
             <action id="AgentDebugRecorder.OpenInWindow"
                     class="org.learningfromexperience.agentdebugrecorder.actions.OpenInSeparateWindowAction"
                     icon="AllIcons.Actions.MoveToWindow"/>
-            <action id="AgentDebugRecorder.MarkFinished"
-                    class="org.learningfromexperience.agentdebugrecorder.actions.MarkFinishedAction"
-                    icon="AllIcons.Actions.Checked"/>
+            <action id="AgentDebugRecorder.EndInvestigation"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.EndInvestigationAction"
+                    icon="/icons/endInvestigation.svg"/>
             <action id="AgentDebugRecorder.OpenReports"
                     class="org.learningfromexperience.agentdebugrecorder.actions.OpenReportsFolderAction"
                     icon="AllIcons.Actions.MenuOpen"/>

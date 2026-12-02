@@ -48,8 +48,8 @@ public final class LiveView {
 
     /** Opens the separate window, or brings it to the front. On the UI thread. */
     public void openWindow() {
-        if (window != null && !window.isDisposed() && window.isShowing()) {
-            window.toFront();
+        if (window != null && window.isOpen()) {
+            window.bringToFront();
             return;
         }
         window = new LiveViewWindow(project);

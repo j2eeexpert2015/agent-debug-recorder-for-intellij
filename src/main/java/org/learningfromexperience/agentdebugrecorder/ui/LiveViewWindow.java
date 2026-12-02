@@ -1,58 +1,62 @@
 package org.learningfromexperience.agentdebugrecorder.ui;
 
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.ui.DialogWrapper;
+import com.intellij.openapi.ui.FrameWrapper;
 import com.intellij.openapi.util.Disposer;
-import com.intellij.util.ui.JBUI;
+import com.intellij.openapi.util.WindowState;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.learningfromexperience.agentdebugrecorder.AgentDebugRecorderBundle;
-import org.learningfromexperience.agentdebugrecorder.recording.RecorderService;
 
-import javax.swing.Action;
-import javax.swing.JComponent;
+import javax.swing.JFrame;
+import java.awt.Frame;
+import java.awt.Window;
 
 /**
  * The live view in a window of its own (Open in Separate Window), for example on a second monitor: the same page as
- * the tool window, the editor tab and the report. A non-modal IntelliJ dialog without buttons, the documented way for
- * a plugin to show its own window; IntelliJ remembers its size and place. Editor-tab APIs that open a file in a new
- * window are internal (docs/research/live-view-window.md).
+ * the tool window, the editor tab and the report.
+ *
+ * <p>A normal window since v0.3-38 (Ayan, 2 Dec 17:01: it "is not taking full screen" and "not allowing us to
+ * minimize"): IntelliJ's {@link FrameWrapper}, a public class that other plugins use too, which makes a frame with
+ * minimize and maximize buttons and a button of its own on the taskbar. Until v0.3-37 it was a non-modal
+ * {@code DialogWrapper}, which on Windows has only a close button. The first time it opens maximized; after that
+ * IntelliJ remembers its size and place (maximized too, and on a second monitor) under {@link #DIMENSION_KEY}. It
+ * closes with the project. Editor-tab APIs that open a file in a new window are internal
+ * (docs/research/live-view-window.md).
  *
  * @author Ayan Dutta
  */
-final class LiveViewWindow extends DialogWrapper {
+final class LiveViewWindow extends FrameWrapper {
 
-    private final ActivityPanel page;
+    /** Where IntelliJ keeps the window's size and place; new in v0.3-38, so the old dialog size is not used. */
+    static final String DIMENSION_KEY = "AgentDebugRecorder.LiveViewFrame";
 
     LiveViewWindow(@NotNull Project project) {
-        super(project, true, IdeModalityType.MODELESS);
-        page = new ActivityPanel(RecorderService.getInstance(project).store());
-        Disposer.register(getDisposable(), page);
-        setTitle(AgentDebugRecorderBundle.message("liveview.window.title", project.getName()));
-        setModal(false);
-        init();
+        super(project, DIMENSION_KEY, false, AgentDebugRecorderBundle.message("liveview.window.title", project.getName()));
+        ActivityPanel page = new ActivityPanel(project);
+        Disposer.register(this, page);
+        setComponent(page.component());
     }
 
+    /** No size and place remembered yet: open maximized (the whole screen, with the title bar and its buttons). */
     @Override
-    protected @Nullable JComponent createCenterPanel() {
-        JComponent component = page.component();
-        component.setPreferredSize(JBUI.size(1200, 760));
-        return component;
+    protected void loadFrameState(@Nullable WindowState state) {
+        super.loadFrameState(state);
+        Window frame = getFrame();
+        if (state == null && frame instanceof JFrame jFrame) jFrame.setExtendedState(Frame.MAXIMIZED_BOTH);
     }
 
-    /** No OK or Cancel: the window closes with its title bar. */
-    @Override
-    protected Action @NotNull [] createActions() {
-        return new Action[0];
+    /** Shown and not closed. */
+    boolean isOpen() {
+        return !isDisposed() && getFrame().isShowing();
     }
 
-    @Override
-    protected @Nullable JComponent createSouthPanel() {
-        return null;
-    }
-
-    @Override
-    protected @NotNull String getDimensionServiceKey() {
-        return "AgentDebugRecorder.LiveViewWindow";
+    /** Brings the window back, also from the taskbar when it was minimized. */
+    void bringToFront() {
+        Window frame = getFrame();
+        if (frame instanceof JFrame jFrame && (jFrame.getExtendedState() & Frame.ICONIFIED) != 0)
+            jFrame.setExtendedState(jFrame.getExtendedState() & ~Frame.ICONIFIED);
+        frame.toFront();
+        frame.requestFocus();
     }
 }
