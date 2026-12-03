@@ -9,17 +9,18 @@ import org.learningfromexperience.agentdebug.report.activity.ActivityStore;
 import org.learningfromexperience.agentdebugrecorder.recording.RecorderService;
 
 /**
- * End Investigation (was Mark as Finished, renamed in v0.3-38: Ayan, 2 Dec 16:56, the outcome may be finished or not):
- * ends the open investigation now and writes its report one last time, FINISHED if the agent answered, ENDED if not.
- * Only you know when you are done: the agent sends the same signal whether it asks you something or wraps up. Never
- * touches the agent, the program or the debugger. Also offered as a button inside the live view.
+ * Stop Recording (End Investigation until v0.3-40, Mark as Finished until v0.3-37; Ayan 3 Dec 15:35: the button ends
+ * the recording, the agent's investigation goes on). Ends the recording now and writes its report one last time,
+ * FINISHED if the agent answered, ENDED if not, with a last step "Recording stopped (from recorder - Stop Recording)".
+ * Never touches the agent, the program or the debugger. The same red stop button, with the same name, is in the live
+ * view (Ayan, 15:36: "button must look same"); only enabled while something is being recorded.
  */
-public final class EndInvestigationAction extends DumbAwareAction {
+public final class StopRecordingAction extends DumbAwareAction {
 
     @Override
     public void actionPerformed(@NotNull AnActionEvent e) {
         Project project = e.getProject();
-        if (project != null) RecorderService.getInstance(project).endInvestigation();
+        if (project != null) RecorderService.getInstance(project).stopRecording();
     }
 
     @Override

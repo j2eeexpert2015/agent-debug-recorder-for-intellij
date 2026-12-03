@@ -49,6 +49,10 @@ final class RecorderStatusPanel implements Disposable {
     private final JBLabel detail = new JBLabel();
     private final Timer timer;
     private long shownRevision = -1;
+    /** Whether the strip shows recording on; it changes with the switch, not with the recording. */
+    private @org.jetbrains.annotations.Nullable Boolean shownOn;
+    /** "Turn on", shown only while recording is turned off for this project (v0.3-40, REC-95). */
+    private final ActionLink turnOn;
 
     RecorderStatusPanel(@NotNull Project project) {
         this.project = project;
@@ -65,6 +69,13 @@ final class RecorderStatusPanel implements Disposable {
         // A typed variable picks the Java ActionListener constructor (ActionLink also has one taking a Kotlin function).
         ActionListener inEditor = e -> LiveView.getInstance(project).open();
         ActionListener inWindow = e -> LiveView.getInstance(project).openWindow();
+        ActionListener switchOn = e -> {
+            RecorderService.getInstance(project).recordingOn(true);
+            refresh();
+        };
+        turnOn = new ActionLink(AgentDebugRecorderBundle.message("status.off.turn.on"), switchOn);
+        turnOn.setVisible(false);
+        links.add(turnOn);
         links.add(new ActionLink(AgentDebugRecorderBundle.message("liveview.open.editor.link"), inEditor));
         links.add(new ActionLink(AgentDebugRecorderBundle.message("liveview.open.window.link"), inWindow));
         JPanel top = new JPanel(new BorderLayout());
@@ -134,8 +145,16 @@ final class RecorderStatusPanel implements Disposable {
 
     private void refresh() {
         long revision = store.revision();
-        if (revision == shownRevision) return;
+        boolean on = RecorderService.getInstance(project).recordingOn();
+        if (revision == shownRevision && Boolean.valueOf(on).equals(shownOn)) return;
         shownRevision = revision;
+        shownOn = on;
+        turnOn.setVisible(!on);
+        if (!on) {
+            state.setText(AgentDebugRecorderBundle.message("status.off"));
+            detail.setText(AgentDebugRecorderBundle.message("status.off.detail"));
+            return;
+        }
         ActivityStore.Investigation inv = store.current();
         if (inv == null) {
             state.setText(AgentDebugRecorderBundle.message("status.not.recording"));

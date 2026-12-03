@@ -395,7 +395,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         Object env = new Object(), build = new Object();
         recorder.launchScheduled(env, () -> 8L, "App", "Debug");
         recorder.buildStarted(build, 8L, "App");
-        recorder.endInvestigation();
+        recorder.stopRecording();
         recorder.awaitRecorded();
         ActivityStore.Investigation ended = current();
         for (String title : List.of("IntelliJ launch: App (Debug)", "Build before launch: App")) {
@@ -675,18 +675,18 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         Path file = recorder.reportFileForTest();
         assertFalse("written at the answer, without the late session", Files.readString(file).contains("App (late)"));
 
-        recorder.endInvestigation();
+        recorder.stopRecording();
         hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"mcp__idea__xdebug_get_debugger_status\","
                 + "\"tool_use_id\":\"q1\",\"tool_input\":{}}");
         recorder.awaitRecorded();
         ActivityStore.Investigation finished = current();
         assertTrue("finished in the live view", finished.finished());
         assertEquals("FINISHED", finished.outcome());
-        assertEquals("Investigation ended (from recorder - End Investigation)", finished.steps().get(finished.steps().size() - 1).title());
+        assertEquals("Recording stopped (from recorder - Stop Recording)", finished.steps().get(finished.steps().size() - 1).title());
         assertTrue("the rest of the turn is ignored", finished.steps().stream().noneMatch(s -> s.title().startsWith("Check the debugger")));
         String report = Files.readString(file);
         assertTrue("one file, written again", reports().size() == 1 && report.contains("App (late)"));
-        assertTrue("the final step is in the report", report.contains("Investigation ended (from recorder - End Investigation)"));
+        assertTrue("the final step is in the report", report.contains("Recording stopped (from recorder - Stop Recording)"));
 
         prompt("Next question");
         recorder.awaitRecorded();
@@ -725,5 +725,54 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertTrue(start.details().contains("Error: Timed out waiting for the debug session"));
         assertTrue(String.valueOf(start.details()), start.details().stream().anyMatch(d -> d.startsWith("Timeout asked for: 1 min 0 s")));
         assertEquals("a debugger call through execute_tool makes the investigation a report", 1, reports().size());
+    }
+
+    /**
+     * R-29: recording off for the project (REC-95): an open investigation ends with its report; then nothing is kept,
+     * not a prompt, not a call, not the capture file; on again, recording starts with the next prompt, not with what
+     * the agent still does in its turn.
+     */
+    public void testRecordingOffKeepsNothingAndOnStartsWithTheNextPrompt() throws Exception {
+        Registry.get(RecorderService.CAPTURE_KEY).setValue(true, getTestRootDisposable());
+        String call = "\"tool_name\":\"mcp__idea__xdebug_list_breakpoints\",\"tool_use_id\":\"%s\",\"tool_input\":{}";
+        prompt("Why does ORD-1001 stay unconfirmed?");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\"," + call.formatted("a1") + "}");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\"," + call.formatted("a1") + ",\"tool_response\":\"[]\"}");
+        recorder.awaitRecorded();
+        String first = current().id();
+
+        recorder.recordingOn(false);
+        recorder.awaitRecorded();
+        assertFalse(recorder.recordingOn());
+        ActivityStore.Investigation ended = recorder.store().investigations().stream().filter(i -> i.id().equals(first))
+                .findFirst().orElseThrow();
+        assertTrue("ended at once", ended.finished());
+        step(ended, "Recording stopped (from recorder - recording turned off)");
+        assertEquals("its report is written", 1, reports().size());
+        long captured;
+        try (Stream<Path> files = Files.list(folder.resolve("capture"))) {
+            captured = files.mapToLong(f -> {
+                try { return Files.readAllLines(f).size(); } catch (Exception e) { throw new RuntimeException(e); }
+            }).sum();
+        }
+
+        prompt("Another question while recording is off");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\"," + call.formatted("a2") + "}");
+        recorder.awaitRecorded();
+        assertEquals("nothing new while off", first, recorder.store().current().id());
+        try (Stream<Path> files = Files.list(folder.resolve("capture"))) {
+            assertEquals("not even in the capture file", captured, files.mapToLong(f -> {
+                try { return Files.readAllLines(f).size(); } catch (Exception e) { throw new RuntimeException(e); }
+            }).sum());
+        }
+
+        recorder.recordingOn(true);
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\"," + call.formatted("a3") + "}");
+        recorder.awaitRecorded();
+        assertEquals("the rest of the agent's turn is not recorded", first, recorder.store().current().id());
+        prompt("Next question");
+        recorder.awaitRecorded();
+        assertFalse("the next prompt starts a recording", first.equals(current().id()));
+        assertEquals("Next question", current().request());
     }
 }

@@ -118,7 +118,10 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-51 | Claude's shell commands as steps: the command on one line, cut at 90 characters; an exit code as the error | `StepsTest.shellCommands` |
 | U-52 | The agent is named "agent (Claude)": the name from the hook client ("Claude Code" -> "Claude", another client as named), message titles and lines, SessionEnd line; the message kinds do not name it | `StepsTest.agentNamedWithBrackets` |
 | BR-19 | Tabs on Timeline: a new row scrolls the page to it when you were at the bottom; scrolled up, or Follow off, the page stays | `ActivityBrowserTest.timelineFollows` |
-| BR-18 | IntelliJ's live view: the agent's answer as Markdown in its bubble (headings, bold, code, a table; script stays text) and whole in the live Conclusion; your prompt as text; Open report and End investigation call IntelliJ (`adAction`); a saved report has neither | `ActivityBrowserTest.markdownAndLiveButtons` |
+| BR-18 | IntelliJ's live view: the agent's answer as Markdown in its bubble (headings, bold, code, a table; script stays text) and whole in the live Conclusion; your prompt as text; Open report and the red Stop Recording button call IntelliJ (`adAction`: `openReport`, `stopRecording`); a saved report has neither | `ActivityBrowserTest.markdownAndLiveButtons` |
+| U-62 | Every text key in the bundle is defined once (v0.3-40: a second `status.paused` made the strip show "Paused at {0} · {1} steps" while recording was paused) | `BundleKeysTest.noKeyTwice` |
+| U-61 | Tool window icon: gray when recording is turned off for the project (also with an open investigation); on: idle, recording, or paused (no green badge) | `ToolWindowIconTest.offState` |
+| R-29 | Recording turned off for the project: an open investigation ends with its report ("recording turned off"); then no prompt, call or capture line is kept; on again, the rest of the agent's turn is ignored and the next prompt starts a recording | `RecorderServiceTest.testRecordingOffKeepsNothingAndOnStartsWithTheNextPrompt` |
 | U-60 | Titles: a breakpoint removed by its ID ("Remove breakpoint ConfirmationService.java:29"), `search_file` and the other IntelliJ MCP tools of 2026.2 | `StepsTest.moreToolTitles` |
 | BR-20 | Each tab keeps its place: live with Follow, back on Timeline at the newest row (rows arrived meanwhile); left while reading, or in a report, where you were | `ActivityBrowserTest.tabsKeepTheirPlace` |
 | U-56 | Router mode: an `execute_tool` call read as the tool it runs (name, arguments with their types, execute_tool's projectPath, IntelliJ's error without the router's prefix) | `RouterCallTest.readsTheRoutedTool` |
@@ -143,7 +146,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | L-01..L-04 | SessionEnd reasons, StopFailure, permission/idle notifications, duplicates | `AgentLifecycleTest` |
 | U-37 | Lifecycle fields parsed | `HookEventsTest.lifecycleFields` |
 | SET-24 | An old five-event setup needs an update; the update adds the new hooks once and keeps the rest | `ClaudeHookSettingsTest.upgradeAddsLifecycleHooks` |
-| R-21 | End Investigation (Mark as Finished until v0.3-37): the investigation ends with the "Investigation ended (from recorder - End Investigation)" step, the report is written again in place, later events of that conversation are ignored, the next prompt starts a new investigation | `RecorderServiceTest.testMarkAsFinished` |
+| BR-22 | IntelliJ's end window after Stop Recording: "Recording stopped", "You stopped the recording", not "Investigation ended" | `ActivityBrowserTest.endWindowAfterStopRecording` |
+| R-21 | Stop Recording (End Investigation until v0.3-40, Mark as Finished until v0.3-37): the recording ends with the "Recording stopped (from recorder - Stop Recording)" step, the report is written again in place, later events of that conversation are ignored, the next prompt starts a new investigation | `RecorderServiceTest.testMarkAsFinished` |
 | R-22 | SessionEnd reasons shown as sent ("Investigation ended (SessionEnd - prompt_input_exit)", unknown values unchanged); a SessionEnd of another conversation changes nothing; FINISHED when Claude had answered | `RecorderServiceTest.testSessionEndReasonAsSent` |
 | R-15 (v0.3-28) | /clear (SessionEnd) ends the investigation: "Investigation ended (SessionEnd - clear)", ENDED as Claude never answered, the report written, later events of that conversation ignored | `RecorderServiceTest.testSessionEndEndsTheInvestigation` |
 | R-06 (v0.3-28) | A prompt from another conversation starts a new investigation and leaves the last one as written at Claude's answer, with no "ended" step | `RecorderServiceTest.testReplyContinuesAndAnotherConversationStartsANewOne` |
@@ -167,12 +171,22 @@ and menu parts.
 
 - **Two IntelliJ versions.** `gradlew runIde` opens 2026.2.5, `gradlew runIde263` opens 2026.3, each with its own
   sandbox (set up the MCP server and Set Up Agent Recording in each). Run the test prompt below in both. Check: the
-  badge, the Markdown answer, End investigation, Open report, the separate window (minimize, maximize, taskbar).
+  badge, the Markdown answer, Stop Recording, Open report, the separate window (minimize, maximize, taskbar).
 - **Router mode (REC-87).** IntelliJ 2026.2+ can hide the debugger tools behind one tool, `execute_tool` (Settings |
   Tools | MCP Server, Exposed Tools: debugger tools "Router-only"). With it on, the recorder may see every debugger call
   as `execute_tool`. To find out what it receives: turn on the registry key `agent.debug.recorder.capture.hooks`
   (Help > Find Action > Registry), run the test prompt, and look at `debug-reports/capture/claude-hooks-<date>.jsonl`
   (it holds project paths: keep it inside the team). Then turn both off again.
+- **Stop Recording since v0.3-40** (End Investigation before). While a recording runs, the stop square in the tool
+  window's title bar is red, tooltip "Stop Recording"; the live view has the same red "■ Stop Recording" button. Click
+  either: the last step reads "Recording stopped (from recorder - Stop Recording)", the report is written again, the
+  agent keeps working, its next calls are not added; the next prompt starts a new recording. Without a recording the
+  title bar's square is gray and the live view has no button.
+- **Recording off for the project since v0.3-40.** Settings > Tools > Agent Debug Recorder: untick "Record agent
+  debugging in this project". The tool window button turns gray, the strip says "Recording is turned off for this
+  project" with "Turn on". Send the test prompt: Claude debugs as usual, no "hook failed" lines, nothing appears, no new
+  report. Turn on, send the prompt again: recorded as before. Turning off during a run ends it with "Investigation ended
+  (from recorder - recording turned off)" and its report. Restart the sandbox: the setting is kept.
 - **Router mode since v0.3-39.** Turn on **Settings | AI | MCP Server | Exposed Tools > Enable router-only mode**,
   install IntelliJ's **ij-debugger** skill for Claude Code (Settings | AI | Skills, "Claude Agent (Global)"), run Set
   Up Agent Recording once (the project's skill is updated), restart Claude Code, run the test prompt. Check: the

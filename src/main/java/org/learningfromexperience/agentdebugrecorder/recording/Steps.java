@@ -302,15 +302,26 @@ public final class Steps {
     public static final String MESSAGE_PERMISSION = "asks for your permission";
     public static final String MESSAGE_FAILED = "turn failed";
     static final String MESSAGE_SOURCE = "Source: agent hook, sent by the " + AGENT;
-    /** The last step of an investigation that is known to be over: "Investigation ended (SessionEnd - clear)",
-     * "Investigation ended (from recorder - End Investigation)". The page shows FINISHED or ENDED only after it, "agent
-     * answered" before (Ayan, 1 Dec 22:57 and 23:30). Reports before v0.3-38 say "(from recorder - Mark as Finished)". */
+    /** The last step of an investigation that is known to be over: "Investigation ended (SessionEnd - clear)" when
+     * Claude Code ended it, "Recording stopped (from recorder - Stop Recording)" when you did (v0.3-40). The page shows
+     * FINISHED or ENDED only after it, "agent answered" before (Ayan, 1 Dec 22:57 and 23:30). Older reports say
+     * "Investigation ended (from recorder - End Investigation)" or "(... Mark as Finished)". */
     public static final String ENDED_TITLE = "Investigation ended (";
-    public static final String END_INVESTIGATION = "from recorder - End Investigation";
+    public static final String STOPPED_TITLE = "Recording stopped (";
+    /** Why the recording stopped when you clicked Stop Recording (End Investigation until v0.3-40, Ayan 3 Dec 15:35). */
+    public static final String STOP_RECORDING = "from recorder - Stop Recording";
+    /** Why the recording stopped when you turned recording off for the project (REC-95, v0.3-40). */
+    public static final String RECORDING_OFF = "from recorder - recording turned off";
+    /** The start of every reason the recorder itself gives ("from recorder - Stop Recording"). */
+    public static final String FROM_RECORDER = "from recorder";
 
-    /** "Investigation ended (SessionEnd - clear)": the reason exactly as Claude Code sent it. */
+    /**
+     * "Investigation ended (SessionEnd - clear)": the reason exactly as Claude Code sent it; "Recording stopped (from
+     * recorder - Stop Recording)" when the recorder stopped (you clicked Stop Recording, or turned recording off): the
+     * agent's investigation may go on, only the recording ended.
+     */
     public static String endedTitle(String why) {
-        return ENDED_TITLE + why + ")";
+        return (why.startsWith(FROM_RECORDER) ? STOPPED_TITLE : ENDED_TITLE) + why + ")";
     }
 
     /** The reason of Claude Code's SessionEnd in words, for the step's first line; an unknown value as sent. */

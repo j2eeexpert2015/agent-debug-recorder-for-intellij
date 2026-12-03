@@ -44,6 +44,15 @@
 - The separate window is a normal window: minimize, maximize, a taskbar button; it opens maximized the first time
 - Open report in the live view and the completion window, as soon as the report is written
 
+### Added (v0.3-40)
+- End Investigation is now **Stop Recording**: a red stop square in the tool window's title bar and the same red
+  "■ Stop Recording" button in the live view; the last step reads "Recording stopped (from recorder - Stop Recording)"
+- "Record agent debugging in this project" (Settings): recording off for the whole project; the agent still debugs and
+  Claude Code sees no difference; the tool window icon is gray. On by default
+- README: "Turning recording off" (Stop Recording, project setting, Remove Setup, plugin Disable)
+- After the agent's answer, IntelliJ's live view says "Reply in its terminal, or click Stop Recording to end the
+  recording." (was "... or end the investigation.")
+
 ### Changed (v0.3-39a)
 - Each tab keeps its place while the page is open; live with Follow on, Timeline comes back at the newest row
 - A breakpoint removed by its ID says which one; every IntelliJ MCP tool has a plain title (e.g. "Find files ...")

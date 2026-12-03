@@ -29,7 +29,7 @@ import java.time.ZoneId;
  * also without a change, so a missed update is caught up.
  *
  * <p>The page's buttons reach IntelliJ through {@code window.adAction(name, a, b)} (v0.3-38), a {@link JBCefJSQuery}:
- * "endInvestigation" (End investigation), "openReport" (Open report: this investigation's HTML report in the browser)
+ * "stopRecording" (Stop Recording; "endInvestigation" until v0.3-40), "openReport" (Open report: this investigation's HTML report in the browser)
  * and "copyReportPath". The Eclipse page's other actions (stop and clean up, open a source line) are not offered here.
  * The call does not wait for IntelliJ; the page shows the result with its next update.
  */
@@ -94,7 +94,7 @@ final class ActivityPanel implements Disposable {
         String name = request.split(SEP, -1)[0];
         RecorderService recorder = RecorderService.getInstance(project);
         switch (name) {
-            case "endInvestigation" -> recorder.endInvestigation();
+            case "stopRecording" -> recorder.stopRecording();
             case "openReport" -> {
                 Path file = report();
                 if (file != null) BrowserUtil.browse(file.toFile());
