@@ -86,6 +86,11 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 
 ## 5. In flight
 
+**v0.3-40f: ready for release (Ayan, 3 Dec 16:50).** Stop Recording, recording on/off per project and the Settings
+sections were checked by hand on 3 Dec (videos 16:21-16:45). Known issues left for later: REC-99 (empty page from Open
+in Editor while recording is off; fix written as v0.3-40g, not taken) and REC-100 (wrong pause count in the end window
+after turning recording on during Claude's turn). Next: REC-101, a proper GitHub release (A) and `updatePlugins.xml` (B).
+
 **v0.3-16: the agent's lifecycle** (docs/research/agent-lifecycle.md). New hooks SessionEnd, StopFailure, Notification;
 `AgentLifecycle` (reducer), `RecorderService.agentLifecycle()`/`finishAfterAgent()`, status line in activity-app.js,
 startup offers to update old setups. To check: Set Up Agent Recording (Claude Code) again (or accept the update), restart Claude, run
