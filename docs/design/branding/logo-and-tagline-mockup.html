@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent Debug Recorder · branding mockup (REC-104)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{--ink:#1f2328;--mut:#59636e;--line:#d1d9e0;--bg:#f6f8fa}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 -apple-system,"Segoe UI",Inter,Arial,sans-serif;color:var(--ink);background:#fff}
+  header.top{padding:28px 32px 8px;max-width:1240px;margin:auto}
+  h1{font-size:22px;margin:0 0 4px} h2{font-size:18px;margin:34px 0 6px} h3{font-size:14px;margin:18px 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+  p.lead{color:var(--mut);margin:0 0 6px;max-width:900px}
+  main{max-width:1240px;margin:auto;padding:0 32px 60px}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
+  .tabs button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer}
+  .tabs button.on{background:#1f2328;color:#fff;border-color:#1f2328}
+  .opt{display:none}.opt.on{display:block}
+  .note{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 16px;max-width:980px}
+  .note b{color:#1f2328}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:900px){.row{grid-template-columns:1fr}}
+  .frame{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .frame .cap{font-size:12px;color:var(--mut);padding:6px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
+  /* GitHub README header */
+  .gh{padding:22px 26px 18px}
+  .gh.dark{background:#0d1117;color:#f0f6fc}
+  .gh .t{display:flex;align-items:center;gap:12px;font-size:30px;font-weight:600;padding-bottom:8px;border-bottom:1px solid #d1d9e0b3}
+  .gh.dark .t{border-color:#3d444db3}
+  .gh .tag{font-weight:600;margin:14px 0 10px}
+  .badges{display:flex;gap:6px}
+  .badge{display:inline-flex;font:11px/18px Verdana,sans-serif;border-radius:3px;overflow:hidden}
+  .badge span:first-child{background:#555;color:#fff;padding:0 6px}.badge span:last-child{color:#fff;padding:0 6px}
+  /* social card */
+  .card{aspect-ratio:2/1;display:flex;align-items:center;gap:6%;padding:0 7%;background:linear-gradient(135deg,#0f1b2d,#152238 60%,#1b2b47);color:#e6edf3;border-radius:0}
+  .card .nm{font-size:clamp(18px,2.6vw,34px);font-weight:700;line-height:1.1}
+  .card .sub{font-size:clamp(12px,1.4vw,18px);color:#93a4bd;margin-top:4px}
+  .card .tl{font-size:clamp(13px,1.6vw,20px);font-weight:600;margin-top:14px;color:#fff}
+  .card .cov{font-size:clamp(10px,1.1vw,14px);color:#93a4bd;margin-top:6px}
+  .card .url{font:clamp(9px,1vw,12px) "JetBrains Mono",Consolas,monospace;color:#7d8fa8;margin-top:16px}
+  /* IntelliJ places */
+  .ij{display:grid;grid-template-columns:1fr 1fr;gap:0}
+  .ijp{padding:14px 16px;font:13px "Segoe UI",Inter,sans-serif}
+  .ijp.l{background:#f7f8fa;color:#000}.ijp.d{background:#2b2d30;color:#dfe1e5}
+  .plug{display:flex;gap:10px;align-items:center;padding:8px;border-radius:6px}
+  .ijp.l .plug{background:#fff;border:1px solid #ebecf0}.ijp.d .plug{background:#1e1f22;border:1px solid #393b40}
+  .plug .n{font-weight:600}.plug .v{font-size:12px;opacity:.65}
+  .stripe{display:flex;gap:14px;align-items:center;margin-top:12px}
+  .stripe .btn{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:6px}
+  .ijp.l .stripe .btn.sel{background:#dfe1e5}.ijp.d .stripe .btn.sel{background:#43454a}
+  .tab{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:4px;font-size:12px;margin-top:12px}
+  .ijp.l .tab{background:#fff;border:1px solid #ebecf0}.ijp.d .tab{background:#1e1f22;border:1px solid #393b40}
+  .lbl{font-size:11px;opacity:.6;margin-left:4px}
+  table{border-collapse:collapse;width:100%;max-width:1000px;font-size:13px}
+  td,th{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+  th{background:var(--bg)}
+  .sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid #0002}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Agent Debug Recorder · logo and tagline: three options</h1>
+  <p class="lead">Mockup for your decision (brief §5). Nothing is in the repository yet. Pick an option with the buttons;
+  each one shows the README header on GitHub (light and dark), the social card, and the places inside IntelliJ IDEA.
+  The IntelliJ part is only a preview: the real icons follow JetBrains' icon rules and come in step 5, with their own mockup.</p>
+  <div class="tabs" id="tabs">
+    <button data-o="a" class="on">A · Family mark, family tagline</button>
+    <button data-o="b">B · Family mark, own tagline</button>
+    <button data-o="c">C · Own mark (trace ends in a record dot), own tagline</button>
+    <button data-o="t">Today (for comparison)</button>
+  </div>
+</header>
+<main id="main"></main>
+
+<template id="marks">
+  <!-- family mark (Eclipse "Runtime Trace"), light -->
+  <svg id="famL" viewBox="0 0 96 96"><rect x="2" y="2" width="92" height="92" rx="21" fill="#ffffff" stroke="#d5dfea" stroke-width="2"/><path d="M28 16V80M50 16V80M72 16V80" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="3 5"/><path d="M28 27V48H50V68H66" fill="none" stroke="#2563eb" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="20" y="19" width="16" height="16" rx="4.5" fill="#2563eb"/><rect x="42" y="40" width="16" height="16" rx="4.5" fill="#7c3aed"/><circle cx="72" cy="68" r="15" fill="none" stroke="#e11d48" stroke-width="2.2" stroke-opacity=".45"/><rect x="63" y="59" width="18" height="18" rx="5" fill="#e11d48"/></svg>
+  <svg id="famD" viewBox="0 0 96 96"><rect x="2" y="2" width="92" height="92" rx="21" fill="#152238" stroke="#2d3b50" stroke-width="2"/><path d="M28 16V80M50 16V80M72 16V80" stroke="#475569" stroke-width="1.6" stroke-dasharray="3 5"/><path d="M28 27V48H50V68H66" fill="none" stroke="#60a5fa" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="20" y="19" width="16" height="16" rx="4.5" fill="#60a5fa"/><rect x="42" y="40" width="16" height="16" rx="4.5" fill="#a78bfa"/><circle cx="72" cy="68" r="15" fill="none" stroke="#fb7185" stroke-width="2.2" stroke-opacity=".5"/><rect x="63" y="59" width="18" height="18" rx="5" fill="#fb7185"/></svg>
+  <!-- own mark: same trace, ends in a round "record" dot -->
+  <svg id="ownL" viewBox="0 0 96 96"><rect x="2" y="2" width="92" height="92" rx="21" fill="#ffffff" stroke="#d5dfea" stroke-width="2"/><path d="M28 16V80M50 16V80M72 16V80" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="3 5"/><path d="M28 27V48H50V68H62" fill="none" stroke="#2563eb" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="20" y="19" width="16" height="16" rx="4.5" fill="#2563eb"/><rect x="42" y="40" width="16" height="16" rx="4.5" fill="#7c3aed"/><circle cx="72" cy="68" r="14.5" fill="none" stroke="#e11d48" stroke-width="2.4"/><circle cx="72" cy="68" r="9" fill="#e11d48"/></svg>
+  <svg id="ownD" viewBox="0 0 96 96"><rect x="2" y="2" width="92" height="92" rx="21" fill="#152238" stroke="#2d3b50" stroke-width="2"/><path d="M28 16V80M50 16V80M72 16V80" stroke="#475569" stroke-width="1.6" stroke-dasharray="3 5"/><path d="M28 27V48H50V68H62" fill="none" stroke="#60a5fa" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="20" y="19" width="16" height="16" rx="4.5" fill="#60a5fa"/><rect x="42" y="40" width="16" height="16" rx="4.5" fill="#a78bfa"/><circle cx="72" cy="68" r="14.5" fill="none" stroke="#fb7185" stroke-width="2.4"/><circle cx="72" cy="68" r="9" fill="#fb7185"/></svg>
+  <!-- today: plugin logo 40px -->
+  <svg id="todL" viewBox="0 0 40 40"><rect x="3" y="7" width="34" height="26" rx="4" fill="#3574F0"/><circle cx="13" cy="20" r="5" fill="#FFFFFF"/><circle cx="13" cy="20" r="2.4" fill="#E55765"/><rect x="21" y="15" width="11" height="2.4" rx="1.2" fill="#FFFFFF"/><rect x="21" y="19" width="8" height="2.4" rx="1.2" fill="#FFFFFF"/><rect x="21" y="23" width="10" height="2.4" rx="1.2" fill="#FFFFFF"/></svg>
+  <svg id="todD" viewBox="0 0 40 40"><rect x="3" y="7" width="34" height="26" rx="4" fill="#548AF7"/><circle cx="13" cy="20" r="5" fill="#1E1F22"/><circle cx="13" cy="20" r="2.4" fill="#F2777A"/><rect x="21" y="15" width="11" height="2.4" rx="1.2" fill="#1E1F22"/><rect x="21" y="19" width="8" height="2.4" rx="1.2" fill="#1E1F22"/><rect x="21" y="23" width="10" height="2.4" rx="1.2" fill="#1E1F22"/></svg>
+  <!-- tool window icons 20px, monochrome as JetBrains' new UI asks; the red dot = recording -->
+  <svg id="twFamL" viewBox="0 0 20 20"><path d="M4.5 5.5V10H10V14.5H13" fill="none" stroke="#6C707E" stroke-width="1.5" stroke-linejoin="round"/><rect x="2.5" y="3" width="4" height="4" rx="1" fill="none" stroke="#6C707E" stroke-width="1.2"/><rect x="8" y="8" width="4" height="4" rx="1" fill="none" stroke="#6C707E" stroke-width="1.2"/><rect x="12.5" y="12.5" width="5" height="5" rx="1.3" fill="#E55765"/></svg>
+  <svg id="twFamD" viewBox="0 0 20 20"><path d="M4.5 5.5V10H10V14.5H13" fill="none" stroke="#CED0D6" stroke-width="1.5" stroke-linejoin="round"/><rect x="2.5" y="3" width="4" height="4" rx="1" fill="none" stroke="#CED0D6" stroke-width="1.2"/><rect x="8" y="8" width="4" height="4" rx="1" fill="none" stroke="#CED0D6" stroke-width="1.2"/><rect x="12.5" y="12.5" width="5" height="5" rx="1.3" fill="#DB5C5C"/></svg>
+  <svg id="twOwnL" viewBox="0 0 20 20"><path d="M4.5 5.5V10H10V15H12.5" fill="none" stroke="#6C707E" stroke-width="1.5" stroke-linejoin="round"/><rect x="2.5" y="3" width="4" height="4" rx="1" fill="none" stroke="#6C707E" stroke-width="1.2"/><rect x="8" y="8" width="4" height="4" rx="1" fill="none" stroke="#6C707E" stroke-width="1.2"/><circle cx="15" cy="15" r="3" fill="#E55765"/></svg>
+  <svg id="twOwnD" viewBox="0 0 20 20"><path d="M4.5 5.5V10H10V15H12.5" fill="none" stroke="#CED0D6" stroke-width="1.5" stroke-linejoin="round"/><rect x="2.5" y="3" width="4" height="4" rx="1" fill="none" stroke="#CED0D6" stroke-width="1.2"/><rect x="8" y="8" width="4" height="4" rx="1" fill="none" stroke="#CED0D6" stroke-width="1.2"/><circle cx="15" cy="15" r="3" fill="#DB5C5C"/></svg>
+  <svg id="twTodL" viewBox="0 0 16 16"><rect x="1.5" y="3.5" width="13" height="9" rx="2" fill="none" stroke="#6C707E"/><circle cx="5.5" cy="8" r="1.8" fill="#E55765"/><path d="M9 6h3.5M9 8h2.5M9 10h3.5" fill="none" stroke="#6C707E" stroke-linecap="round"/></svg>
+  <svg id="twTodD" viewBox="0 0 16 16"><rect x="1.5" y="3.5" width="13" height="9" rx="2" fill="none" stroke="#CED0D6"/><circle cx="5.5" cy="8" r="1.8" fill="#DB5C5C"/><path d="M9 6h3.5M9 8h2.5M9 10h3.5" fill="none" stroke="#CED0D6" stroke-linecap="round"/></svg>
+</template>
+
+<script>
+const T=document.getElementById('marks').content;
+function svg(id,w){const s=T.getElementById(id).cloneNode(true);s.removeAttribute('id');s.setAttribute('width',w);s.setAttribute('height',w);return s.outerHTML;}
+const FAM='AI-driven debugging. Real runtime evidence.', OWN='See what your AI agent did in the debugger.';
+const O={
+ a:{name:'A · Family mark, family tagline',mL:'famL',mD:'famD',pL:'famL',pD:'famD',twL:'twFamL',twD:'twFamD',tag:FAM,
+    why:'<b>One family.</b> The same mark and tagline as the Eclipse plugin; only the name differs. Students who saw one plugin recognise the other at once. The tagline fits the recorder too: the report <i>is</i> the runtime evidence. Downside: it does not say that this plugin records rather than debugs.'},
+ b:{name:'B · Family mark, own tagline',mL:'famL',mD:'famD',pL:'famL',pD:'famD',twL:'twFamL',twD:'twFamD',tag:OWN,
+    why:'<b>Same mark, own line.</b> The family look stays, and the tagline says what this plugin adds: a record of what the agent did. The Eclipse branding note planned exactly this: "the same mark … only the subtitle changes".'},
+ c:{name:'C · Own mark, own tagline',mL:'ownL',mD:'ownD',pL:'ownL',pD:'ownD',twL:'twOwnL',twD:'twOwnD',tag:OWN,
+    why:'<b>Related, but its own.</b> The same trace and colours, but it ends in a round <i>record</i> dot (●) instead of the red stop square: "recording", not "stopped". Still clearly one family; side by side you can tell the two plugins apart.'},
+ t:{name:'Today',mL:null,mD:null,pL:'todL',pD:'todD',twL:'twTodL',twD:'twTodD',tag:'(no tagline; the README starts with a sentence)',
+    why:'<b>What the repository has now</b>: no logo in the README; in IntelliJ a blue "recording card" plugin logo (v0.3-36) and a grey card tool-window icon with a red dot. Shown only to compare.'}
+};
+function badges(){return '<div class="badges"><span class="badge"><span>release</span><span style="background:#007ec6">v0.4.0</span></span><span class="badge"><span>license</span><span style="background:#007ec6">Apache-2.0</span></span><span class="badge"><span>Build</span><span style="background:#4c1">passing</span></span></div>';}
+function gh(o,dark){const m=dark?o.mD:o.mL;return '<div class="gh'+(dark?' dark':'')+'"><div class="t">'+(m?svg(m,44):'')+'Agent Debug Recorder for IntelliJ IDEA</div><div class="tag">'+(o.mL?o.tag:'')+'</div>'+badges()+'</div>';}
+function card(o){const m=o.mD||'todD';return '<div class="card">'+svg(m,o.mD?150:120)+'<div><div class="nm">Agent Debug Recorder</div><div class="sub">for IntelliJ IDEA</div><div class="tl">'+(o.mL?o.tag:'')+'</div><div class="cov">Records how your AI agent (Claude Code) debugs with IntelliJ IDEA: live view and HTML report</div><div class="url">github.com/j2eeexpert2015/agent-debug-recorder-for-intellij</div></div></div>';}
+function ij(o,dark){const p=dark?o.pD:o.pL,tw=dark?o.twD:o.twL;
+  return '<div class="ijp '+(dark?'d':'l')+'"><div style="font-size:11px;opacity:.6;margin-bottom:6px">Settings &gt; Plugins (plugin logo, 40 px)</div><div class="plug">'+svg(p,40)+'<div><div class="n">Agent Debug Recorder</div><div class="v">0.4.0 · Learning From Experience</div></div></div>'
+   +'<div style="font-size:11px;opacity:.6;margin-top:14px">Tool window button (20 px, monochrome; selected and not)</div><div class="stripe"><span class="btn">'+svg(tw,20)+'</span><span class="btn sel">'+svg(tw,20)+'</span><span class="btn">'+svg(tw,16)+'</span><span class="lbl">16 px</span></div>'
+   +'<div><span class="tab">'+svg(tw,16)+' Agent Debug Recorder</span><span class="lbl">live view editor tab</span></div></div>';}
+function draw(k){const o=O[k];document.getElementById('main').innerHTML=
+ '<div class="note">'+o.why+'</div>'
+ +'<h2>README header on GitHub</h2><div class="row"><div class="frame"><div class="cap">GitHub, light theme</div>'+gh(o,false)+'</div><div class="frame"><div class="cap">GitHub, dark theme (the &lt;picture&gt; tag picks the dark logo)</div>'+gh(o,true)+'</div></div>'
+ +'<h2>Social card (1280 × 640, shown scaled)</h2><p class="lead">Shown when the repository link is shared (LinkedIn, Slack, X). You upload it once: repo Settings &gt; General &gt; Social preview.</p><div class="frame" style="max-width:760px">'+card(o)+'</div>'
+ +'<h2>Inside IntelliJ IDEA (preview only; step 5)</h2><p class="lead">JetBrains asks for monochrome tool window icons in the new UI (grey, with colour only for a status), so the tool window icon is the trace in grey with the red end. The plugin logo is the full colour mark.</p><div class="frame" style="max-width:760px"><div class="ij">'+ij(o,false)+ij(o,true)+'</div></div>'
+ +'<h2>Colours (from the Eclipse branding note)</h2><table><tr><th></th><th>Light</th><th>Dark</th></tr><tr><td>Blue (steps, path)</td><td><span class="sw" style="background:#2563eb"></span>#2563eb</td><td><span class="sw" style="background:#60a5fa"></span>#60a5fa</td></tr><tr><td>Purple (the agent\'s step)</td><td><span class="sw" style="background:#7c3aed"></span>#7c3aed</td><td><span class="sw" style="background:#a78bfa"></span>#a78bfa</td></tr><tr><td>Red (stop / record)</td><td><span class="sw" style="background:#e11d48"></span>#e11d48</td><td><span class="sw" style="background:#fb7185"></span>#fb7185</td></tr><tr><td>Tool window icon (JetBrains greys, red status)</td><td><span class="sw" style="background:#6C707E"></span>#6C707E · <span class="sw" style="background:#E55765"></span>#E55765</td><td><span class="sw" style="background:#CED0D6"></span>#CED0D6 · <span class="sw" style="background:#DB5C5C"></span>#DB5C5C</td></tr></table>';}
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));draw(b.dataset.o);});
+draw('a');
+</script>
+</body>
+</html>

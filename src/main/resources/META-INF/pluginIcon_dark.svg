@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
-  <rect x="3" y="7" width="34" height="26" rx="4" fill="#548AF7"/>
-  <circle cx="13" cy="20" r="5" fill="#1E1F22"/>
-  <circle cx="13" cy="20" r="2.4" fill="#F2777A"/>
-  <rect x="21" y="15" width="11" height="2.4" rx="1.2" fill="#1E1F22"/>
-  <rect x="21" y="19" width="8" height="2.4" rx="1.2" fill="#1E1F22"/>
-  <rect x="21" y="23" width="10" height="2.4" rx="1.2" fill="#1E1F22"/>
+  <!-- Agent Debug Recorder logo (docs/images/logo-light.svg, logo-dark.svg) at 40 px: a 32 px square tile, 4 px transparent padding -->
+  <rect x="4" y="4" width="32" height="32" rx="7.5" fill="#152238" stroke="#2d3b50"/>
+  <path d="M12 12.5V20H19V27H23" fill="none" stroke="#60a5fa" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="9" y="9.5" width="6" height="6" rx="1.6" fill="#60a5fa"/>
+  <rect x="16" y="17" width="6" height="6" rx="1.6" fill="#a78bfa"/>
+  <circle cx="27" cy="27" r="5.2" fill="none" stroke="#fb7185" stroke-width="1.1"/>
+  <circle cx="27" cy="27" r="3.3" fill="#fb7185"/>
 </svg>

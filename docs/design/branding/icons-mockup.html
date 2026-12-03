@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent Debug Recorder · icons inside IntelliJ IDEA (step 5 mockup)</title>
+<style>
+  body{margin:0;font:14px/1.5 "Segoe UI",Inter,Arial,sans-serif;color:#1f2328;background:#fff}
+  .wrap{max-width:1180px;margin:auto;padding:26px 30px 60px}
+  h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:30px 0 4px}
+  p.lead{color:#59636e;margin:0 0 10px;max-width:960px}
+  table.cmp{border-collapse:collapse;width:100%;margin-top:8px}
+  table.cmp th,table.cmp td{border:1px solid #d1d9e0;padding:10px 12px;text-align:left;vertical-align:middle}
+  table.cmp th{background:#f6f8fa;font-size:13px}
+  td.l{background:#f7f8fa}td.d{background:#2b2d30;color:#dfe1e5}
+  .cell{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .px{font-size:11px;color:#8a8f98}
+  td.d .px{color:#8c9099}
+  .z{image-rendering:pixelated}
+  .zoom{display:inline-block;transform-origin:0 0}
+  .btn{display:inline-flex;width:30px;height:30px;align-items:center;justify-content:center;border-radius:6px;position:relative}
+  td.l .btn.sel{background:#dfe1e5} td.d .btn.sel{background:#43454a}
+  .badge{position:absolute;right:4px;bottom:4px;width:7px;height:7px;border-radius:50%;background:#5FB865;box-shadow:0 0 0 1.5px var(--bg)}
+  td.l{--bg:#f7f8fa} td.d{--bg:#2b2d30}
+  .off{opacity:.45;filter:grayscale(1)}
+  .tab{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:4px;font-size:12.5px}
+  td.l .tab{background:#fff;border:1px solid #ebecf0}td.d .tab{background:#1e1f22;border:1px solid #393b40}
+  .plug{display:flex;gap:10px;align-items:center;padding:7px 9px;border-radius:6px;min-width:240px}
+  td.l .plug{background:#fff;border:1px solid #ebecf0}td.d .plug{background:#1e1f22;border:1px solid #393b40}
+  .plug b{display:block;font-size:13px}.plug span{font-size:11.5px;opacity:.65}
+  .note{background:#f6f8fa;border:1px solid #d1d9e0;border-radius:10px;padding:12px 16px;max-width:1000px}
+  .files td,.files th{font-size:12.5px}
+  code{font:12px "JetBrains Mono",Consolas,monospace;background:#f2f4f6;padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body><div class="wrap">
+<h1>Icons inside IntelliJ IDEA: today vs option C</h1>
+<p class="lead">Step 5 of the brief. Every place the plugin shows an icon, in IntelliJ's light and dark themes, at the size
+IntelliJ draws it (and enlarged ×3 so you can judge the shape). Drawn to the IntelliJ Platform SDK rules: plugin logo
+40×40 with the shape in a 32 px square; tool window icon outlined in <code>#6C707E</code> / <code>#CED0D6</code>, 20 px
+and 16 px (Compact Mode), strokes on half pixels; the red record dot is the only colour, as the red dot is today.
+The red Stop Recording square is a separate action icon and does not change.</p>
+
+<div id="rows"></div>
+
+<h2>Files that change (no new files, no new structure)</h2>
+<table class="cmp files"><tr><th>File</th><th>Size</th><th>Where IntelliJ shows it</th></tr>
+<tr><td><code>META-INF/pluginIcon.svg</code>, <code>pluginIcon_dark.svg</code></td><td>40 × 40</td><td>Settings &gt; Plugins (40 px list, 80 px details), Marketplace later</td></tr>
+<tr><td><code>icons/expui/toolwindow/recorder@20x20.svg</code>, <code>…@20x20_dark.svg</code></td><td>20 × 20</td><td>Tool window button, new UI</td></tr>
+<tr><td><code>icons/expui/toolwindow/recorder.svg</code>, <code>recorder_dark.svg</code></td><td>16 × 16</td><td>Tool window button, Compact Mode</td></tr>
+<tr><td><code>icons/recorder.svg</code>, <code>recorder_dark.svg</code></td><td>13 × 13</td><td>Tool window button, classic UI (and the base the platform's green "recording" badge and the grey "off" icon are made from)</td></tr>
+<tr><td><code>icons/recorderFile.svg</code>, <code>recorderFile_dark.svg</code></td><td>16 × 16</td><td>The live view's editor tab</td></tr>
+</table>
+<p class="lead" style="margin-top:10px">The green badge while recording and the grey icon when recording is off are made by IntelliJ from the same file
+(<code>ToolWindowIcon</code>), so they follow automatically. A test checks that every file exists, has the right size and that each
+dark file is the light one with the dark colours.</p>
+</div>
+
+<template id="svgs">
+ <!-- TODAY -->
+ <svg id="t40L" viewBox="0 0 40 40"><rect x="3" y="7" width="34" height="26" rx="4" fill="#3574F0"/><circle cx="13" cy="20" r="5" fill="#FFFFFF"/><circle cx="13" cy="20" r="2.4" fill="#E55765"/><rect x="21" y="15" width="11" height="2.4" rx="1.2" fill="#FFFFFF"/><rect x="21" y="19" width="8" height="2.4" rx="1.2" fill="#FFFFFF"/><rect x="21" y="23" width="10" height="2.4" rx="1.2" fill="#FFFFFF"/></svg>
+ <svg id="t40D" viewBox="0 0 40 40"><rect x="3" y="7" width="34" height="26" rx="4" fill="#548AF7"/><circle cx="13" cy="20" r="5" fill="#1E1F22"/><circle cx="13" cy="20" r="2.4" fill="#F2777A"/><rect x="21" y="15" width="11" height="2.4" rx="1.2" fill="#1E1F22"/><rect x="21" y="19" width="8" height="2.4" rx="1.2" fill="#1E1F22"/><rect x="21" y="23" width="10" height="2.4" rx="1.2" fill="#1E1F22"/></svg>
+ <svg id="t20L" viewBox="0 0 20 20"><rect x="2.5" y="4.5" width="15" height="11" rx="2" fill="none" stroke="#6C707E"/><circle cx="7" cy="10" r="2.2" fill="#E55765"/><path d="M11 8h4M11 10h3M11 12h4" fill="none" stroke="#6C707E" stroke-linecap="round"/></svg>
+ <svg id="t20D" viewBox="0 0 20 20"><rect x="2.5" y="4.5" width="15" height="11" rx="2" fill="none" stroke="#CED0D6"/><circle cx="7" cy="10" r="2.2" fill="#DB5C5C"/><path d="M11 8h4M11 10h3M11 12h4" fill="none" stroke="#CED0D6" stroke-linecap="round"/></svg>
+ <svg id="t16L" viewBox="0 0 16 16"><rect x="1.5" y="3.5" width="13" height="9" rx="2" fill="none" stroke="#6C707E"/><circle cx="5.5" cy="8" r="1.8" fill="#E55765"/><path d="M9 6h3.5M9 8h2.5M9 10h3.5" fill="none" stroke="#6C707E" stroke-linecap="round"/></svg>
+ <svg id="t16D" viewBox="0 0 16 16"><rect x="1.5" y="3.5" width="13" height="9" rx="2" fill="none" stroke="#CED0D6"/><circle cx="5.5" cy="8" r="1.8" fill="#DB5C5C"/><path d="M9 6h3.5M9 8h2.5M9 10h3.5" fill="none" stroke="#CED0D6" stroke-linecap="round"/></svg>
+ <!-- OPTION C -->
+ <svg id="c40L" viewBox="0 0 40 40"><rect x="4" y="4" width="32" height="32" rx="7.5" fill="#ffffff" stroke="#d5dfea"/><path d="M12 12.5V20H19V27H23" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><rect x="9" y="9.5" width="6" height="6" rx="1.6" fill="#2563eb"/><rect x="16" y="17" width="6" height="6" rx="1.6" fill="#7c3aed"/><circle cx="27" cy="27" r="5.2" fill="none" stroke="#e11d48" stroke-width="1.1"/><circle cx="27" cy="27" r="3.3" fill="#e11d48"/></svg>
+ <svg id="c40D" viewBox="0 0 40 40"><rect x="4" y="4" width="32" height="32" rx="7.5" fill="#152238" stroke="#2d3b50"/><path d="M12 12.5V20H19V27H23" fill="none" stroke="#60a5fa" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><rect x="9" y="9.5" width="6" height="6" rx="1.6" fill="#60a5fa"/><rect x="16" y="17" width="6" height="6" rx="1.6" fill="#a78bfa"/><circle cx="27" cy="27" r="5.2" fill="none" stroke="#fb7185" stroke-width="1.1"/><circle cx="27" cy="27" r="3.3" fill="#fb7185"/></svg>
+ <svg id="c20L" viewBox="0 0 20 20"><rect x="2.5" y="2.5" width="5" height="5" rx="1" fill="none" stroke="#6C707E"/><path d="M5 7.5V10.5H8.5M11 13V15.5H13" fill="none" stroke="#6C707E"/><rect x="8.5" y="8" width="5" height="5" rx="1" fill="none" stroke="#6C707E"/><circle cx="15.5" cy="15.5" r="2.5" fill="#E55765"/></svg>
+ <svg id="c20D" viewBox="0 0 20 20"><rect x="2.5" y="2.5" width="5" height="5" rx="1" fill="none" stroke="#CED0D6"/><path d="M5 7.5V10.5H8.5M11 13V15.5H13" fill="none" stroke="#CED0D6"/><rect x="8.5" y="8" width="5" height="5" rx="1" fill="none" stroke="#CED0D6"/><circle cx="15.5" cy="15.5" r="2.5" fill="#DB5C5C"/></svg>
+ <svg id="c16L" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="4" height="4" rx="1" fill="none" stroke="#6C707E"/><path d="M3.5 5.5V8.5H6.5M8.5 10.5V12.5H10.5" fill="none" stroke="#6C707E"/><rect x="6.5" y="6.5" width="4" height="4" rx="1" fill="none" stroke="#6C707E"/><circle cx="12.5" cy="12.5" r="2" fill="#E55765"/></svg>
+ <svg id="c16D" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="4" height="4" rx="1" fill="none" stroke="#CED0D6"/><path d="M3.5 5.5V8.5H6.5M8.5 10.5V12.5H10.5" fill="none" stroke="#CED0D6"/><rect x="6.5" y="6.5" width="4" height="4" rx="1" fill="none" stroke="#CED0D6"/><circle cx="12.5" cy="12.5" r="2" fill="#DB5C5C"/></svg>
+</template>
+
+<script>
+const T=document.getElementById('svgs').content;
+const S=(id,px)=>{const s=T.getElementById(id).cloneNode(true);s.removeAttribute('id');s.setAttribute('width',px);s.setAttribute('height',px);return s.outerHTML;};
+const Z=(id,px)=>'<span class="px">×3</span>'+S(id,px*3);
+function plug(id,px){return '<div class="plug">'+S(id,px)+'<div><b>Agent Debug Recorder</b><span>0.4.1 · Learning From Experience</span></div></div>';}
+function stripe(id,px){return '<span class="btn">'+S(id,px)+'</span><span class="btn sel">'+S(id,px)+'</span><span class="btn">'+S(id,px)+'<i class="badge"></i></span><span class="btn off">'+S(id,px)+'</span><span class="px">idle · selected · recording (IntelliJ\'s badge) · off (grey)</span>';}
+const rows=[
+ ['Settings &gt; Plugins, list (40 px)', (k,v)=>plug(k+'40'+v,40)+Z(k+'40'+v,40)],
+ ['Settings &gt; Plugins, details (80 px)', (k,v)=>S(k+'40'+v,80)],
+ ['Tool window button, new UI (20 px)', (k,v)=>stripe(k+'20'+v,20)+Z(k+'20'+v,20)],
+ ['Tool window button, Compact Mode (16 px)', (k,v)=>stripe(k+'16'+v,16)+Z(k+'16'+v,16)],
+ ['Live view editor tab (16 px)', (k,v)=>'<span class="tab">'+S(k+'16'+v,16)+' Agent Debug Recorder</span><span class="tab" style="opacity:.75">'+S(k+'16'+v,16)+' Agent Debug Recorder (2)</span>'],
+];
+let h='';
+for(const [name,fn] of rows){
+  h+='<h2>'+name+'</h2><table class="cmp"><tr><th style="width:12%"></th><th style="width:44%">Light</th><th>Dark</th></tr>';
+  for(const [lab,k] of [['Today','t'],['Option C','c']]){
+    h+='<tr><th>'+lab+'</th><td class="l"><div class="cell">'+fn(k,'L')+'</div></td><td class="d"><div class="cell">'+fn(k,'D')+'</div></td></tr>';
+  }
+  h+='</table>';
+}
+document.getElementById('rows').innerHTML=h;
+</script>
+</body></html>

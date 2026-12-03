@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
  * Watches one debug session for details the platform's debugger interface does not give, through a language's own
  * debugger interface. One implementation per language plugin, registered only when that plugin is installed: the Java
  * one ({@code java.JvmPauseWatcher}, in {@code agentDebugRecorder-java.xml}) reports the method the JVM paused in.
- * Research: {@code docs/research/pause-method-name.md}.
+ * Research: {@code docs/design/research/pause-method-name.md}.
  *
  * <p>Like the rest of the plugin it only listens: it never steps, resumes, evaluates or changes anything.
  */

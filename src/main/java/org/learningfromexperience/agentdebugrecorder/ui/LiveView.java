@@ -14,7 +14,7 @@ import org.learningfromexperience.agentdebugrecorder.AgentDebugRecorderBundle;
 /**
  * Where the live view opens: the bottom tool window (shown by itself when a recording starts, like the Profiler), the
  * editor tab (Open in Editor, always the same one per project) and a separate window (Open in Separate Window, one per
- * project). Research and decisions: {@code docs/research/live-view-placement.md}, {@code docs/research/live-view-window.md}.
+ * project). Research and decisions: {@code docs/design/research/live-view-placement.md}, {@code docs/design/research/live-view-window.md}.
  */
 @Service(Service.Level.PROJECT)
 public final class LiveView {

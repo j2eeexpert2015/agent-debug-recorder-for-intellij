@@ -49,5 +49,5 @@ unedited skill written by an earlier version is updated by Set Up.
 ## Still to confirm by hand
 
 The format comes from IntelliJ's source of 30 Nov 2026, not yet from a capture. A capture run in router mode
-(`docs/testing.md`, "By hand for v0.3-38") confirms what Claude Code sends: whether `tool_input` holds only `command`,
+(`docs/testing/testing.md`, "By hand for v0.3-38") confirms what Claude Code sends: whether `tool_input` holds only `command`,
 how `tool_response` looks for a routed call, and the exact `error` text.

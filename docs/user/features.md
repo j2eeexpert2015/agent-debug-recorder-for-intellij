@@ -1,0 +1,93 @@
+# Features
+
+Everything Agent Debug Recorder does, in the order a user meets it. Each feature has a stable ID; the same IDs are used
+in [feature-code-map.md](../developer/feature-code-map.md) (its code, tests and settings) and in `STATUS.md`. Written
+from the code and the tests (version 0.4.1 in development, 3 Dec 2026).
+
+"Tested by": **unit** (plain Java, JUnit 5), **platform** (IntelliJ test framework), **browser** (the page in
+Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in [testing.md](../testing/testing.md).
+
+## A. Install, update, uninstall
+
+| ID | Feature | What it does | Tested by |
+|---|---|---|---|
+| A1 | Install from GitHub with updates | Add the repository's `updatePlugins.xml` once as a plugin repository; the plugin installs from the Marketplace tab and each release is offered as an update | manual (3 Dec) |
+| A2 | Install from a zip | The release zip installs with Install Plugin from Disk | manual |
+| A3 | What's New | The CHANGELOG section of the version is shown in Settings > Plugins and in the update offer | manual (3 Dec) |
+| A4 | Compatibility | Installs in IntelliJ IDEA 2026.2 (build 262) and later, no upper limit | manual (2026.2.5, 2026.3) |
+| A5 | Uninstall | Remove the setup in each project, then uninstall the plugin; nothing else is left in the project | manual |
+
+## B. Agent setup (Claude Code)
+
+| ID | Feature | What it does | Tested by |
+|---|---|---|---|
+| B1 | Set Up Agent Recording (Claude Code) | Writes the recorder's hooks into the project's `.claude/settings.local.json` after showing every change; keeps everything else in the file; running it twice changes nothing | unit SET-01…SET-21 |
+| B2 | Kept out of git | Adds `.claude/settings.local.json` to `.git/info/exclude`; refuses when git already tracks the file | unit SET-17 |
+| B3 | Debugging skill | Writes `.claude/skills/intellij-debugging/SKILL.md`: how the agent waits for a slow debug launch, router mode, build first; a skill you edited is never changed or removed | unit U-47…U-49, U-53 |
+| B4 | Remove Agent Recording Setup (Claude Code) | Takes only the recorder's entries and skill out; the file is never deleted | unit SET-08 |
+| B5 | Copy Agent Recording Hooks (Claude Code) | Copies the hook entries, to add them to a settings file by hand | unit (same entries as B1) |
+| B6 | Setup out of date | At startup, offers to update a setup made by an older version or for another receiver port | unit SET-24 |
+
+## C. What is recorded
+
+| ID | Feature | What it does | Tested by |
+|---|---|---|---|
+| C1 | Recording starts with your prompt | Your prompt to the agent (Claude) starts a recording; a reply in the same conversation continues it; a prompt from another conversation starts a new one; debugging without a prompt is not recorded | platform R-06 |
+| C2 | The agent's tool calls | Every call to IntelliJ's MCP tools, with arguments, result, error and duration, in the order the agent made them; plain titles ("Set breakpoint ConfirmationService.java:29") and kinds | unit U-23…U-27, U-30, U-60; platform R-02 |
+| C3 | Router mode | Calls made through IntelliJ's `execute_tool` are recorded as the tool they run | unit U-56…U-59; platform R-28 |
+| C4 | Shell commands | The agent's shell commands (`curl`, `mvn`, …) as steps with result or exit code | unit U-51; platform R-26 |
+| C5 | Debug sessions and pauses | Each session start and end; each pause with class, method, line and thread; the method named by the running JVM | platform R-01, R-07…R-09; unit U-20…U-22, U-29 |
+| C6 | Call stack and variables | Up to 20 frames (JDK and framework frames counted) and the top frame's variables, read from the JVM without running program code; BigDecimal, enums, java.time and UUID as values | unit J-01…J-03, U-31, U-34, U-35 |
+| C7 | Breakpoints | Breakpoints at start by kind (disabled marked); changes made by the agent's call shown inside that call; a moved breakpoint says so | unit U-32, U-33; platform R-04, R-10, R-12 |
+| C8 | IntelliJ's launch | The debug launch, its Before launch build, other builds and indexing as steps with times; a late or failed launch says what IntelliJ was still doing | platform R-11, R-23…R-25 |
+| C9 | The agent's answers | Each answer is a message; the last is the conclusion (up to 20 000 characters, cut at a line end) | unit U-28, U-36; platform R-13, R-14, R-27 |
+| C10 | The agent's state | Working, running a command, waiting for the program, waiting for your permission, answered; session ended (/clear, exit); turn failed | unit U-37; browser BR-08, BR-13, BR-14 |
+| C11 | When a recording ends | The agent's session ends, you click Stop Recording, or you turn recording off; a call with no reply for 5 minutes is closed as "outcome unknown" | platform R-05, R-21, R-22, R-29 |
+
+## D. Live view
+
+| ID | Feature | What it does | Tested by |
+|---|---|---|---|
+| D1 | Tool window | The Agent Debug Recorder tool window shows the recording; it opens by itself when a recording starts | platform UI-01 |
+| D2 | Open in Editor, Open in Separate Window | The live view in an editor tab or in a window of its own (minimize, maximize, taskbar) | manual |
+| D3 | Tabs and one page | Timeline, Communication and call log, Runtime sequence, Prompt, Conclusion, Agent details; or everything on one page; each tab keeps its place | browser BR-06, BR-16, BR-20 |
+| D4 | Follows the newest step | On Timeline the page follows new rows while you are at the bottom (Follow) | browser BR-19, BR-20 |
+| D5 | IntelliJ's look | IntelliJ's backgrounds and fonts (Inter, JetBrains Mono embedded), light or dark as the IDE | browser BR-12 |
+| D6 | The conversation | Your messages and the agent's in the Timeline; the agent's answer as Markdown; long messages fold at 8 lines | browser BR-10, BR-17, BR-18 |
+| D7 | End window | When a recording ends: how long it took, tool calls, pauses and why it ended ("Recording stopped" after Stop Recording) | browser BR-22 |
+| D8 | Tool window icon | The recorder's mark; IntelliJ's green badge while recording; grey when recording is off | unit U-54, U-55, U-61, U-63, U-64 |
+| D9 | Laid out for IDE sizes | From a split editor tab (510 × 418) to a maximized window, nothing cut off, no sideways scrolling | browser BR-04, BR-09 |
+
+## E. HTML report
+
+| ID | Feature | What it does | Tested by |
+|---|---|---|---|
+| E1 | A report per investigation | One self-contained HTML file in the project's `debug-reports` folder, written at each answer of the agent and once more when the recording ends | platform R-01, R-03 |
+| E2 | Replay | The report replays every step (Play, Next, Restart, speed) | unit (report module, HW-U6); manual |
+| E3 | Recent reports, Open report | The tool window lists the newest 8 reports; a notification and the live view offer Open report; Open Reports Folder | unit UI-02, UI-03 |
+| E4 | No report without debugging | A conversation in which nothing was debugged writes no report | platform R-03 |
+| E5 | Recorded wording | A recorded investigation never shows the Eclipse plugin's wording | browser BR-03, BR-15 |
+
+## F. Control
+
+| ID | Feature | What it does | Tested by |
+|---|---|---|---|
+| F1 | Stop Recording | The red square in the tool window's title bar and the red button in the live view end the recording now; the agent keeps working | platform R-21; browser BR-18, BR-22 |
+| F2 | Recording on or off per project | Settings > Tools > Agent Debug Recorder; off: the agent debugs as before, nothing is recorded, the tool window says so with Turn on; kept across restarts | platform R-29; unit U-61 |
+| F3 | Settings page | Recording; the debugging skill, minutes to wait for a slow launch, build before debugging; Reset to Defaults | manual (3 Dec) |
+
+## G. Safety and privacy
+
+| ID | Feature | What it does | Tested by |
+|---|---|---|---|
+| G1 | Listening only | Never starts, pauses, steps or changes the program or the breakpoints, never edits IntelliJ's settings | by design (no such calls in the code) |
+| G2 | Local hook receiver | Listens on 127.0.0.1 only, accepts only the private token from the setup; a payload from a folder that isn't open is dropped | unit H-01, H-02, U-14 |
+| G3 | Secret-looking arguments masked | Tool arguments named like a password, token, secret, API key or authorization are shown as `******` | unit (report module, `AsyncReportRecorderTest`) |
+| G4 | Capture files off by default | Raw hook events kept for diagnosis only when switched on; home folder written as `~`; paths and background-task data left out | unit C-01…C-03 |
+| G5 | Receiver off switch | Registry key `agent.debug.recorder.receiver.enabled` (restart) | manual |
+| G6 | Recording never disturbs debugging | Listeners hand over and return at once; all work on one background thread; failures are logged, never thrown back | platform (all R tests) |
+
+## Known issues
+
+See `STATUS.md`: REC-99 (empty page from Open in Editor while recording is off), REC-100 (pause count after turning
+recording on during the agent's turn), REC-107 (an "IDE error occurred" from IntelliJ's own MCP server).

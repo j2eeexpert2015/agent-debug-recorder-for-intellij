@@ -21,7 +21,7 @@ import com.microsoft.playwright.Playwright;
 
 /**
  * The live view page and the HTML report in a real browser: headless Chromium through Playwright, the engine JCEF is
- * built on (Agent Debug Recorder for IntelliJ, 1 Dec 2026; docs/testing.md there). Added in that project, not in the
+ * built on (Agent Debug Recorder for IntelliJ, 1 Dec 2026; docs/testing/testing.md there). Added in that project, not in the
  * Eclipse original (report/ORIGIN.md). Tag "browser": runs with {@code gradlew :report:browserTest}, never in the
  * ordinary build.
  *
@@ -162,7 +162,7 @@ class ActivityBrowserTest {
     }
 
     /**
-     * The sizes the page gets in an IntelliJ editor tab (docs/tools/ide-view-simulator.html shows the same); 700 and
+     * The sizes the page gets in an IntelliJ editor tab (docs/developer/tools/ide-view-simulator.html shows the same); 700 and
      * 855 px are Ayan's tab of 1 Dec, which the Eclipse layout of 1 Dec (two columns from 760 px) now covers.
      */
     private static final int[][] TAB_SIZES = {{510, 418}, {700, 520}, {855, 520}, {1023, 418}, {1363, 618}, {1580, 730},

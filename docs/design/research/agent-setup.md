@@ -64,7 +64,7 @@ B is the right tool for distributing hooks with fixed values, but our hook needs
 
 ## 4. What this needs from the owner
 
-1. **Change one working-agreement rule.** `docs/working-agreement.md` currently says the plugin "never edits agent configuration files (the user pastes hook settings himself)". Proposed wording:
+1. **Change one working-agreement rule.** `docs/developer/working-agreement.md` currently says the plugin "never edits agent configuration files (the user pastes hook settings himself)". Proposed wording:
    > The plugin edits an agent's configuration only when the user clicks a setup or remove action, only in that agent's documented settings file, shows the change before writing, and only ever changes its own entries.
 2. **Place it in v0.3** as the first feature after the M0 test setup. The clipboard action stays as a fallback.
 
@@ -79,7 +79,7 @@ B is the right tool for distributing hooks with fixed values, but our hook needs
 1. **Key: option A.** The token stays in the project's personal, git-excluded `.claude/settings.local.json`, written
    by the setup. It works with Claude Code in IntelliJ's terminal and in any outside terminal. (An environment
    variable, option B, would only reach Claude started from IntelliJ's terminal.)
-2. **Working agreement changed** as proposed in section 4 (`docs/working-agreement.md`).
+2. **Working agreement changed** as proposed in section 4 (`docs/developer/working-agreement.md`).
 3. **Hooks only for IntelliJ's tools** (and, since v0.3-33, Claude Code's shell tool `Bash`: `^(mcp__<server>__.*|Bash)$`). The tool matcher was `^mcp__<server>__.*`, where `<server>` is the name of
    IntelliJ's MCP server in Claude Code (`idea` by default; editable in the dialog, letters, digits, `-` and `_` only).
    Before, it was every MCP server's tools (`mcp__.*`).

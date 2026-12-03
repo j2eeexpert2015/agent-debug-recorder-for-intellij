@@ -3,7 +3,7 @@
 IntelliJ IDEA reads this file from a custom plugin repository URL and offers the plugin's newer versions as updates.
 Format: https://plugins.jetbrains.com/docs/intellij/custom-plugin-repository.html (id, version and idea-version must
 match the plugin's plugin.xml, the url must be https). Everything is read from the plugin.xml inside the built zip,
-so the file always matches what is installed.
+so the file always matches what is installed; the change notes (from CHANGELOG.md) show in IntelliJ's update offer.
 
 Usage: python update_plugins_xml.py <plugin zip> <download url of that zip> <output file>
 """
@@ -50,6 +50,9 @@ def main(zip_path, url, out_path):
     description = root.findtext("description")
     if description:
         lines.append("    <description>" + cdata(description.strip()) + "</description>")
+    change_notes = root.findtext("change-notes")
+    if change_notes and change_notes.strip():
+        lines.append("    <change-notes>" + cdata(change_notes.strip()) + "</change-notes>")
     lines += ["  </plugin>", "</plugins>", ""]
     text = "\n".join(lines)
     ET.fromstring(text.encode("utf-8"))  # fails here, not in the IDE, if the result is not well-formed

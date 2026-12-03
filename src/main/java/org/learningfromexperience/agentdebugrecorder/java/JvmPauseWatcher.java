@@ -44,7 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * frame. Uses only the Java plugin's public debugger interface ({@code java/debugger/openapi}: {@code DebuggerManager},
  * {@code DebugProcess}, {@code DebugProcessListener}, {@code SuspendContext}, {@code ThreadReferenceProxy},
  * {@code StackFrameProxy}) and the JDK's standard Java Debug Interface ({@code com.sun.jdi}). Research and sources:
- * {@code docs/research/pause-method-name.md}.
+ * {@code docs/design/research/pause-method-name.md}.
  *
  * <p>Only reads. {@code DebugProcessListener.paused} runs on the Java debugger's own thread, where JDI may be used; it
  * reads locations, local variables and the fields of objects (no method of the program is called, so nothing runs in

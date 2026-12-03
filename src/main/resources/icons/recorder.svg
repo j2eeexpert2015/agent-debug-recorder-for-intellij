@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 13 13">
-  <rect x="1.5" y="2.5" width="10" height="8" rx="1.5" fill="none" stroke="#6E6E6E"/>
-  <circle cx="4.5" cy="6.5" r="1.5" fill="#E55765"/>
-  <path d="M7.5 5.5h2.5M7.5 7.5h2" fill="none" stroke="#6E6E6E" stroke-linecap="round"/>
+  <!-- Agent Debug Recorder mark (docs/images/logo-light.svg), classic UI 13 px: outlined, #6E6E6E, the red record dot -->
+  <rect x="1.5" y="1.5" width="3" height="3" rx="0.8" fill="none" stroke="#6E6E6E"/>
+  <path d="M3 4.5V7H5.5M7 8.5V10H8.5" fill="none" stroke="#6E6E6E"/>
+  <rect x="5.5" y="5.5" width="3" height="3" rx="0.8" fill="none" stroke="#6E6E6E"/>
+  <circle cx="10.25" cy="10.25" r="1.75" fill="#E55765"/>
 </svg>

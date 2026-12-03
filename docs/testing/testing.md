@@ -1,7 +1,7 @@
 # Testing
 
 How the project is tested, which command runs what, and what is still checked by hand. Plan and catalogue:
-`docs/architecture-review-dialogue.md` Section 10 (decisions in Section 8). Commands: `docs/local-commands.md`.
+`docs/developer/architecture-review-dialogue.md` Section 10 (decisions in Section 8). Commands: `docs/developer/local-commands.md`.
 
 ## Suites
 
@@ -16,7 +16,7 @@ How the project is tested, which command runs what, and what is still checked by
 | Packaging | Plugin zip and Plugin Verifier | `gradlew.bat buildPlugin verifyPlugin` | Minutes | Before a merge |
 
 `gradlew.bat check` (the template's task) runs `test` and `:report:test`, not the browser tests. GitHub's Build
-workflow runs `regressionTest` on Windows for every push to `main` or a `work/` branch (docs/local-commands.md, 6).
+workflow runs `regressionTest` on Windows for every push to `main` or a `work/` branch (docs/developer/local-commands.md, 6).
 
 The plugin's own tests run without an embedded browser (JCEF switched off for `:test`, 1 Dec 2026): the live view's
 page is tested in Chromium instead, and a hang stops `:test` after 15 minutes with an error.
@@ -54,7 +54,7 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | BR-04 | At the editor-tab sizes 510×418, 1023×418, 1363×618, 1580×730, 1918×968: no sideways scrolling, no cut-off status, time or title; the conclusion first; Markdown tables as tables. Screenshots in `report/build/screenshots` | `ActivityBrowserTest.editorTabSizes` |
 | UI-01 | The live view's editor tab opens only the recorder's own file, one per project | `RecordingFileEditorProviderTest` |
 
-**Checking the look by hand.** `docs/tools/ide-view-simulator.html` shows a report inside a drawn IntelliJ window at laptop, Full HD or QHD size: Load a report, then double-click the tab to maximize, or Split editor. The page size it shows is the one BR-04 tests.
+**Checking the look by hand.** `docs/developer/tools/ide-view-simulator.html` shows a report inside a drawn IntelliJ window at laptop, Full HD or QHD size: Load a report, then double-click the tab to maximize, or Split editor. The page size it shows is the one BR-04 tests.
 
 ## Test catalogue for recording (drop 2)
 
@@ -119,6 +119,9 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-52 | The agent is named "agent (Claude)": the name from the hook client ("Claude Code" -> "Claude", another client as named), message titles and lines, SessionEnd line; the message kinds do not name it | `StepsTest.agentNamedWithBrackets` |
 | BR-19 | Tabs on Timeline: a new row scrolls the page to it when you were at the bottom; scrolled up, or Follow off, the page stays | `ActivityBrowserTest.timelineFollows` |
 | BR-18 | IntelliJ's live view: the agent's answer as Markdown in its bubble (headings, bold, code, a table; script stays text) and whole in the live Conclusion; your prompt as text; Open report and the red Stop Recording button call IntelliJ (`adAction`: `openReport`, `stopRecording`); a saved report has neither | `ActivityBrowserTest.markdownAndLiveButtons` |
+| U-65 | The plugin logo (`pluginIcon.svg`, `_dark`) is under 3 kB and keeps the 32 px tile inside the 40 px file (SDK: Plugin Logo) | `IconFilesTest.pluginLogo` |
+| U-64 | The tool window and editor tab icons use only JetBrains' greys and the red record dot (SDK: tool window icons are gray) | `IconFilesTest.toolWindowColours` |
+| U-63 | Every icon file has its size (40, 20, 16, 13 px), and each dark file is its light file with the dark colours (Agent Debug Recorder mark, option C) | `IconFilesTest.sizesAndDarkVariants` |
 | U-62 | Every text key in the bundle is defined once (v0.3-40: a second `status.paused` made the strip show "Paused at {0} · {1} steps" while recording was paused) | `BundleKeysTest.noKeyTwice` |
 | U-61 | Tool window icon: gray when recording is turned off for the project (also with an open investigation); on: idle, recording, or paused (no green badge) | `ToolWindowIconTest.offState` |
 | R-29 | Recording turned off for the project: an open investigation ends with its report ("recording turned off"); then no prompt, call or capture line is kept; on again, the rest of the agent's turn is ignored and the next prompt starts a recording | `RecorderServiceTest.testRecordingOffKeepsNothingAndOnStartsWithTheNextPrompt` |
@@ -164,7 +167,7 @@ the recorder uses).
 ## Checked by hand (not automated yet)
 
 The dialog itself, the notification texts, and Claude Code actually sending hooks after setup. Steps:
-`docs/handoff.md`, "Manual check of Set Up Agent Recording (Claude Code)". The UI suite (Starter + Driver) will take over the dialog
+`docs/developer/handoff.md`, "Manual check of Set Up Agent Recording (Claude Code)". The UI suite (Starter + Driver) will take over the dialog
 and menu parts.
 
 ## By hand for v0.3-38: IntelliJ 2026.3 and router mode
@@ -192,7 +195,7 @@ and menu parts.
   Up Agent Recording once (the project's skill is updated), restart Claude Code, run the test prompt. Check: the
   Timeline shows the same titles as without router mode ("Set breakpoint ConfirmationService.java:31", "Start
   debugging DebuggingDemoApplication", "Wait for the program to pause"), not `execute_tool`; a call's details say
-  "Called through: execute_tool (IntelliJ IDEA's router mode)" with the command. Research: `docs/research/router-mode.md`.
+  "Called through: execute_tool (IntelliJ IDEA's router mode)" with the command. Research: `docs/design/research/router-mode.md`.
 
 ## Test prompt for a run by hand (2 Dec 2026)
 

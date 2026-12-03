@@ -10,7 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The agent's own lifecycle, apart from the debugger's and the recording's (v0.3-16, docs/research/agent-lifecycle.md):
+ * The agent's own lifecycle, apart from the debugger's and the recording's (v0.3-16, docs/design/research/agent-lifecycle.md):
  * from Claude Code's SessionEnd, StopFailure and Notification hooks, what to show as a step and whether the turn or
  * the session is over. A plain reducer: no IDE, no thread, no clock; {@link RecorderService} calls it on its executor
  * and decides what that means for the recording. It never controls the agent.

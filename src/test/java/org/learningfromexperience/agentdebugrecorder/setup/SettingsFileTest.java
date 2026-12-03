@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** Reading and replacing the settings file on a real temporary folder (SET-13 to SET-16 in docs/testing.md). */
+/** Reading and replacing the settings file on a real temporary folder (SET-13 to SET-16 in docs/testing/testing.md). */
 class SettingsFileTest {
 
     @TempDir
