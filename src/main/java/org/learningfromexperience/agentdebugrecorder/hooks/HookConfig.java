@@ -25,7 +25,7 @@ public final class HookConfig {
     public static final String DEFAULT_SERVER = "idea";
     /**
      * The hook events the recorder uses, in the order they are written. SessionEnd, StopFailure and Notification
-     * (v0.3-16, docs/research/agent-lifecycle.md) tell the live view when the agent's session ends, its turn fails on
+     * (v0.3-16, docs/design/research/agent-lifecycle.md) tell the live view when the agent's session ends, its turn fails on
      * an API error, or it waits for the user. All accept HTTP hooks; SessionStart does not, so it is not used.
      */
     public static final List<String> EVENTS = List.of("UserPromptSubmit", "PreToolUse", "PostToolUse",

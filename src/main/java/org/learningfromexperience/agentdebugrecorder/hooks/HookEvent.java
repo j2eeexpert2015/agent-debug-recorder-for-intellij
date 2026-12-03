@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * One agent hook event, as far as the recorder uses it (fields as Claude Code sent them in Test B, 30 Nov and 1 Dec
- * 2026: {@code docs/research/claude-code-hook-payloads.md}). Every field may be missing: unknown or absent fields are
+ * 2026: {@code docs/design/research/claude-code-hook-payloads.md}). Every field may be missing: unknown or absent fields are
  * tolerated, so a change in the agent's payload costs detail, never the recording. The OS user paths Claude Code also
  * sends ({@code transcript_path}, {@code scratchpad_dir}) are not kept.
  *

@@ -5,8 +5,8 @@ import org.jetbrains.annotations.Nullable;
 import java.time.Duration;
 
 /**
- * The provisional limits decided by Ayan on 1 Dec 2026 (decision log in {@code docs/architecture-review-dialogue.md},
- * Section 8, "Provisional values"; the same table is in {@code docs/handoff.md}). Change a value here and there, and
+ * The provisional limits decided by Ayan on 1 Dec 2026 (decision log in {@code docs/developer/architecture-review-dialogue.md},
+ * Section 8, "Provisional values"; the same table is in {@code docs/developer/handoff.md}). Change a value here and there, and
  * record the change in the decision log. Plain Java.
  */
 public final class RecordingLimits {

@@ -14,7 +14,7 @@ dependencies {
     // the Eclipse Agentic Debugger's report module (report/ORIGIN.md).
     implementation(project(":report"))
 
-    // Tests (docs/testing.md): JUnit 5 for plain Java tests; the IntelliJ test framework's tests (JUnit 3/4 style,
+    // Tests (docs/testing/testing.md): JUnit 5 for plain Java tests; the IntelliJ test framework's tests (JUnit 3/4 style,
     // BasePlatformTestCase) run on the same JUnit Platform through the Vintage engine.
     testImplementation(platform("org.junit:junit-bom:5.14.1"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -45,7 +45,7 @@ intellijPlatform {
     pluginConfiguration {
         // "What's New" in Settings > Plugins and in IntelliJ's update offer: the CHANGELOG.md section of this version
         // (the version in gradle.properties, without a build suffix), or [Unreleased] while that version has none yet.
-        // As in the JetBrains plugin template (docs/releasing.md).
+        // As in the JetBrains plugin template (docs/release/releasing.md).
         val changelog = project.changelog // a local value, for the configuration cache
         changeNotes = providers.gradleProperty("version").map { pluginVersion ->
             with(changelog) {
@@ -72,7 +72,7 @@ intellijPlatform {
 }
 
 // CHANGELOG.md (Keep a Changelog). "gradlew patchChangelog" turns [Unreleased] into the version in gradle.properties
-// with today's date, when a release is prepared (docs/releasing.md). No fixed groups: a section has only the
+// with today's date, when a release is prepared (docs/release/releasing.md). No fixed groups: a section has only the
 // headings it needs (Added, Changed, Fixed, Known issues).
 changelog {
     groups.empty()
@@ -93,7 +93,7 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:deprecation")
 }
 
-// ---------------------------------------------------------------- tests (docs/testing.md)
+// ---------------------------------------------------------------- tests (docs/testing/testing.md)
 
 // All tests of the plugin: plain Java (JUnit 5) and IntelliJ platform tests (Vintage engine).
 tasks.test {

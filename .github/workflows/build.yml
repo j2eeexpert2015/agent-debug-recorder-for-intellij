@@ -7,7 +7,7 @@
 #   is the one in gradle.properties with no suffix; the release is marked Latest and carries the zip and
 #   updatePlugins.xml, so IntelliJ offers it as an update to everyone who added
 #   https://github.com/<owner>/<repo>/releases/latest/download/updatePlugins.xml as a plugin repository.
-#   Pre-releases are never "latest", so they are not offered. docs/releasing.md has the steps.
+#   Pre-releases are never "latest", so they are not offered. docs/release/releasing.md has the steps.
 # - Linux or macOS, and the Plugin Verifier: only when started by hand (Actions > Build > Run workflow).
 # Nothing is published to JetBrains Marketplace. The steps run in bash, also on Windows (Git Bash on the runner).
 
@@ -96,7 +96,7 @@ jobs:
             exit 1
           fi
 
-      # Plugin tests, report tests and the browser tests in headless Chromium (docs/testing.md)
+      # Plugin tests, report tests and the browser tests in headless Chromium (docs/testing/testing.md)
       - name: Run all tests (regressionTest)
         run: ./gradlew regressionTest --stacktrace
 

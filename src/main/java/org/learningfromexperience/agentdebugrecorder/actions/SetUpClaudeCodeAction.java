@@ -9,7 +9,7 @@ import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupFlow;
 
 /**
  * Writes the recorder's Claude Code hooks into this project's {@code .claude/settings.local.json} after showing exactly
- * what changes (research: {@code docs/research/agent-setup.md}; decided by Ayan, 1 Dec 2026).
+ * what changes (research: {@code docs/design/research/agent-setup.md}; decided by Ayan, 1 Dec 2026).
  */
 public final class SetUpClaudeCodeAction extends DumbAwareAction {
 

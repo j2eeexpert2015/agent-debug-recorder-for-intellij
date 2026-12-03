@@ -22,7 +22,7 @@ import java.awt.Window;
  * {@code DialogWrapper}, which on Windows has only a close button. The first time it opens maximized; after that
  * IntelliJ remembers its size and place (maximized too, and on a second monitor) under {@link #DIMENSION_KEY}. It
  * closes with the project. Editor-tab APIs that open a file in a new window are internal
- * (docs/research/live-view-window.md).
+ * (docs/design/research/live-view-window.md).
  *
  * @author Ayan Dutta
  */

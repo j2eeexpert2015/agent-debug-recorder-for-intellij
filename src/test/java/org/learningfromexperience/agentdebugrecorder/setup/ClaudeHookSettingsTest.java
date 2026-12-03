@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Set Up Agent Recording (Claude Code)'s merge rules, on text only (docs/research/agent-setup.md; test catalogue SET-xx in
- * docs/testing.md). Fake port and token; never a real one.
+ * Set Up Agent Recording (Claude Code)'s merge rules, on text only (docs/design/research/agent-setup.md; test catalogue SET-xx in
+ * docs/testing/testing.md). Fake port and token; never a real one.
  */
 class ClaudeHookSettingsTest {
 

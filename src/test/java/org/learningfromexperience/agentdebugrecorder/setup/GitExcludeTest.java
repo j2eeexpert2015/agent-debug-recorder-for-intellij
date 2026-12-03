@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** Keeping the settings file (with its token) out of git: SET-17 in docs/testing.md. */
+/** Keeping the settings file (with its token) out of git: SET-17 in docs/testing/testing.md. */
 class GitExcludeTest {
 
     @TempDir

@@ -787,7 +787,7 @@ body{display:block!important}
    1 Dec (e3d030d) was taken over: the rules for the sizes of an IDE editor tab that the new layout does not cover.
    (The layout rules of this block, conclusion position and one-column order, gave way to the Eclipse layout.)
    Checked at 510x418 (split tab, laptop), 1023x418 (tab, laptop), 1363x618 (maximized, laptop), 1580x730 (tab, Full HD)
-   and 1918x968 (maximized, Full HD) with docs/tools/ide-view-simulator.html and browser test BR-04. Nothing is cut off
+   and 1918x968 (maximized, Full HD) with docs/developer/tools/ide-view-simulator.html and browser test BR-04. Nothing is cut off
    at any of these sizes: text fits, wraps or moves to its own line. ===== */
 /* section titles never wrap */
 .phd b,.phd2 b{white-space:nowrap}

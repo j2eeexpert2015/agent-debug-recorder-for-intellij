@@ -3,7 +3,7 @@
 **Date:** 30 November 2026  
 **Branch:** `work/self-contained-report`  
 **Repository:** `j2eeexpert2015/agent-debug-recorder-for-intellij`  
-**Canonical path:** `docs/architecture-review-dialogue.md`  
+**Canonical path:** `docs/developer/architecture-review-dialogue.md`  
 **Status:** Round 3 (Section 10) done; owner decisions recorded in Section 8 (all except D2)
 
 ## 1. Collaboration protocol
@@ -189,7 +189,7 @@ any change to installation. Nothing here has been implemented.
 | AR-05 | Agree; one point is more serious than stated | [doc] plugin unload runs **on the EDT under a write action** and the IDE waits for it, so `dispose()` waiting up to 3 s blocks the UI. [code] `submit()` can race `shutdown()` (`RejectedExecutionException`); the executor's queue is unbounded; breakpoints are described outside the read action | Non-blocking dispose (best-effort final report, documented); catch rejection after dispose; bounded queue; snapshot breakpoint data inside the read action; `ReadAction.nonBlocking(...).executeSynchronously()` only on the recorder thread (never the EDT), which is where it runs | High / S |
 | AR-06 | Agree | [code] contract tests exist **inside the copied module** (`ActivityRunsTest` replays 5 real Eclipse runs, plus `ActivityStoreTest`, `HtmlReportWriterTest`), but none of them uses IntelliJ-produced events. [code] `Outcome` has only `FINISHED`/`ENDED_WITHOUT_FINISH`; the view shows the latter as "ended without the agent finishing it", which is wrong wording for a manual Finish. **New:** neither repository has a `LICENSE` file | Golden fixture from Test B → both outputs; make writer failures visible (notification); an outcome or conclusion text for manual Finish (a copied-file change, recorded in `ORIGIN.md`); add a licence before any public release | Medium / S |
 | AR-07 | Agree, with a stronger reason | IntelliJ's Java debugger can call `toString()` and custom renderers when values are presented [unverified for 2026.2: setting "Enable toString() object view"], so fetching values ourselves could run application code while paused. Level 2 already **receives the values the agent asked for** in `xdebug_get_frame_values` / `xdebug_evaluate_expression` results [observed: tools present] | Values: record only what the agent fetched (from hook results), labelled as such; no value fetching by the plugin. Stack: bounded frames, read-only, cancelled on resume, after an API check | Medium / M |
-| AR-08 | Agree; the contradiction is real | [code] the working agreement forbids editing agent files; REC-18 proposes it. [observed] the clipboard round trip failed twice in practice (the clipboard was replaced by the command text). JetBrains' MCP "Auto-Configure" writes `~/.claude.json` on a click (precedent, [observed]). Claude Code also has an official plugin mechanism [doc, not yet researched for endpoint discovery] | Research note `docs/research/agent-setup.md` comparing manual JSON, an IDE action with preview and undo (JetBrains precedent), and a Claude Code plugin; then owner decision; update the agreement to match | Medium / M (research S) |
+| AR-08 | Agree; the contradiction is real | [code] the working agreement forbids editing agent files; REC-18 proposes it. [observed] the clipboard round trip failed twice in practice (the clipboard was replaced by the command text). JetBrains' MCP "Auto-Configure" writes `~/.claude.json` on a click (precedent, [observed]). Claude Code also has an official plugin mechanism [doc, not yet researched for endpoint discovery] | Research note `docs/design/research/agent-setup.md` comparing manual JSON, an IDE action with preview and undo (JetBrains precedent), and a Claude Code plugin; then owner decision; update the agreement to match | Medium / M (research S) |
 | AR-09 | Agree | `docs/project-brief.md` says "Plugin Verifier on every build" while the agreement says before a merge. Both are true in different places (the template's GitHub Build runs it on each push; locally before a merge), but the wording conflicts. 2026.1.3 support would need Java 21 bytecode and a check of the JCEF alias (available since 2025.3.1 [doc]) | Fix the wording; claim only 2026.2.5 until tested; 2026.1.x as a later decision | Low / S |
 | AR-10 | Agree | Tests today: plugin 4 classes (3 pure, 1 platform); report 11 classes. No hook-to-report fixture, no lifecycle tests | Per change: pure tests with the change; POC acceptance list below | High / ongoing |
 
@@ -286,9 +286,9 @@ These need small changes to the copied JS (recorded in `ORIGIN.md`) and the reco
    - Test B golden fixture
 
 **Research notes (in parallel, before any setup change):**
-- `docs/research/agent-setup.md` (AR-08)
-- `docs/research/hook-credentials.md` (AR-03)
-- `docs/research/hook-receiver.md` (AR-04)
+- `docs/design/research/agent-setup.md` (AR-08)
+- `docs/design/research/hook-credentials.md` (AR-03)
+- `docs/design/research/hook-receiver.md` (AR-04)
 
 **Deferred:** values and stack beyond the top frame (AR-07), the compatibility matrix (AR-09), Copilot, level 3 tools,
 and report schema versioning.
@@ -399,33 +399,7 @@ No decisions are recorded as accepted until owner approves. Claude should respon
 
 ## 8. Owner decision log
 
-| Date | Finding ID | Decision | Rationale / verification | Status |
-|---|---|---|---|---|
-| 1 Dec 2026 | D7 / AR-10 | Overridden by owner. No small staged deliveries. v0.3 is one delivery with internal milestones M0–M7 (Section 10.9). | Owner direction, Section 9 | Decided |
-| 1 Dec 2026 | D8 | IDE UI end-to-end tests (`src/testUi`) are written in Kotlin. Test-only, never shipped; the plugin stays Java. | Starter + Driver API is Kotlin-first (Section 10.4) | Decided |
-| 1 Dec 2026 | D9 | Playwright for Java for report and browser tests; Jest not adopted. | Section 10.4 | Decided |
-| 1 Dec 2026 | AR-01 (C3) | A tool call with no reply is marked "outcome unknown" after **5 minutes**, or earlier at the end of its turn (Stop). | Provisional value; see table below | Decided, revisable |
-| 1 Dec 2026 | AR-01 / AR-03 (C1, C8) | The agent conclusion is kept up to **4 000 characters**. Longer text is cut and visibly marked (no silent truncation). | Provisional value; see table below | Superseded on 2 Dec 2026 (20 000) |
-| 2 Dec 2026 | REC-90 (C8) | The conclusion and messages are kept up to **20 000 characters**. The cut is at the end of a line, and a code block that would be left open is not started; the marker "… (N characters not shown)" stays. | Ayan, 2 Dec 21:18: a detailed answer of about 6 000 characters lost its end ("1985 characters not shown"). The 4 000 revisit condition ("real conclusions are regularly cut") was met. 20 000 is about 3 000 words: room for detailed answers with tables and code, and still a bound on report and live-view size | Decided, revisable |
-| 1 Dec 2026 | D1 / AR-01 | Lifecycle approved as in Section 10.1, with the quiet period set to **5 minutes** (not 2). | Owner; provisional value, see table below | Decided, revisable |
-| 1 Dec 2026 | D3 / AR-03 | Raw capture (the test-only copy of every hook payload) is off by default. | Owner | Decided |
-| 1 Dec 2026 | D4 / AR-08 | Clipboard setup stays for now. Owner finds it too complicated: simplifying setup is the next research item (`docs/research/agent-setup.md`, REC-18) after v0.3 starts. | Owner | Decided; improvement pending |
-| 1 Dec 2026 | D5 | Approved. The recorder never places, changes or removes breakpoints; "duplicate breakpoint changes" only means a repeated identical change is shown once in the report. | Owner | Decided |
-| 1 Dec 2026 | D10 / AR-04 | Approved, conditional on the M0 check. | Owner | Decided |
-| 1 Dec 2026 | D11 / AR-05 | Approved: an unfinished recording may be lost if the IDE closes abruptly; documented as a known limit. | Owner | Decided |
-| 1 Dec 2026 | D6 / AR-06 | Licence: **Apache License 2.0** for this repository and the Eclipse repository (the owner applies it there; this project never changes the Eclipse repository). The JetBrains plugin template this repository came from is also Apache 2.0. | Owner | Decided |
-| 1 Dec 2026 | AR-08 / REC-18 | One-click Set Up Claude Code approved: the token stays in the project's personal, git-excluded `.claude/settings.local.json` (option A); the working-agreement rule changed to "agent configuration only on request"; tool hooks only for IntelliJ's MCP server. Built first in v0.3 (drop 1). | `docs/research/agent-setup.md` | Decided; built, waiting for build and manual check |
-| 1 Dec 2026 | AR-06 / AR-07 / duplicate breakpoint (drop 2) | Built differently from 10.1, simpler: the end reason goes into the report's existing conclusion field only when the agent gave no conclusion; the pause's method is read from the Java code (PSI, optional Java plugin) instead of being left out, and the frame text is kept as a technical line; the thread is shown by name without the JVM state (the rerun report read "RUNNING" as wrong); a breakpoint change is deduplicated when its text repeats in a row, not by identity. Late-launch continuation is not built yet. | Rerun report defects, 1 Dec; Ayan asked about `unknown` | Built in drop 2; revisable |
-
-**Provisional values (revisable).** These are starting points, not proven limits. In code each one is a single named constant in one class (`RecordingLimits`, created in v0.3); `docs/handoff.md` gets the same table in M7. Change a value in both places and record the change in this log.
-
-| Value | Setting | Why this value | Revisit when |
-|---|---|---|---|
-| No-reply call → "outcome unknown" | 5 min, or end of turn | Longer than the 60 s cut-offs seen in Test B and than normal tool calls; short enough that a lost reply doesn't hold a recording open | Real runs show legitimate calls longer than 5 min |
-| Agent conclusion length | 20 000 characters since 2 Dec 2026 (was 4 000), cut at a line end and never inside a code block, with a visible "… (N characters not shown)" marker | No industry standard exists for this. Test B's conclusion was about 1 800 characters, so 4 000 keeps a full conclusion with margin and keeps report and live-view size bounded. The existing 300-character limit for other values is far too short for a conclusion. | Real conclusions are regularly cut |
-| Quiet period before auto-end (D1) | 5 min after the last relevant activity, with no active debug session | Owner's choice (1 Dec 2026), longer than the 2 min first proposed, so slow builds and agent thinking time don't split one investigation | Investigations end too late or get split |
-
-Append subsequent rounds after this section; preserve history. Keep STATUS.md and handoff.md synchronized only after an actual agreed change or verified milestone.
+Moved to [decisions.md](decisions.md) on 3 Dec 2026 (REC-103), with the later decisions.
 
 ## 9. Owner direction — delivery scope and automation-first testing
 
@@ -471,7 +445,7 @@ Review this owner clarification together with Section 7. Respond in the same dia
 **Author:** Claude  
 **Date:** 1 December 2026  
 **Reviewed commit:** `ae444141b1421b6237e13af1f577b2d4d3cc6902` (branch `work/self-contained-report`)  
-**New evidence since Round 2:** the Test B raw capture (30 events), analysed in `docs/research/claude-code-hook-payloads.md`, which the owner adds to the repository.  
+**New evidence since Round 2:** the Test B raw capture (30 events), analysed in `docs/design/research/claude-code-hook-payloads.md`, which the owner adds to the repository.  
 **Status:** Plan for owner approval. Nothing is implemented. This round is the plan to build from. One more review round is only needed if the owner rejects a decision in 10.8.
 
 ### 10.1 Position on Round 2 and Section 9
@@ -706,7 +680,7 @@ These are milestones inside one delivery, not review rounds.
 - **M4:** C7 receiver with C-01 to C-06.
 - **M5:** C9 report changes with R-01, R-02, B-01 to B-05, plus `ORIGIN.md`.
 - **M6:** C11 editor tab and strip with UI-02, UI-05 (and UI-03, UI-04 if M0 allows).
-- **M7:** update `STATUS.md`, `handoff.md`, `project-brief.md`, `CHANGELOG.md`, and add the test guide `docs/testing.md` (suites, commands, exclusions, manual checklist).
+- **M7:** update `STATUS.md`, `handoff.md`, `project-brief.md`, `CHANGELOG.md`, and add the test guide `docs/testing/testing.md` (suites, commands, exclusions, manual checklist).
 
 M1–M7 ship as one delivery. Each milestone's tests ship with its code. The owner may run G1 at any milestone, and G2 once at the end.
 

@@ -13,6 +13,8 @@
 
 - New icons from the Agent Debug Recorder mark (a trace ending in a red record dot): the plugin logo in Settings >
   Plugins, the tool window button and the live view's editor tab, in light and dark
+- Documentation arranged by reader: a list of every feature (`docs/user/features.md`), a contributing and developer
+  handbook (`CONTRIBUTING.md`), and a reading guide for AI coding agents (`AGENTS.md`)
 - README in a new layout: what was tested, requirements, how it works, install with updates or from a zip, use with
   Claude Code, turning recording off, privacy, troubleshooting, uninstall; logo and tagline "See what your AI agent did
   in the debugger."; `NOTICE` file

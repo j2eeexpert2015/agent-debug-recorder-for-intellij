@@ -11,7 +11,7 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // Browser tests (tag "browser"): the live view page and the report in headless Chromium, the engine JCEF is built
-    // on. installChromium downloads Chromium once into the Playwright cache (docs/testing.md).
+    // on. installChromium downloads Chromium once into the Playwright cache (docs/testing/testing.md).
     testImplementation("com.microsoft.playwright:playwright:1.64.0")
 }
 
@@ -38,7 +38,7 @@ val installChromium = tasks.register<JavaExec>("installChromium") {
     args("install", "chromium")
 }
 
-// The browser tests, separate so the ordinary build never starts a browser (docs/testing.md).
+// The browser tests, separate so the ordinary build never starts a browser (docs/testing/testing.md).
 tasks.register<Test>("browserTest") {
     dependsOn(installChromium)
     environment("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")

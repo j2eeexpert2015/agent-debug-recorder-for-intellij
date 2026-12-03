@@ -186,9 +186,11 @@ checking it holds nothing private, and never the token.
 
 | For | Documents |
 |---|---|
-| Using the plugin | [Changelog](CHANGELOG.md) · [Releases](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases) |
-| Developing | [Working agreement](docs/working-agreement.md) · [Handoff](docs/handoff.md) · [Local commands](docs/local-commands.md) (build, run, test) · [Status and tracking](STATUS.md) · [Research notes](docs/research/) |
-| Testing and releases | [Testing](docs/testing.md) · [Releasing](docs/releasing.md) |
+| Using the plugin | [Features](docs/user/features.md) (everything it does) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases) |
+| Contributing | [Contributing and developer handbook](CONTRIBUTING.md) · [Feature-to-code map](docs/developer/feature-code-map.md) · [Handoff](docs/developer/handoff.md) · [Status and tracking](STATUS.md) · [Decisions](docs/developer/decisions.md) · [Local commands](docs/developer/local-commands.md) |
+| AI coding agents | [AGENTS.md](AGENTS.md) (what to read first) · [Working agreement](docs/developer/working-agreement.md) |
+| Design | [Branding](docs/design/branding.md) · [Research notes](docs/design/research/) |
+| Testing and releases | [Testing](docs/testing/testing.md) · [Releasing](docs/release/releasing.md) |
 | Shared with the Eclipse plugin | [Report module origin](report/ORIGIN.md) · Sister project: [Agentic Debugger for Eclipse IDE](https://github.com/j2eeexpert2015/agentic-debugger-for-eclipse) |
 
 ## License and trademarks
