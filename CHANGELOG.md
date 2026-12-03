@@ -44,6 +44,15 @@
 - The separate window is a normal window: minimize, maximize, a taskbar button; it opens maximized the first time
 - Open report in the live view and the completion window, as soon as the report is written
 
+### Changed (v0.3-39a)
+- Each tab keeps its place while the page is open; live with Follow on, Timeline comes back at the newest row
+- A breakpoint removed by its ID says which one; every IntelliJ MCP tool has a plain title (e.g. "Find files ...")
+
+### Added (v0.3-39)
+- IntelliJ's router mode: debugger calls made through `execute_tool` are recorded as the tool they run, with the same
+  titles, kinds and launch handling, and the call log says they came through `execute_tool`
+- The debugging skill tells the agent how to call the tools in router mode
+
 ### Changed (v0.3-38e)
 - The conclusion and messages are kept up to 20 000 characters (was 4000); a longer text is cut at the end of a line, never inside a code block
 

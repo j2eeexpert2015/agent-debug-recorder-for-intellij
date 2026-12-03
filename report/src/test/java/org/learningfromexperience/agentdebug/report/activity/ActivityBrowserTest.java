@@ -850,4 +850,38 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems);
     }
+
+    @Test
+    @DisplayName("BR-20: each tab keeps its place: back on Timeline live with Follow you land on the newest row; left while reading, or in a report, where you were")
+    void tabsKeepTheirPlace() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        for (String mode : List.of("live-bottom", "live-reading", "report")) {
+            Page p = mode.equals("report") ? page(problems) : liveView(problems, steps(40, now));
+            try {
+                if (mode.equals("report")) p.setContent(ActivityApp.report(steps(40, now), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+                p.setViewportSize(1000, 700);
+                p.evaluate("() => avSet('tabs', 'tl')");
+                p.waitForTimeout(200);
+                if (mode.equals("live-bottom")) p.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)");
+                else p.evaluate("() => window.scrollTo(0, 300)");
+                p.waitForTimeout(200);
+                p.evaluate("() => avSet(null, 'cc')");
+                if (mode.equals("live-bottom")) {   // rows arrive while you are on another tab
+                    p.addScriptTag(new Page.AddScriptTagOptions().setContent(ActivityApp.update(steps(46, now), 0, ZONE)));
+                    p.waitForTimeout(300);
+                }
+                p.evaluate("() => avSet(null, 'tl')");
+                p.waitForTimeout(300);
+                double y = ((Number) p.evaluate("() => window.scrollY")).doubleValue();
+                double bottom = ((Number) p.evaluate("() => document.documentElement.scrollHeight - window.innerHeight")).doubleValue();
+                assertTrue(bottom > 400, mode + ": the Timeline is long enough to scroll (" + bottom + ")");
+                if (mode.equals("live-bottom")) assertEquals(bottom, y, 2.0, "back at the newest row");
+                else assertEquals(300, y, 2.0, mode + ": back where you left it");
+            } finally {
+                p.close();
+            }
+        }
+        assertEquals(List.of(), problems);
+    }
 }

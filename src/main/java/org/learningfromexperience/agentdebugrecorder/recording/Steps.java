@@ -449,8 +449,11 @@ public final class Steps {
                 yield "Set breakpoint" + (where == null ? "" : " " + where)
                         + (condition == null || condition.isBlank() ? "" : " if " + cut(condition, 60));
             }
-            case "xdebug_remove_breakpoint" -> "agent".equals(input.get("owner")) ? "Remove the agent's breakpoints"
-                    : "Remove breakpoint" + (where == null ? "s" : " " + where);
+            case "xdebug_remove_breakpoint" -> {
+                if ("agent".equals(input.get("owner"))) yield "Remove the agent's breakpoints";
+                String at = where != null ? where : breakpointWhere(string(input.get("breakpointId"), null));
+                yield "Remove breakpoint" + (at == null ? "s" : " " + at);
+            }
             case "xdebug_list_breakpoints" -> "List breakpoints";
             case "xdebug_start_debugger_session" -> {
                 String config = string(input.get("configurationName"), null);
@@ -488,8 +491,63 @@ public final class Steps {
             case "read_file", "get_file_text_by_path" -> where == null ? "Read a file" : "Read " + where;
             case "search_text", "search_in_files_by_text" -> "Search for " + cut(string(input.get("q"),
                     string(input.get("searchText"), "")), 40);
+            // the other IntelliJ MCP tools of 2026.2 (intellij-community toolsets, read 3 Dec 2026), v0.3-39a
+            case "search_file", "find_files_by_name_keyword" -> "Find files " + cut(string(input.get("q"),
+                    string(input.get("nameKeyword"), "")), 50);
+            case "search_regex" -> "Search for /" + cut(string(input.get("q"), ""), 40) + "/";
+            case "search_symbol" -> "Find symbol " + cut(string(input.get("q"), ""), 50);
+            case "list_directory_tree" -> "List folder " + cut(string(input.get("directoryPath"), "."), 60);
+            case "get_symbol_info" -> "Symbol info" + (where == null ? "" : " at " + where);
+            case "get_file_problems" -> "Check problems" + (file == null ? "" : " in " + file);
+            case "lint_files" -> "Check problems in " + files(input.get("files"));
+            case "reformat_file" -> "Reformat " + files(input.get("files"));
+            case "rename_refactoring" -> "Rename " + cut(string(input.get("symbolName"), "a symbol"), 40)
+                    + " to " + cut(string(input.get("newName"), "?"), 40);
+            case "open_file_in_editor" -> file == null ? "Open a file in the editor" : "Open " + file + " in the editor";
+            case "create_new_file" -> {
+                String created = baseName(string(input.get("pathInProject"), null));
+                yield created == null ? "Create a file" : "Create " + created;
+            }
+            case "apply_patch" -> "Apply a patch";
+            case "execute_run_configuration" -> {
+                String config = string(input.get("configurationName"), null);
+                yield "Run " + (config != null ? config : where != null ? where : "a run configuration");
+            }
+            case "analyze_calls" -> "Call hierarchy of " + cut(lastPart(string(input.get("symbolFqn"), "a symbol")), 50);
+            case "get_project_dependencies" -> "List project dependencies";
+            case "get_project_modules" -> "List project modules";
+            case "get_all_open_file_paths" -> "List open files";
             default -> null;
         };
+    }
+
+    /**
+     * Where a breakpoint ID points, as "File.java:29": IntelliJ's line-breakpoint IDs end in the file URL and the line
+     * counted from 0 ({@code line|file://C:/p/ConfirmationService.java|28}); null for any other ID.
+     */
+    static @Nullable String breakpointWhere(@Nullable String id) {
+        if (id == null) return null;
+        int last = id.lastIndexOf('|');
+        if (last <= 0 || last == id.length() - 1) return null;
+        String file = baseName(id.substring(id.lastIndexOf('|', last - 1) + 1, last));
+        try {
+            int line = Integer.parseInt(id.substring(last + 1).strip()) + 1;
+            return file == null || file.isBlank() || line < 1 ? null : file + ":" + line;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** "Order.java" for one file, "3 files" for several, "files" when the list is missing. */
+    private static String files(@Nullable Object list) {
+        if (!(list instanceof List<?> l) || l.isEmpty()) return list instanceof String one ? baseName(one) : "files";
+        return l.size() == 1 ? baseName(String.valueOf(l.get(0))) : l.size() + " files";
+    }
+
+    /** The last part of a qualified name ({@code com.acme.Order#total} gives {@code Order#total}). */
+    private static String lastPart(String fqn) {
+        int dot = fqn.lastIndexOf('.', Math.max(0, fqn.indexOf('#') < 0 ? fqn.length() - 1 : fqn.indexOf('#')));
+        return dot < 0 ? fqn : fqn.substring(dot + 1);
     }
 
     /** A value path as the tool takes it ({@code ["items", "[0]", "name"]}) written as {@code items[0].name}. */
@@ -546,6 +604,17 @@ public final class Steps {
         details.add("Agent: " + agent);
         details.add("Source: agent hook, reported by the agent");
         return List.copyOf(details);
+    }
+
+    /**
+     * A call that came through IntelliJ's router tool (router mode, REC-87): two technical lines after "Tool: ...",
+     * so the call log says how the agent called it and shows the command as written.
+     */
+    public static void addRoutedLines(@NotNull List<String> details, @NotNull ToolName name, @NotNull String command) {
+        int tool = details.indexOf("Tool: " + name.tool());
+        int at = tool >= 0 ? tool + 1 : details.size();
+        details.add(at, "Command: " + Redaction.value("command", command.strip().replaceAll("\\s+", " ")));
+        details.add(at, "Called through: " + RouterCall.TOOL + " (IntelliJ IDEA's router mode)");
     }
 
     /**

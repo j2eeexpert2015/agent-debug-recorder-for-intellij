@@ -1,9 +1,13 @@
 ---
 name: intellij-debugging
-description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_*), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, and never to start a second one.
+description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, and never to start a second one.
 ---
 
 # Debugging with IntelliJ IDEA's debugger tools
+
+The tools are named below as IntelliJ IDEA lists them directly (`mcp__{{SERVER}}__xdebug_...`). In IntelliJ's router
+mode they are not listed: call each one through `mcp__{{SERVER}}__execute_tool`, with the tool name and its parameters
+as the command, for example `xdebug_get_debugger_status`. The rules below are the same in both modes.
 
 ## Starting a debug session
 
