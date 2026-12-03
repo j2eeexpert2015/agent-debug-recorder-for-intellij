@@ -44,6 +44,12 @@
 - The separate window is a normal window: minimize, maximize, a taskbar button; it opens maximized the first time
 - Open report in the live view and the completion window, as soon as the report is written
 
+### Added (v0.4.0, REC-101)
+- Releases with updates: a release made by hand from `main` (GitHub Actions > Build > Run workflow > release) is marked
+  Latest and carries `updatePlugins.xml`; IntelliJ offers each release as an update after you add
+  `https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases/latest/download/updatePlugins.xml` as a
+  plugin repository (README, Installation). Version 0.4.0
+
 ### Added (v0.3-40)
 - End Investigation is now **Stop Recording**: a red stop square in the tool window's title bar and the same red
   "■ Stop Recording" button in the live view; the last step reads "Recording stopped (from recorder - Stop Recording)"

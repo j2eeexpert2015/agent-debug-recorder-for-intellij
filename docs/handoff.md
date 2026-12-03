@@ -86,6 +86,12 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 
 ## 5. In flight
 
+**v0.4.0: releases with updates (REC-101, Ayan 3 Dec 17:16).** `build.yml` has a "release" input (main only, no
+version suffix, marked Latest, zip plus `updatePlugins.xml`); `.github/scripts/update_plugins_xml.py` writes the file on
+every build. Steps in docs/releasing.md. To check: CI on the work branch prints the file; after the first release, add
+the repository URL in a clean IntelliJ and install from the Marketplace tab; then a second release (0.4.1) must be
+offered as an update.
+
 **v0.3-40f: ready for release (Ayan, 3 Dec 16:50).** Stop Recording, recording on/off per project and the Settings
 sections were checked by hand on 3 Dec (videos 16:21-16:45). Known issues left for later: REC-99 (empty page from Open
 in Editor while recording is off; fix written as v0.3-40g, not taken) and REC-100 (wrong pause count in the end window
