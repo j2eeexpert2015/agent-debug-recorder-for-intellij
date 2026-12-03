@@ -65,6 +65,24 @@ What the setup does and doesn't do:
   skill holds no token and may be committed. A skill you edited by hand is never changed or removed.
 - The recording and report name the agent as "agent (Claude)", never "Claude" alone (since 0.3-34).
 
+## Turning recording off
+
+You may want only the agentic debugging, without a recording. There are four levels:
+
+1. **Stop one recording: Stop Recording.** The red stop button, in the tool window's title bar and in the live view
+   (the same button in both). It ends the recording now and writes its report; the agent and the program are not
+   stopped. Your next prompt starts a new recording.
+2. **Off for the project: Settings > Tools > Agent Debug Recorder > "Record agent debugging in this project".** On by
+   default; nothing to do. Unticked, the agent still debugs with IntelliJ IDEA exactly as before and Claude Code sees
+   no difference; nothing is recorded and no report is written, until you tick it again. The tool window's icon turns
+   gray and says "Recording is turned off for this project" with "Turn on". An investigation that is open ends at
+   once, with its report. Kept for the project across restarts.
+3. **Out of a project: Remove Agent Recording Setup (Claude Code).** Takes the hooks and the skill out of the
+   project; Claude Code no longer calls the recorder for it. Set Up again to come back.
+4. **Out of the IDE: Settings > Plugins > Agent Debug Recorder > Disable.** Run step 3 in your projects first: with the
+   plugin disabled nothing answers the hooks, and Claude Code shows "hook failed" for every call in a project that still
+   has them.
+
 ## Security and privacy
 
 - **Listening only.** The recorder never starts, pauses, steps or changes your program. Variables shown in a pause are

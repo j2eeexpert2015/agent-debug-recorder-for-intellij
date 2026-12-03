@@ -193,14 +193,15 @@ function lifeOf(st){var L=st.seen;
     if(mg.permission)return {c:'wait',chip:'NEEDS YOU',live:now?1:0,still:!now,what:AgT()+' is waiting for your permission',why:text};
     // One state, one name (Ayan, 2 Dec 14:08, v0.3-36): the live view says AGENT (CLAUDE) ANSWERED like the report written
     // at that answer, not YOUR TURN; it blinks while the answer is the newest thing, for 2 minutes at most.
-    return {c:'done',chip:'AGENT ANSWERED',label:AgT().toUpperCase()+' ANSWERED',live:now?1:0,still:!now,what:AgT()+' answered at '+clk(s.start),why:'Reply in its terminal, or end the investigation.'};}
+    return {c:'done',chip:'AGENT ANSWERED',label:AgT().toUpperCase()+' ANSWERED',live:now?1:0,still:!now,what:AgT()+' answered at '+clk(s.start),why:isIJ()?'Reply in its terminal, or click Stop Recording to end the recording.':'Reply in its terminal, or end the investigation.'};}
   return null;}
 function nowLine(st){
   var bpl=Object.keys(st.bps).join(' or ')||'its breakpoints';
   if(st.fin){var oc=D.outcome;
     // Agent Debug Recorder for IntelliJ (Ayan, 1 Dec 22:57; report/ORIGIN.md): a report written at the agent's answer is
-    // "agent answered", not finished: only End Investigation (Mark as Finished before v0.3-38) or another conversation ends it, with a last step saying so.
-    if(isIJ()&&oc==='FINISHED'&&!D.steps.some(function(s){return /^Investigation ended \(/.test(s.title);}))
+    // "agent answered", not finished: only Stop Recording (End Investigation before v0.3-40, Mark as Finished before
+    // v0.3-38) or another conversation ends it, with a last step saying so ("Recording stopped (" since v0.3-40).
+    if(isIJ()&&oc==='FINISHED'&&!D.steps.some(function(s){return /^(Investigation ended|Recording stopped) \(/.test(s.title);}))
       return {c:'done',chip:'AGENT ANSWERED',label:AgT().toUpperCase()+' ANSWERED',what:'As of the answer of the '+agT()+' at '+clk(D.finish),why:'The report is written again if you reply to the '+agT()+' in the same conversation.'};
     if(oc==='STOPPED')return {c:'done',chip:'STOPPED',what:'Stopped in Eclipse and cleaned up',why:'The agent\'s breakpoints were removed and its launch stopped.'};
     if(oc&&oc!=='FINISHED')return {c:'done',chip:'ENDED',what:'Ended without the agent finishing it',why:(D.cleanup[0]||(isIJ()?String(D.conclusion||''):'Cleaned up automatically.'))};
@@ -223,7 +224,7 @@ function nowLine(st){
   if(isIJ()){var lc=lifeOf(st);if(lc)return lc;
     // The agent (Claude Code) reports no Esc: after a while without any event, say so instead of "working" for ever (v0.3-16)
     if(st.idle>=IDLE_UNKNOWN&&st.program!=='paused')return {c:'wait',chip:'NO ACTIVITY',what:'No agent activity for '+dur(st.idle),
-      why:'The agent may still be thinking, or it was interrupted (Esc), which the '+agT()+' does not report. End investigation ends the recording.'};}
+      why:'The agent may still be thinking, or it was interrupted (Esc), which the '+agT()+' does not report. Stop Recording ends the recording.'};}
   if(st.program==='paused')return {c:'paused',chip:'PAUSED',what:'Paused at '+st.where+'. The agent is reading what it found',why:'No tool call for '+dur(st.idle)+'.'};
   return {c:'work',chip:'AGENT WORKING',what:'The agent is working on its next step',why:'No tool call for '+dur(st.idle)+(st.program==='running'?'. Program running.':'.')};
 }
@@ -360,7 +361,7 @@ function card(st){
       if(i===stops.length-1&&st.done(r)&&!st.fin){h+='<div class="conn live" id="after"><span class="spin"></span><b>Program running</b> &#183; the agent has not asked to wait for another pause &#183; '+dur(st.T-r.end)+'</div>';curKey='after';}}
   });
   if(st.fin){curKey='fin';var a=an(),oc=D.outcome,fin='';
-    anchors.push({g:'end',t:endAt(st,anchors)});h+='<div class="conn gend">&#9632; '+(oc&&oc!=='FINISHED'?'Investigation ended':isIJ()?'The agent finished its turn':'Program ended &#183; cleaned up')+GMARK('end')+'</div>'+GSLOT('end');
+    anchors.push({g:'end',t:endAt(st,anchors)});h+='<div class="conn gend">&#9632; '+(oc&&oc!=='FINISHED'?(recStopped()?'Recording stopped':'Investigation ended'):isIJ()?'The agent finished its turn':'Program ended &#183; cleaned up')+GMARK('end')+'</div>'+GSLOT('end');
     var tv=a.trackedValue,seenAt=[];
     if(tv&&tv.name){var key=String(tv.name).split('.').pop();st.pauses.forEach(function(p,pi){(p.vars||[]).forEach(function(v){if(v[0]===tv.name||v[0]===key)seenAt.push([pi,v[0],v[2]]);});});}
     if(oc&&oc!=='FINISHED')fin+='<div class="prose" style="font-weight:600">'+(oc==='STOPPED'?'Stopped in Eclipse':'Ended without the agent finishing it')+'</div>';
@@ -632,12 +633,16 @@ function p1Controls(st){if(!st.fin&&!RPL.on)return '<div class="ctl"><label><inp
    +'<label><input type="checkbox" '+(animOn?'checked':'')+' onchange="animOn=this.checked;document.body.classList.toggle(\'still\',!animOn)"> Animation</label><span class="sp"></span>'
    +(RPL.on?'<button onclick="return rplExit()">Exit replay</button>':'')+'<span class="cnt2">'+(RPL.on?(RPL.i+1)+' of '+N:N+' entries')+'</span></div>';}
 // IntelliJ's live view (v0.3-38, Ayan 2 Dec 16:56-17:05): "Open report" as soon as a report file exists (it is first
-// written at the agent's answer), and "End investigation" while one is open. Both go to IntelliJ through adAction;
+// written at the agent's answer), and "Stop Recording" while one is open (End investigation until v0.3-40; Ayan 3 Dec
+// 15:36: the same red stop button and name as in the tool window's title bar). Both go to IntelliJ through adAction;
 // never in a saved report or a replay.
 function ijTools(st){if(!isIJ()||!M||!M.live||RPL.on)return '';var h='';
   if(M.hasReport)h+='<button class="ijb" onclick="return adCall(\'openReport\')" title="Opens the HTML report of this investigation in your browser">Open report</button>';
-  if(!st.fin)h+='<button class="ijb end" onclick="return adCall(\'endInvestigation\')" title="Ends this investigation now and writes its report: Finished if the agent answered, Ended if not. The agent and the program are not stopped.">&#9632; End investigation</button>';
+  if(!st.fin)h+='<button class="ijb end" onclick="return adCall(\'stopRecording\')" title="Stops this recording now and writes its report. The agent and the program are not stopped."><span class="sq"></span>Stop Recording</button>';
   return h;}
+// IntelliJ (v0.3-40): the recorder stopped the recording (Stop Recording, or recording turned off), not the agent:
+// its last step reads "Recording stopped (...)", so the end window and the diagram say "Recording stopped".
+function recStopped(){return isIJ()&&!!D&&D.steps.some(function(s){return /^Recording stopped \(/.test(s.title);});}
 // One line of Markdown (bold, italics, code), escaped first, for a summary line (v0.3-38: the end notice showed **...**).
 function mdInline(x){return esc(x).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\*([^*]+)\*/g,'<i>$1</i>');}
 // Follow in Tabs on Timeline (v0.3-38, Ayan 2 Dec 21:06: "when the timeline is growing... it gradually follows it";
@@ -798,8 +803,8 @@ function endNotice(){if(!D||D.finish==null||!M||!M.live)return;var old=document.
     main=['View conclusion','fin'];}
   else if(oc==='STOPPED'){c='stop';ic='&#9632;';title='Investigation stopped';sub='You stopped it at '+at;
     body='<div class="why">Stopped with <b>Stop investigation &amp; clean up</b>. The agent may still reply in its terminal, but nothing more happens in Eclipse.</div>';main=['View what was done',null];}
-  else{c='end';ic='&#8856;';title='Investigation ended';var closed=/closed the MCP connection/.test(why),down=/shutting down/.test(why),idle=oc==='EXPIRED';
-    sub=(closed?'The agent closed the connection':down?'The MCP server shut down':idle?'No call from the agent for a while':'Ended without the agent finishing it')+' &#183; '+at;
+  else{c='end';ic='&#8856;';var stopped=recStopped();title=stopped?'Recording stopped':'Investigation ended';var closed=/closed the MCP connection/.test(why),down=/shutting down/.test(why),idle=oc==='EXPIRED';
+    sub=(stopped?'You stopped the recording':closed?'The agent closed the connection':down?'The MCP server shut down':idle?'No call from the agent for a while':'Ended without the agent finishing it')+' &#183; '+at;
     body='<div class="why"><div class="lbl">Why</div>'+(closed?'The agent session ended before it finished (terminal closed, Ctrl+C or a new session).':down?'The agent&#39;s MCP server stopped before the agent finished.':idle?'The agent stopped calling, so Eclipse ended the investigation and cleaned up.':esc(why))+(isIJ()?'':' No conclusion.')+'</div>';
     main=['View what was done',null];}
   var e=document.createElement('div');e.id='endn';e.setAttribute('role','dialog');e.setAttribute('aria-modal','true');

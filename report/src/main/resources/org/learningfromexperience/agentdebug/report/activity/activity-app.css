@@ -891,9 +891,12 @@ tr.cv .mt.md{white-space:normal}
 tr.cv .mt td,tr.cv .mt th{background:none!important;box-shadow:none!important}
 tr.cv .mt.md>:first-child{margin-top:0}tr.cv .mt.md>:last-child{margin-bottom:0}
 tr.cv .mt.md p{margin:0 0 6px}tr.cv .mt.md h4{margin:8px 0 2px}tr.cv .mt.md ul,tr.cv .mt.md ol{margin:2px 0 6px;padding-left:20px}
-/* v0.3-38: IntelliJ's live view buttons; End investigation in the accent colour, outlined (neutral: the outcome may be either) */
+/* v0.3-38: IntelliJ's live view buttons. v0.3-40: Stop Recording, red like the title bar's stop square (IntelliJ's
+   red #E55765 / #DB5C5C dark), with the same rounded square in front */
 .nowbar .ijb{white-space:nowrap}
-.nowbar .ijb.end{color:var(--accent);border:1px solid var(--accent);background:transparent;font-weight:600}
+.nowbar .ijb.end{color:#E55765;border:1px solid #E55765;background:transparent;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+body:not(.light) .nowbar .ijb.end{color:#DB5C5C;border-color:#DB5C5C}
+.nowbar .ijb.end .sq{width:9px;height:9px;border-radius:1.5px;background:currentColor;display:inline-block}
 tr.cv .mm{font:500 var(--f-small) var(--sans);color:var(--accent);background:none;border:0;padding:2px 0 0;cursor:pointer}
 tr.cv.y .msg{background:color-mix(in srgb,var(--cvc) 18%,var(--panel))}
 tr.cv.glow td{background:color-mix(in srgb,var(--cvc) 16%,var(--panel))!important}

@@ -772,7 +772,7 @@ class ActivityBrowserTest {
     }
 
     @Test
-    @DisplayName("BR-18: IntelliJ's live view: the agent's answer as Markdown (bubble and Conclusion, whole), your prompt as text; Open report and End investigation buttons reach IntelliJ; none in a saved report")
+    @DisplayName("BR-18: IntelliJ's live view: the agent's answer as Markdown (bubble and Conclusion, whole), your prompt as text; Open report and the red Stop Recording button reach IntelliJ; none in a saved report")
     void markdownAndLiveButtons() {
         List<String> problems = new ArrayList<>();
         java.time.Instant now = java.time.Instant.now();
@@ -795,10 +795,13 @@ class ActivityBrowserTest {
             String conclusion = (String) live.evaluate("() => document.getElementById('cc').innerText");
             assertTrue(conclusion.contains("Root cause") && conclusion.contains("Last line"), "the whole answer, not its first line: " + conclusion);
             String top = (String) live.evaluate("() => document.getElementById('top').innerText");
-            assertTrue(top.contains("Open report") && top.contains("End investigation"), top);
+            assertTrue(top.contains("Open report") && top.contains("Stop Recording"), top);
+            Object red = live.evaluate("() => getComputedStyle(document.querySelector('#top .ijb.end')).color");
+            assertTrue(List.of("rgb(229, 87, 101)", "rgb(219, 92, 92)").contains(red),
+                    "Stop Recording is red, like the title bar's stop square (IntelliJ's red, light or dark): " + red);
             live.click("#top .ijb >> text=Open report");
             live.click("#top .ijb.end");
-            assertEquals(List.of("openReport", "endInvestigation"), live.evaluate("() => window.__calls"));
+            assertEquals(List.of("openReport", "stopRecording"), live.evaluate("() => window.__calls"));
             assertEquals(List.of(), problems);
         } finally {
             live.close();
@@ -883,5 +886,24 @@ class ActivityBrowserTest {
             }
         }
         assertEquals(List.of(), problems);
+    }
+
+    @Test
+    @DisplayName("BR-22: IntelliJ's end window after Stop Recording says \"Recording stopped\", not \"Investigation ended\"")
+    void endWindowAfterStopRecording() {
+        List<String> problems = new ArrayList<>();
+        Page live = page(problems);
+        try {
+            live.setContent(ActivityApp.shell(false));
+            live.addScriptTag(new Page.AddScriptTagOptions().setContent("window.adAction=function(){return '';};"
+                    + ActivityApp.update(steps(5, java.time.Instant.now()), 0, ZONE)));
+            live.evaluate("() => { D.steps.push({kind:'OTHER',title:'Recording stopped (from recorder - Stop Recording)',status:'INFO',"
+                    + "details:[],durationMs:0}); D.outcome='ENDED_WITHOUT_FINISH'; D.finish=D.finish||60000; endNotice(); }");
+            String card = (String) live.evaluate("() => document.getElementById('endn').innerText");
+            assertTrue(card.contains("Recording stopped") && card.contains("You stopped the recording") && !card.contains("Investigation ended"), card);
+            assertEquals(List.of(), problems);
+        } finally {
+            live.close();
+        }
     }
 }

@@ -41,7 +41,7 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 - `recording/RecorderService`: one per project. It turns everything into the shared report events on one background
   thread: the `ActivityStore` for the live view and the `HtmlReportWriter` for the report get the same events.
   Recording starts with your prompt to Claude Code and writes the report at each answer of Claude, with the program's
-  status; a reply in the same Claude conversation continues it, SessionEnd or End Investigation (Mark as Finished until v0.3-37) ends it (v0.3-28, REC-62). Raw hook payloads go to
+  status; a reply in the same Claude conversation continues it, SessionEnd or Stop Recording (End Investigation until v0.3-40, Mark as Finished until v0.3-37) ends it (v0.3-28, REC-62). Raw hook payloads go to
   `debug-reports/capture/claude-hooks-<date>.jsonl` (to be off by default in v0.3: D3).
 - `ui/ActivityPanel`: JCEF page from `ActivityApp.shell`, updated with `ActivityApp.update` when the store changes.
 - Format rules taken from the report module: a pause is a `STOP` step "Paused at Class.method:line" with `Thread:` and
@@ -85,6 +85,11 @@ project is never changed from here. Licence: Apache 2.0 (`LICENSE`, decision D6)
 - 30 Nov: v0.1.0 committed to `main` (`b0b1688`).
 
 ## 5. In flight
+
+**v0.3-40f: ready for release (Ayan, 3 Dec 16:50).** Stop Recording, recording on/off per project and the Settings
+sections were checked by hand on 3 Dec (videos 16:21-16:45). Known issues left for later: REC-99 (empty page from Open
+in Editor while recording is off; fix written as v0.3-40g, not taken) and REC-100 (wrong pause count in the end window
+after turning recording on during Claude's turn). Next: REC-101, a proper GitHub release (A) and `updatePlugins.xml` (B).
 
 **v0.3-16: the agent's lifecycle** (docs/research/agent-lifecycle.md). New hooks SessionEnd, StopFailure, Notification;
 `AgentLifecycle` (reducer), `RecorderService.agentLifecycle()`/`finishAfterAgent()`, status line in activity-app.js,
@@ -208,8 +213,8 @@ recording; each answer of Claude (Stop) writes the report, in place, with "When 
 last step; a reply in the same conversation (hook `session_id`) continues it; a prompt from another conversation starts
 a new one; debugging without a prompt is not recorded. A call with no reply for 5 minutes is closed as "outcome unknown"; a
 conversation with no debugging writes no report; only explicit signals end an investigation (v0.3-28, REC-62): Claude Code's
-SessionEnd ("Investigation ended (SessionEnd - clear)", the reason as sent) and End Investigation ("Investigation ended
-(from recorder - End Investigation)"; "Mark as Finished" before v0.3-38); the report is written once more, FINISHED if Claude answered, ENDED if not. A
+SessionEnd ("Investigation ended (SessionEnd - clear)", the reason as sent) and Stop Recording ("Recording stopped
+(from recorder - Stop Recording)"; "Investigation ended (from recorder - End Investigation)" before v0.3-40, "Mark as Finished" before v0.3-38); the report is written once more, FINISHED if Claude answered, ENDED if not. A
 prompt from another conversation without a SessionEnd only starts a new investigation; the last one stays as written at
 Claude's answer. Until it ends, a report says AGENT (CLAUDE) ANSWERED (CLAUDE ANSWERED before v0.3-34), not FINISHED (REC-60); raw capture off by default (registry key
 `agent.debug.recorder.capture.hooks`). The values are in `RecordingLimits`. Closing the project does not wait (D11):

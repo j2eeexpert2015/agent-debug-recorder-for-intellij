@@ -26,7 +26,7 @@ public final class RecorderToolWindowFactory implements ToolWindowFactory, DumbA
     public static final String ID = "AgentDebugRecorder";
 
     private static final List<String> TITLE_ACTIONS = List.of(
-            "AgentDebugRecorder.OpenInEditor", "AgentDebugRecorder.OpenInWindow", "AgentDebugRecorder.EndInvestigation",
+            "AgentDebugRecorder.OpenInEditor", "AgentDebugRecorder.OpenInWindow", "AgentDebugRecorder.StopRecording",
             "AgentDebugRecorder.OpenReports",
             "AgentDebugRecorder.SetUpClaude");
 

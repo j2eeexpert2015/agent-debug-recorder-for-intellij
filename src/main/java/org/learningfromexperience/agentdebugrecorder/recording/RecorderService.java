@@ -31,6 +31,7 @@ import org.learningfromexperience.agentdebugrecorder.debugger.BreakpointTracker;
 import org.learningfromexperience.agentdebugrecorder.debugger.FrameNamer;
 import org.learningfromexperience.agentdebugrecorder.hooks.CaptureRedaction;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookEvent;
+import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupState;
 import org.learningfromexperience.agentdebugrecorder.ui.LiveView;
 
 import java.io.IOException;
@@ -146,7 +147,7 @@ public final class RecorderService implements Disposable {
     private @Nullable String programState;
     private @Nullable String programWhere;
     private @Nullable String programName;
-    /** After End Investigation or SessionEnd: the rest of that conversation is ignored until your next prompt. */
+    /** After Stop Recording or SessionEnd: the rest of that conversation is ignored until your next prompt. */
     private boolean holdTurn;
     private int counter;
     private Instant lastEvent = Instant.EPOCH;
@@ -192,15 +193,17 @@ public final class RecorderService implements Disposable {
     }
 
     /**
-     * End Investigation (was Mark as Finished until v0.3-37; Ayan, 1 Dec 23:10 and 2 Dec 16:56): you end the
-     * investigation now. Its report is written one last time with everything recorded so far, ending in "Investigation
-     * ended (from recorder - End Investigation)"; the agent and the program are not touched. What the agent still sends
-     * for this turn is ignored; your next prompt starts a new recording.
+     * Stop Recording (End Investigation until v0.3-40, Mark as Finished until v0.3-37; Ayan 3 Dec 15:35: the button
+     * ends the recording, not the agent's investigation, which goes on). Its report is written one last time with
+     * everything recorded so far, ending in "Recording stopped (from recorder - Stop Recording)"; the agent and the
+     * program are not touched. What the agent still sends for this turn is ignored; your next prompt starts a new
+     * recording.
      */
-    public void endInvestigation() {
+    public void stopRecording() {
         submit(() -> {
             if (openId == null) return;
-            close(Instant.now(), Steps.END_INVESTIGATION, List.of("You clicked End Investigation in Agent Debug Recorder."),
+            close(Instant.now(), Steps.STOP_RECORDING, List.of("You clicked Stop Recording in Agent Debug Recorder. "
+                    + "The " + Steps.AGENT + " was not stopped."),
                     Steps.RECORDER_SOURCE);
             holdTurn = true;
         });
@@ -449,8 +452,35 @@ public final class RecorderService implements Disposable {
         return found;
     }
 
+    /**
+     * Whether this project records (REC-95, v0.3-40, Ayan 3 Dec 11:40: people who want only the agentic debugging).
+     * Kept per project in {@link ClaudeSetupState}; on unless you turned it off.
+     */
+    public boolean recordingOn() {
+        return ClaudeSetupState.getInstance(project).recording();
+    }
+
+    /**
+     * Turns recording on or off for this project. Off: the receiver still answers every Claude Code hook at once (so
+     * Claude shows no "hook failed"), but nothing is kept, not even in the capture file; an open investigation ends
+     * now with its report. Debug sessions without an open investigation were never recorded, so they need nothing.
+     * On again: recording starts with your next prompt; what the agent still does in the current turn is ignored.
+     */
+    public void recordingOn(boolean on) {
+        ClaudeSetupState.getInstance(project).recording(on);
+        if (on) return;
+        submit(() -> {
+            holdTurn = true;
+            if (openId == null) return;
+            close(Instant.now(), Steps.RECORDING_OFF, List.of("You turned recording off for this project in Agent Debug "
+                    + "Recorder's settings. The " + Steps.AGENT + " keeps debugging; nothing is recorded until you turn it on again."),
+                    Steps.RECORDER_SOURCE);
+        });
+    }
+
     /** One agent hook event; {@code body} is kept as it came in the capture file, when capturing is on. */
     public void hook(@NotNull String body, @NotNull HookEvent event) {
+        if (!recordingOn()) return;   // recording off for this project: answered by the receiver, nothing kept
         Instant at = Instant.now();
         submit(() -> {
             if (Registry.is(CAPTURE_KEY, false)) capture(body, at);
@@ -762,7 +792,10 @@ public final class RecorderService implements Disposable {
         boolean answered = !replies.isEmpty();
         ReportEvent.Outcome outcome = answered ? ReportEvent.Outcome.FINISHED : ReportEvent.Outcome.ENDED_WITHOUT_FINISH;
         String conclusion = answered ? RecordingLimits.conclusion(Steps.conclusion(replies))
-                : "The " + Steps.AGENT + " did not answer before the investigation ended (" + why + ").";
+                : why.startsWith(Steps.FROM_RECORDER)
+                        ? "The recording was stopped (" + why + ") before the " + Steps.AGENT + " answered. The "
+                                + Steps.AGENT + " was not stopped and may still be working in its terminal."
+                        : "The " + Steps.AGENT + " did not answer before the investigation ended (" + why + ").";
         List<String> details = new ArrayList<>(said);
         details.add("The program was not touched.");
         details.add(Steps.TECH);
@@ -935,6 +968,7 @@ public final class RecorderService implements Disposable {
     /** Ends whatever an earlier test left open, without a report and without holding its agent turn. */
     @TestOnly
     public void resetForTest() throws Exception {
+        ClaudeSetupState.getInstance(project).recording(true);   // the light project's settings are shared too
         executor.submit(() -> {
             launches.clear();
             // The live view's store is shared too: an investigation left open would stay its "current" one.

@@ -12,7 +12,8 @@ import org.learningfromexperience.agentdebugrecorder.hooks.HookConfig;
 /**
  * What the user chose in Set Up Agent Recording (Claude Code) and in Settings | Tools | Agent Debug Recorder for this project: the name
  * of IntelliJ IDEA's MCP server in Claude Code, and the debugging skill's settings (v0.3-32): whether Set Up installs
- * it, how long Claude keeps checking for a slow debug launch, and whether it builds first. Every value has its default
+ * it, how long Claude keeps checking for a slow debug launch, and whether it builds first; and whether this project records
+ * at all (v0.3-40). Every value has its default
  * here; kept in the project's workspace file (personal, not shared through version control).
  */
 @Service(Service.Level.PROJECT)
@@ -25,6 +26,8 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
         public boolean installSkill = DebugSkill.DEFAULT_INSTALL;
         public int launchWaitMinutes = DebugSkill.DEFAULT_MINUTES;
         public boolean buildFirst = DebugSkill.DEFAULT_BUILD_FIRST;
+        /** Recording on for this project (REC-95, v0.3-40); off, the agent still debugs and nothing is recorded. */
+        public boolean recording = true;
     }
 
     private Settings settings = new Settings();
@@ -68,6 +71,15 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
 
     public synchronized void launchWaitMinutes(int minutes) {
         settings.launchWaitMinutes = DebugSkill.clamp(minutes);
+    }
+
+    /** Whether this project records the agent's debugging (on unless you turned it off). */
+    public synchronized boolean recording() {
+        return settings.recording;
+    }
+
+    public synchronized void recording(boolean on) {
+        settings.recording = on;
     }
 
     public synchronized boolean buildFirst() {

@@ -81,9 +81,11 @@
             <action id="AgentDebugRecorder.OpenInWindow"
                     class="org.learningfromexperience.agentdebugrecorder.actions.OpenInSeparateWindowAction"
                     icon="AllIcons.Actions.MoveToWindow"/>
-            <action id="AgentDebugRecorder.EndInvestigation"
-                    class="org.learningfromexperience.agentdebugrecorder.actions.EndInvestigationAction"
-                    icon="/icons/endInvestigation.svg"/>
+            <!-- Stop Recording (End Investigation until v0.3-40): the red stop square, the same as in the live view.
+                 Recording on/off for the whole project is a setting (REC-95), not an action -->
+            <action id="AgentDebugRecorder.StopRecording"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.StopRecordingAction"
+                    icon="/icons/stopRecording.svg"/>
             <action id="AgentDebugRecorder.OpenReports"
                     class="org.learningfromexperience.agentdebugrecorder.actions.OpenReportsFolderAction"
                     icon="AllIcons.Actions.MenuOpen"/>
