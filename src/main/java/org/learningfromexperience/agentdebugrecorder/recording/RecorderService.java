@@ -106,7 +106,9 @@ public final class RecorderService implements Disposable {
     static final long JVM_WAIT_MS = 500;
 
     /** A tool call shown as running, waiting for its result. */
-    private record Pending(StepKind kind, String title, Instant start, ToolName name, Map<String, Object> input) {
+    /** A call waiting for its result; {@code routed} is the {@code execute_tool} command it came in, or null (REC-87). */
+    private record Pending(StepKind kind, String title, Instant start, ToolName name, Map<String, Object> input,
+                           @Nullable String routed) {
     }
 
     private final Project project;
@@ -458,8 +460,15 @@ public final class RecorderService implements Disposable {
             }
             switch (event.event()) {
                 case "UserPromptSubmit" -> prompt(event.prompt(), event.sessionId(), at);
-                case "PreToolUse" -> toolStarted(event, at);
-                case "PostToolUse", "PostToolUseFailure" -> toolEnded(event, at);
+                // IntelliJ's router mode: an execute_tool call is recorded as the tool it runs (REC-87)
+                case "PreToolUse" -> {
+                    RouterCall.Read call = RouterCall.read(event);
+                    toolStarted(call.event(), call.command(), at);
+                }
+                case "PostToolUse", "PostToolUseFailure" -> {
+                    RouterCall.Read call = RouterCall.read(event);
+                    toolEnded(call.event(), call.command(), at);
+                }
                 case "Stop" -> agentStopped(event.lastMessage(), at);
                 case "SessionEnd" -> sessionEnded(event, at);
                 case "StopFailure", "Notification" -> agentLifecycle(event, at);
@@ -519,18 +528,18 @@ public final class RecorderService implements Disposable {
                 Steps.messageDetails(fromClaude, RecordingLimits.conclusion(text), kind), at, at);
     }
 
-    private void toolStarted(HookEvent event, Instant at) {
+    private void toolStarted(HookEvent event, @Nullable String routed, Instant at) {
         ensureOpen(event.sessionId(), at);
         ToolName name = ToolName.of(event.toolName());
         StepKind kind = Steps.kind(name.tool(), event.toolInput());
         String title = Steps.toolTitle(name, event.toolInput());
         if (qualifies(name)) debugged = true;
-        pending.put(toolKey(event), new Pending(kind, title, at, name, event.toolInput()));
+        pending.put(toolKey(event), new Pending(kind, title, at, name, event.toolInput(), routed));
         lastEvent = at;
         emit(new ReportEvent.StepStarted(openId, at, kind, title));
     }
 
-    private void toolEnded(HookEvent event, Instant at) {
+    private void toolEnded(HookEvent event, @Nullable String routedNow, Instant at) {
         ensureOpen(event.sessionId(), at);
         Pending started = pending.remove(toolKey(event));
         ToolName name = started != null ? started.name() : ToolName.of(event.toolName());
@@ -547,6 +556,8 @@ public final class RecorderService implements Disposable {
         lastEvent = at;
         List<String> details = new ArrayList<>(
                 Steps.toolDetails(name, input, event.toolResponse(), event.error(), event.interrupted(), CLAUDE_CODE));
+        String routed = started != null && started.routed() != null ? started.routed() : routedNow;
+        if (routed != null) Steps.addRoutedLines(details, name, routed);
         List<String> observed = observedDuring.remove(toolKey(event));
         if (observed != null) {
             int tech = details.indexOf(Steps.TECH);

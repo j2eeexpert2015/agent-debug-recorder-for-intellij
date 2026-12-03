@@ -693,4 +693,37 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertFalse(finished.id().equals(current().id()));
         assertEquals("Next question", current().request());
     }
+
+    /**
+     * R-28: IntelliJ's router mode (REC-87): calls through {@code execute_tool} are recorded as the tool they run, with
+     * the same titles, kinds and launch handling as direct calls, and say how they were called.
+     */
+    public void testRouterModeCallsAreRecordedAsTheToolTheyRun() throws Exception {
+        prompt("Why does ORD-1001 stay unconfirmed?");
+        String bp = "\"tool_name\":\"mcp__idea__execute_tool\",\"tool_use_id\":\"r1\",\"tool_input\":{\"command\":"
+                + "\"xdebug_set_breakpoint --filePath src/main/java/com/example/ConfirmationService.java --line 31\"}";
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\"," + bp + "}");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\"," + bp
+                + ",\"tool_response\":\"{\\\"breakpointId\\\":\\\"line|file://C:/p/ConfirmationService.java|30\\\"}\"}");
+        String launch = "\"tool_name\":\"mcp__idea__execute_tool\",\"tool_use_id\":\"r2\",\"tool_input\":{\"command\":"
+                + "\"xdebug_start_debugger_session --configurationName DebuggingDemoApplication --timeout 60000\"}";
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\"," + launch + "}");
+        hook("{\"hook_event_name\":\"PostToolUseFailure\",\"session_id\":\"s1\"," + launch
+                + ",\"error\":\"Tool execution failed: [error]: Timed out waiting for the debug session\",\"duration_ms\":60500}");
+        stop("Found it.");
+        recorder.awaitRecorded();
+
+        ActivityStore.Investigation investigation = current();
+        ActivityStore.Step breakpoint = step(investigation, "Set breakpoint ConfirmationService.java:31");
+        assertEquals("BREAKPOINT", breakpoint.kind());
+        assertTrue(breakpoint.details().contains("Tool: xdebug_set_breakpoint"));
+        assertTrue(breakpoint.details().contains("Called through: execute_tool (IntelliJ IDEA's router mode)"));
+        assertTrue(breakpoint.details().stream().anyMatch(d -> d.startsWith("Command: xdebug_set_breakpoint --filePath")));
+        ActivityStore.Step start = step(investigation, "Start debugging DebuggingDemoApplication");
+        assertEquals("LAUNCH", start.kind());
+        assertEquals("FAILED", start.status());
+        assertTrue(start.details().contains("Error: Timed out waiting for the debug session"));
+        assertTrue(String.valueOf(start.details()), start.details().stream().anyMatch(d -> d.startsWith("Timeout asked for: 1 min 0 s")));
+        assertEquals("a debugger call through execute_tool makes the investigation a report", 1, reports().size());
+    }
 }

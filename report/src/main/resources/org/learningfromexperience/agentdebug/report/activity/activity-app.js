@@ -68,7 +68,7 @@ function adUpdate(m){lastModel=m;noticeWatch(m);
   if(clearedId&&!m.none&&m.id===clearedId){M=m;D=null;draw(0);return;}   // cleared: wait for the next investigation
   clearedId=null;
   var newId=!M||M.id!==m.id;M=m;hostLinks();D=m.none?null:build(m);
-  if(newId){if(isIJ()){avChosen=false;avOn=false;avTab='tl';}endClose();finOpen=true;userScrolled=false;lastKey=null;promptAll=false;openId=null;hlKey=null;RPL.on=false;RPL.i=-1;rplStop();lastRowKey=null;seenRows=0;prevSumKey='';var a=document.getElementById('app');if(a)a.innerHTML='';}
+  if(newId){if(isIJ()){avChosen=false;avOn=false;avTab='tl';}avPos={};avBottom={};endClose();finOpen=true;userScrolled=false;lastKey=null;promptAll=false;openId=null;hlKey=null;RPL.on=false;RPL.i=-1;rplStop();lastRowKey=null;seenRows=0;prevSumKey='';var a=document.getElementById('app');if(a)a.innerHTML='';}
   if(!RPL.on)draw(nowT());}
 
 function il(s){return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');}
@@ -851,14 +851,24 @@ var avChosen=false;
 function avOpen(){if(!avOn)return;
   if(avTab==='rs')rsFolded=false;if(avTab==='ad'){p1Folded=false;lgFolded=false;}if(avTab==='ag')agFolded=false;
   if(avTab==='pr')promptAll=true;if(avTab==='cc')finOpen=true;if(avTab==='tl')tlFolded=false;}
-function avSet(view,tab){if(view){avOn=view==='tabs';avChosen=true;}if(tab)avTab=tab;
+// Each tab keeps its place while the page is open (v0.3-39a, Ayan 3 Dec 11:23: back on Timeline it started at the top).
+// Live with Follow on, Timeline comes back at the newest row if you left it at the bottom (or never scrolled it); a
+// tab you left while reading, Follow off, a finished investigation or a report come back where you left them. Nothing
+// is stored: a new page or a new investigation starts fresh (BR-16).
+var avPos={},avBottom={};
+function avRestore(){var t=avTab,d=document.documentElement;
+  if(t==='tl'&&M&&M.live&&follow&&!RPL.on&&(avPos[t]===undefined||avBottom[t])){
+    window.scrollTo(0,d.scrollHeight);requestAnimationFrame(function(){window.scrollTo(0,d.scrollHeight);});}
+  else{var y=avPos[t]||0;window.scrollTo(0,y);requestAnimationFrame(function(){window.scrollTo(0,y);});}}
+function avSet(view,tab){if(avOn){avPos[avTab]=window.scrollY;avBottom[avTab]=atBottom();}
+  if(view){avOn=view==='tabs';avChosen=true;}if(tab)avTab=tab;
   // a message still flying was placed for the old layout: stop it, the next one is placed for the new layout
   document.querySelectorAll('.stage .pk').forEach(function(p){try{p.getAnimations().forEach(function(x){x.cancel();});}catch(x){}
     p.style.opacity='0';});
   // Agent Debug Recorder for IntelliJ (Ayan, 1 Dec 16:34; report/ORIGIN.md): the part to show is chosen before the page
   // draws, so the diagram and its message are measured where they are shown (the arrow was cut short otherwise).
   document.body.classList.toggle('av',avOn);AV_TABS.forEach(function(t){document.body.classList.toggle('av-'+t[0],avOn&&avTab===t[0]);});
-  avOpen();draw(window.__T);window.scrollTo(0,0);return false;}
+  avOpen();draw(window.__T);if(avOn)avRestore();else window.scrollTo(0,0);return false;}
 function avBar(){var top=document.getElementById('top');if(!top)return;
   if(!avChosen&&isIJ()&&!avOn){avOn=true;avOpen();}var b=document.getElementById('avbar');
   if(!b){b=document.createElement('nav');b.id='avbar';top.parentNode.insertBefore(b,top.nextSibling);}

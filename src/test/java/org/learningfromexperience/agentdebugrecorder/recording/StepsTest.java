@@ -352,4 +352,39 @@ class StepsTest {
         for (String kind : java.util.List.of(Steps.MESSAGE_ANSWER, Steps.MESSAGE_PERMISSION, Steps.MESSAGE_FAILED))
             assertFalse(kind.contains("Claude"), kind);
     }
+
+    @Test
+    @DisplayName("U-60: titles for a breakpoint removed by its ID and for the other IntelliJ MCP tools (no raw call as a title)")
+    void moreToolTitles() {
+        String id = "line|file://C:/All_GitHub_Desktop/demo/src/main/java/org/x/ConfirmationService.java|28";
+        assertEquals("Remove breakpoint ConfirmationService.java:29", title("xdebug_remove_breakpoint", Map.of("breakpointId", id)));
+        assertEquals("ConfirmationService.java:29", Steps.breakpointWhere(id), "IntelliJ counts the line from 0 in the ID");
+        assertNull(Steps.breakpointWhere("java-exception|NullPointerException"));
+        assertNull(Steps.breakpointWhere("line|file://C:/p/A.java|"));
+        assertEquals("Remove breakpoints", title("xdebug_remove_breakpoint", Map.of("breakpointId", "something-else")));
+        assertEquals("Remove the agent's breakpoints", title("xdebug_remove_breakpoint", Map.of("owner", "agent")));
+
+        assertEquals("Find files spring-boot-debugging-demo/src/**",
+                title("search_file", Map.of("q", "spring-boot-debugging-demo/src/**", "projectPath", "C:/p", "limit", 200L)));
+        assertEquals("Search for /confirm\\w+/", title("search_regex", Map.of("q", "confirm\\w+")));
+        assertEquals("Find symbol ConfirmationService", title("search_symbol", Map.of("q", "ConfirmationService")));
+        assertEquals("List folder spring-boot-debugging-demo/src", title("list_directory_tree", Map.of("directoryPath", "spring-boot-debugging-demo/src")));
+        assertEquals("Symbol info at Order.java:12", title("get_symbol_info", Map.of("filePath", "src/Order.java", "line", 12L, "column", 5L)));
+        assertEquals("Check problems in Order.java", title("get_file_problems", Map.of("filePath", "src/Order.java")));
+        assertEquals("Check problems in 3 files", title("lint_files", Map.of("files", List.of("a.java", "b.java", "c.java"))));
+        assertEquals("Reformat Order.java", title("reformat_file", Map.of("files", List.of("src/Order.java"))));
+        assertEquals("Rename total to grandTotal", title("rename_refactoring", Map.of("symbolName", "total", "newName", "grandTotal", "pathInProject", "src/Order.java")));
+        assertEquals("Open Order.java in the editor", title("open_file_in_editor", Map.of("filePath", "src/Order.java")));
+        assertEquals("Create Notes.md", title("create_new_file", Map.of("pathInProject", "docs/Notes.md")));
+        assertEquals("Apply a patch", title("apply_patch", Map.of("patch", "...")));
+        assertEquals("Run DebuggingDemoApplication", title("execute_run_configuration", Map.of("configurationName", "DebuggingDemoApplication")));
+        assertEquals("Call hierarchy of Order#total", title("analyze_calls", Map.of("symbolFqn", "com.acme.Order#total")));
+        assertEquals("List project dependencies", title("get_project_dependencies", Map.of()));
+        assertEquals("List project modules", title("get_project_modules", Map.of()));
+        assertEquals("List open files", title("get_all_open_file_paths", Map.of()));
+    }
+
+    private static String title(String tool, Map<String, Object> input) {
+        return Steps.toolTitle(ToolName.of("mcp__idea__" + tool), input);
+    }
 }

@@ -119,9 +119,16 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-52 | The agent is named "agent (Claude)": the name from the hook client ("Claude Code" -> "Claude", another client as named), message titles and lines, SessionEnd line; the message kinds do not name it | `StepsTest.agentNamedWithBrackets` |
 | BR-19 | Tabs on Timeline: a new row scrolls the page to it when you were at the bottom; scrolled up, or Follow off, the page stays | `ActivityBrowserTest.timelineFollows` |
 | BR-18 | IntelliJ's live view: the agent's answer as Markdown in its bubble (headings, bold, code, a table; script stays text) and whole in the live Conclusion; your prompt as text; Open report and End investigation call IntelliJ (`adAction`); a saved report has neither | `ActivityBrowserTest.markdownAndLiveButtons` |
+| U-60 | Titles: a breakpoint removed by its ID ("Remove breakpoint ConfirmationService.java:29"), `search_file` and the other IntelliJ MCP tools of 2026.2 | `StepsTest.moreToolTitles` |
+| BR-20 | Each tab keeps its place: live with Follow, back on Timeline at the newest row (rows arrived meanwhile); left while reading, or in a report, where you were | `ActivityBrowserTest.tabsKeepTheirPlace` |
+| U-56 | Router mode: an `execute_tool` call read as the tool it runs (name, arguments with their types, execute_tool's projectPath, IntelliJ's error without the router's prefix) | `RouterCallTest.readsTheRoutedTool` |
+| U-57 | Router mode: direct calls, shell commands and `execute_tool` calls without a readable command stay as they came | `RouterCallTest.leavesOtherCallsAlone` |
+| U-58 | Router mode: the command split as IntelliJ splits it (quotes, escaped quotes, Windows paths), values by their look | `RouterCallTest.splitsLikeIntelliJ` |
+| U-59 | Router mode: "Called through: execute_tool" and the command in the call's details | `RouterCallTest.routedLines` |
 | U-55 | Recording state for the tool window icon: none before an investigation, recording while it is open (also while the answer waits for you), not after it ended | `ToolWindowIconTest.recordingState` |
 | BR-17 | A long message folds at exactly 8 lines with "show all", opens, stays open across redraws, folds again; a short one has no button | `ActivityBrowserTest.longMessageFolds` |
 | U-54 | The icon files: Classic 13 px, New UI 16 and 20 px, editor tab 16 px, light and dark, IntelliJ's gray and red, no gray-dot icon (v0.3-37a); the New UI mapping and plugin.xml name them, not IntelliJ's Debug icon | `IconFilesTest.iconFiles` |
+| R-28 | Router mode (REC-87): `execute_tool` calls recorded as the tool they run (titles, kinds, failed launch with its timeout lines, IntelliJ's error text), and they make the investigation a report | `RecorderServiceTest.testRouterModeCallsAreRecordedAsTheToolTheyRun` |
 | R-27 | A 2300-character answer is kept whole in its message step (was cut at 300) | `RecorderServiceTest.testLongAnswerKeptWhole` |
 | BR-16 | Nothing remembered: a stored view or tab is ignored, a page opens in Tabs on Timeline, a new investigation goes back to it | `ActivityBrowserTest.nothingRemembered` |
 | U-53 | A skill written by v0.3-32..34 (marker "Set Up Claude Code") is still ours: updated to the new marker, removable; edited stays edited | `DebugSkillTest.olderMarkerStillOurs` |
@@ -166,6 +173,12 @@ and menu parts.
   as `execute_tool`. To find out what it receives: turn on the registry key `agent.debug.recorder.capture.hooks`
   (Help > Find Action > Registry), run the test prompt, and look at `debug-reports/capture/claude-hooks-<date>.jsonl`
   (it holds project paths: keep it inside the team). Then turn both off again.
+- **Router mode since v0.3-39.** Turn on **Settings | AI | MCP Server | Exposed Tools > Enable router-only mode**,
+  install IntelliJ's **ij-debugger** skill for Claude Code (Settings | AI | Skills, "Claude Agent (Global)"), run Set
+  Up Agent Recording once (the project's skill is updated), restart Claude Code, run the test prompt. Check: the
+  Timeline shows the same titles as without router mode ("Set breakpoint ConfirmationService.java:31", "Start
+  debugging DebuggingDemoApplication", "Wait for the program to pause"), not `execute_tool`; a call's details say
+  "Called through: execute_tool (IntelliJ IDEA's router mode)" with the command. Research: `docs/research/router-mode.md`.
 
 ## Test prompt for a run by hand (2 Dec 2026)
 
