@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="Agent Debug Recorder logo">
+  <title>Agent Debug Recorder</title>
+  <rect x="2" y="2" width="92" height="92" rx="21" fill="#ffffff" stroke="#d5dfea" stroke-width="2"/>
+  <path d="M28 16V80M50 16V80M72 16V80" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="3 5"/>
+  <path d="M28 27V48H50V68H62" fill="none" stroke="#2563eb" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="20" y="19" width="16" height="16" rx="4.5" fill="#2563eb"/>
+  <rect x="42" y="40" width="16" height="16" rx="4.5" fill="#7c3aed"/>
+  <circle cx="72" cy="68" r="14.5" fill="none" stroke="#e11d48" stroke-width="2.4"/>
+  <circle cx="72" cy="68" r="9" fill="#e11d48"/>
+</svg>

@@ -44,6 +44,13 @@
 - The separate window is a normal window: minimize, maximize, a taskbar button; it opens maximized the first time
 - Open report in the live view and the completion window, as soon as the report is written
 
+### Changed (v0.4.0, README)
+- README rewritten in the Eclipse plugin's layout: logo and tagline, requirements, how it works, install with updates
+  or from a zip, use with Claude Code, what you get, turning recording off, privacy, updating, troubleshooting,
+  uninstall, documentation. Stale parts removed (Start / Finish Recording, "preview 0.1.0", recording without a prompt)
+- Logo and tagline (Ayan, 3 Dec, option C): the Eclipse plugin's Runtime Trace mark ending in a round record dot,
+  "See what your AI agent did in the debugger." (`docs/images/logo-light.svg`, `logo-dark.svg`); `NOTICE` added
+
 ### Added (v0.4.0, REC-101)
 - Releases with updates: a release made by hand from `main` (GitHub Actions > Build > Run workflow > release) is marked
   Latest and carries `updatePlugins.xml`; IntelliJ offers each release as an update after you add
