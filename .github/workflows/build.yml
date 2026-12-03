@@ -3,6 +3,11 @@
 #   plugin zip, kept with the run (Actions > the run > Artifacts).
 # - Every push to main (a merged pull request): the same, then a GitHub pre-release with the zip attached
 #   (Releases page: install with Settings > Plugins > gear > Install Plugin from Disk).
+# - A release (REC-101, Ayan 3 Dec 2026): started by hand on main (Actions > Build > Run workflow > release). The version
+#   is the one in gradle.properties with no suffix; the release is marked Latest and carries the zip and
+#   updatePlugins.xml, so IntelliJ offers it as an update to everyone who added
+#   https://github.com/<owner>/<repo>/releases/latest/download/updatePlugins.xml as a plugin repository.
+#   Pre-releases are never "latest", so they are not offered. docs/releasing.md has the steps.
 # - Linux or macOS, and the Plugin Verifier: only when started by hand (Actions > Build > Run workflow).
 # Nothing is published to JetBrains Marketplace. The steps run in bash, also on Windows (Git Bash on the runner).
 
@@ -22,6 +27,10 @@ on:
         description: Also run the IntelliJ Plugin Verifier (downloads several IDEs, takes long)
         type: boolean
         default: false
+      release:
+        description: Make a release of the version in gradle.properties (main only; marked Latest, offered as an update)
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -34,18 +43,33 @@ defaults:
 
 jobs:
 
-  # Tests and the plugin zip. The zip's version carries the run number (0.3.0-build.12 on main, 0.3.0-work.12 on a
-  # work branch), so every build installs as a new version.
+  # Tests and the plugin zip. The zip's version carries the run number (0.4.0-build.12 on main, 0.4.0-work.12 on a
+  # work branch), so every build installs as a new version; a release keeps the plain version (0.4.0).
   build:
     name: Test and build (${{ inputs.os || 'windows-latest' }})
     runs-on: ${{ inputs.os || 'windows-latest' }}
-    env:
-      BUILD_SUFFIX: ${{ github.ref == 'refs/heads/main' && 'build' || 'work' }}.${{ github.run_number }}
     permissions:
       contents: write
     steps:
       - name: Fetch sources
         uses: actions/checkout@v7
+
+      # A release has no suffix and is made from main only; every other build gets build.<run> or work.<run>.
+      - name: Choose the version suffix
+        env:
+          RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+        run: |
+          if [ "$RELEASE" = "true" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::A release is made from main only (this run is on $GITHUB_REF)"
+              exit 1
+            fi
+            echo "Release: the version in gradle.properties, no suffix"
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "BUILD_SUFFIX=build.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          else
+            echo "BUILD_SUFFIX=work.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          fi
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -56,6 +80,22 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Read the version
+        id: version
+        run: echo "version=$(./gradlew properties --property version --quiet --console=plain | tail -n 1 | cut -f2- -d ' ' | tr -d '\r')" >> "$GITHUB_OUTPUT"
+
+      # Before the tests, so a release of a version that was already released stops at once (bump gradle.properties).
+      - name: Check the version is new (release only)
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::v$VERSION is already released; raise the version in gradle.properties first"
+            exit 1
+          fi
+
       # Plugin tests, report tests and the browser tests in headless Chromium (docs/testing.md)
       - name: Run all tests (regressionTest)
         run: ./gradlew regressionTest --stacktrace
@@ -63,9 +103,18 @@ jobs:
       - name: Build the plugin zip
         run: ./gradlew buildPlugin
 
-      - name: Read the version
-        id: version
-        run: echo "version=$(./gradlew properties --property version --quiet --console=plain | tail -n 1 | cut -f2- -d ' ' | tr -d '\r')" >> "$GITHUB_OUTPUT"
+      # On every build, so CI tests it before a real release (REC-101 B). The url is where a release of this version
+      # puts the zip; only a release uploads the file.
+      - name: Write updatePlugins.xml
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          zip=$(ls build/distributions/*.zip)
+          if [ "$RUNNER_OS" = "Windows" ]; then py=python; else py=python3; fi
+          $py .github/scripts/update_plugins_xml.py "$zip" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$(basename "$zip")" \
+            build/updatePlugins.xml
+          cat build/updatePlugins.xml
 
       - name: Keep the plugin zip with the run
         uses: actions/upload-artifact@v7
@@ -87,6 +136,20 @@ jobs:
             --prerelease \
             --title "Agent Debug Recorder $VERSION" \
             --notes "Install: download the zip below; in IntelliJ IDEA 2026.2 or later open Settings > Plugins > gear icon > Install Plugin from Disk..., pick the zip and restart. What changed: CHANGELOG.md. Built from $GITHUB_SHA."
+
+      # A release, by hand from main (REC-101 A): the zip and updatePlugins.xml, marked Latest.
+      - name: Create the release (by hand, main only)
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" build/distributions/*.zip build/updatePlugins.xml \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --latest \
+            --title "Agent Debug Recorder $VERSION" \
+            --notes "Install: download the zip below; in IntelliJ IDEA 2026.2 or later open Settings > Plugins > gear icon > Install Plugin from Disk..., pick the zip and restart. Updates: add https://github.com/$GITHUB_REPOSITORY/releases/latest/download/updatePlugins.xml once under Settings > Plugins > gear icon > Manage Plugin Repositories...; IntelliJ then offers each new release. What changed: CHANGELOG.md. Built from $GITHUB_SHA."
 
       - name: Keep the test reports (failed run only)
         if: ${{ failure() }}

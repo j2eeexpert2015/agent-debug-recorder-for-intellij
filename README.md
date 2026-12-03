@@ -29,12 +29,20 @@ report.
 
 ## Installation
 
-1. Download `agent-debug-recorder-for-intellij-<version>.zip` from the newest release on the
-   [Releases page](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases). Releases are
-   pre-releases until 1.0.0; each one is built and tested by GitHub from the `main` branch.
-2. In IntelliJ IDEA open **Settings > Plugins**, click **⚙**, choose **Install Plugin from Disk…**, pick the zip (do not
-   unzip it) and restart the IDE.
-3. To update, install the newer zip the same way.
+**With updates (recommended).** IntelliJ then offers each new release as an update, like a Marketplace plugin.
+
+1. In IntelliJ IDEA open **Settings > Plugins**, click **⚙**, choose **Manage Plugin Repositories…**, click **+** and add
+   `https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases/latest/download/updatePlugins.xml`
+2. In the **Marketplace** tab search for **Agent Debug Recorder**, click **Install** and restart the IDE.
+3. New releases appear under **Installed** (and in IntelliJ's update notification) as updates.
+
+**From a zip.** Download `agent-debug-recorder-for-intellij-<version>.zip` from the newest release on the
+[Releases page](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases); in **Settings > Plugins**
+click **⚙**, choose **Install Plugin from Disk…**, pick the zip (do not unzip it) and restart the IDE. To update,
+install the newer zip the same way.
+
+Releases (marked **Latest**) are made by hand from the `main` branch. The pre-releases (`<version>-build.<n>`) are
+built from every change merged into `main`; they are for trying a change early and are never offered as updates.
 
 Requires IntelliJ IDEA 2026.2 or later.
 
