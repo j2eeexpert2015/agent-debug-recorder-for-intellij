@@ -1,3 +1,4 @@
+import org.jetbrains.changelog.Changelog
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import java.time.Duration
@@ -42,6 +43,20 @@ providers.environmentVariable("BUILD_SUFFIX").orNull?.takeIf { it.isNotBlank() }
 
 intellijPlatform {
     pluginConfiguration {
+        // "What's New" in Settings > Plugins and in IntelliJ's update offer: the CHANGELOG.md section of this version
+        // (the version in gradle.properties, without a build suffix), or [Unreleased] while that version has none yet.
+        // As in the JetBrains plugin template (docs/releasing.md).
+        val changelog = project.changelog // a local value, for the configuration cache
+        changeNotes = providers.gradleProperty("version").map { pluginVersion ->
+            with(changelog) {
+                renderItem(
+                    (getOrNull(pluginVersion) ?: getUnreleased())
+                        .withHeader(false)
+                        .withEmptySections(false),
+                    Changelog.OutputType.HTML,
+                )
+            }
+        }
         ideaVersion {
             // 2026.2 (build 262) or later, with no upper limit, so the zip also installs in newer IntelliJ versions
             // (the default would be 262.* only). The Plugin Verifier (GitHub, by hand) reports what newer ones break.
@@ -54,6 +69,14 @@ intellijPlatform {
             recommended()
         }
     }
+}
+
+// CHANGELOG.md (Keep a Changelog). "gradlew patchChangelog" turns [Unreleased] into the version in gradle.properties
+// with today's date, when a release is prepared (docs/releasing.md). No fixed groups: a section has only the
+// headings it needs (Added, Changed, Fixed, Known issues).
+changelog {
+    groups.empty()
+    repositoryUrl = "https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij"
 }
 
 // A second sandbox on IntelliJ IDEA 2026.3 (v0.3-38, Ayan 2 Dec 17:33): the plugin is built against 2026.2.5 and installs

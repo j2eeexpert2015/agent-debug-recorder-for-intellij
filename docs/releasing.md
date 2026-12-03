@@ -12,8 +12,14 @@ points at the newest release marked Latest; pre-releases never are, so they are 
 
 ## Steps
 
-1. On a work branch, set the new version in `gradle.properties` (`version = 0.4.0`, then `0.4.1`, `0.5.0`, ...) and
-   say what changed in `CHANGELOG.md`. Merge the pull request into `main`.
+1. On a work branch from an up-to-date `main`: check that the version in `gradle.properties` is the one to release
+   (`0.4.1`, `0.5.0`, ...) and that `CHANGELOG.md` says under `[Unreleased]` what changed, for users. Then run
+   ```
+   gradlew patchChangelog
+   ```
+   It renames `[Unreleased]` to `[<version>] - <today>` and starts a new empty `[Unreleased]`. This section becomes the
+   release's "What's New" in IntelliJ (Settings > Plugins, and the update offer). Commit, and merge the pull request
+   into `main`.
 2. GitHub: **Actions > Build > Run workflow**, branch **main**, tick **release**, click **Run workflow**.
 3. Wait for the run to go green (about 10 minutes: all tests, then the zip). The release appears on the Releases page.
 
@@ -31,12 +37,12 @@ The run stops at once, before the tests, when:
 | Release (by hand) | `0.4.0` | release marked Latest, with `updatePlugins.xml` |
 
 After a release, raise the version in `gradle.properties` with the next change, so the next pre-releases build
-towards the next version.
+towards the next version. Their "What's New" then shows `[Unreleased]`, because the new version has no section yet.
 
 ## How `updatePlugins.xml` is made
 
 `.github/scripts/update_plugins_xml.py` reads the `plugin.xml` inside the built zip (id, version, since-build, name,
-description) and writes the file in the format of
+description, change notes) and writes the file in the format of
 [Custom plugin repository](https://plugins.jetbrains.com/docs/intellij/custom-plugin-repository.html), with the
 download link of the release's zip. It runs on every build and prints the file in the run's log, so a mistake shows
 up on a work branch before a release.
