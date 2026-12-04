@@ -79,7 +79,7 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 | D2 | `ui/LiveView`, `actions/OpenInEditorAction`, `ui/RecordingVirtualFile`, `ui/RecordingFileEditor`, `ui/RecordingFileEditorProvider`, `ui/RecordingFileIconProvider`; `actions/OpenInSeparateWindowAction`, `ui/LiveViewWindow` (`FrameWrapper`) | registry `agent.debug.recorder.open.on.start` (false) | UI-01; `docs/design/research/live-view-placement.md`, `live-view-window.md` |
 | D3, D4, D6, D7, D9 | report: `activity/ActivityApp` (page shell, fonts), `activity/ActivityStore`, `activity/ActivityPage`, `activity/FlowPage`, `activity/SequencePage`, resources `activity-app.js`, `activity-app.css` | | BR-04, BR-06, BR-09, BR-10, BR-16…BR-20, BR-22 (`ActivityBrowserTest`) |
 | D5 | report: `IdeLook`, `activity-intellij.css` (IntelliJ-only styling, loaded after the shared CSS), `activity/fonts/` | | BR-12, `IdeLookTest` |
-| D8 | `AgentDebugRecorderIcons`, `ui/ToolWindowIcon`, `src/main/resources/icons/**`, `AgentDebugRecorderIconMappings.json`, `META-INF/pluginIcon*.svg` | | U-54, U-55, U-61, U-63…U-65 (`IconFilesTest`, `ToolWindowIconTest`); `docs/design/branding.md` |
+| D8 | `AgentDebugRecorderIcons`, `ui/ToolWindowIcon`, `src/main/resources/icons/**`, `AgentDebugRecorderIconMappings.json`, `META-INF/pluginIcon*.svg`, the Tools menu group's `icon` in `plugin.xml` | | U-54, U-55, U-61, U-63…U-66 (`IconFilesTest`, `ToolWindowIconTest`); `docs/design/branding.md` |
 
 ### E. HTML report
 

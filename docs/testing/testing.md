@@ -119,6 +119,7 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-52 | The agent is named "agent (Claude)": the name from the hook client ("Claude Code" -> "Claude", another client as named), message titles and lines, SessionEnd line; the message kinds do not name it | `StepsTest.agentNamedWithBrackets` |
 | BR-19 | Tabs on Timeline: a new row scrolls the page to it when you were at the bottom; scrolled up, or Follow off, the page stays | `ActivityBrowserTest.timelineFollows` |
 | BR-18 | IntelliJ's live view: the agent's answer as Markdown in its bubble (headings, bold, code, a table; script stays text) and whole in the live Conclusion; your prompt as text; Open report and the red Stop Recording button call IntelliJ (`adAction`: `openReport`, `stopRecording`); a saved report has neither | `ActivityBrowserTest.markdownAndLiveButtons` |
+| U-66 | The Tools menu entry Agent Debug Recorder names its icon (the 16 px mark, with a dark variant) | `IconFilesTest.toolsMenuIcon` |
 | U-65 | The plugin logo (`pluginIcon.svg`, `_dark`) is under 3 kB and keeps the 32 px tile inside the 40 px file (SDK: Plugin Logo) | `IconFilesTest.pluginLogo` |
 | U-64 | The tool window and editor tab icons use only JetBrains' greys and the red record dot (SDK: tool window icons are gray) | `IconFilesTest.toolWindowColours` |
 | U-63 | Every icon file has its size (40, 20, 16, 13 px), and each dark file is its light file with the dark colours (Agent Debug Recorder mark, option C) | `IconFilesTest.sizesAndDarkVariants` |
