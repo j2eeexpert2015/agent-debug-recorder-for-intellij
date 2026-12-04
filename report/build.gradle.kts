@@ -7,12 +7,12 @@ plugins {
 }
 
 dependencies {
-    testImplementation(platform("org.junit:junit-bom:5.14.1"))
+    testImplementation(platform("org.junit:junit-bom:5.14.5"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // Browser tests (tag "browser"): the live view page and the report in headless Chromium, the engine JCEF is built
     // on. installChromium downloads Chromium once into the Playwright cache (docs/testing/testing.md).
-    testImplementation("com.microsoft.playwright:playwright:1.64.0")
+    testImplementation("com.microsoft.playwright:playwright:1.65.1")
 }
 
 tasks.withType<JavaCompile>().configureEach {
