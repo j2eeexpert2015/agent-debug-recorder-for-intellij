@@ -16,7 +16,7 @@ dependencies {
 
     // Tests (docs/testing/testing.md): JUnit 5 for plain Java tests; the IntelliJ test framework's tests (JUnit 3/4 style,
     // BasePlatformTestCase) run on the same JUnit Platform through the Vintage engine.
-    testImplementation(platform("org.junit:junit-bom:5.14.1"))
+    testImplementation(platform("org.junit:junit-bom:5.14.5"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("junit:junit:4.13.2")
     testRuntimeOnly("org.junit.vintage:junit-vintage-engine")
