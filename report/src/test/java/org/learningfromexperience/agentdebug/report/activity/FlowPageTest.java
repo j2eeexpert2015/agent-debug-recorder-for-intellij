@@ -381,6 +381,25 @@ class FlowPageTest {
         assertFalse(FlowPage.live(inv(List.of(first, again), "x")).contains("fnow"), "no Now line after the finish");
     }
 
+    @Test @DisplayName("FP-U11 the program's end after a pause says it ran to its end, not that it never paused")
+    void fpU11() {
+        // As in Discount-batch-v1.html (IntelliJ, 5 Dec): one pause, resume, then the debugger's "Program ended".
+        ActivityStore.Step paused = stop("Paused at DiscountCalculator.calculate:15",
+                "DiscountCalculator.calculate:15  <  DiscountBatchApplication.run:45", table("tier", "String", "GOLD"));
+        ActivityStore.Step ended = ok("STOP", "Program ended: Discount batch", List.of("Session: Discount batch"));
+        List<FlowPage.Node> nodes = FlowPage.nodes(inv(List.of(breakpoint("DiscountCalculator", 15), LAUNCH, paused,
+                control("RESUME", "Resumed execution"), ended), null));
+        FlowPage.Node end = nodes.stream().filter(n -> "Program ended: Discount batch".equals(n.name())).findFirst().orElseThrow();
+        assertEquals("the program ran to its end after the last pause", end.sub());
+        assertFalse(FlowPage.render(inv(List.of(breakpoint("DiscountCalculator", 15), LAUNCH, paused,
+                control("RESUME", "Resumed execution"), ended), null)).contains("did not pause at any breakpoint"));
+
+        // No pause at all before the end.
+        List<FlowPage.Node> none = FlowPage.nodes(inv(List.of(breakpoint("DiscountCalculator", 15), LAUNCH, ended), null));
+        FlowPage.Node never = none.stream().filter(n -> "Program ended: Discount batch".equals(n.name())).findFirst().orElseThrow();
+        assertEquals("the program ended without pausing at a breakpoint", never.sub());
+    }
+
     /** An investigation still running, paused at a stop. */
     private static ActivityStore.Investigation running(List<ActivityStore.Step> steps) {
         return new ActivityStore.Investigation("0e462d67-0591", "NORMAL", "copilot", "Why 120.00?", true,

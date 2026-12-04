@@ -386,7 +386,14 @@ final class FlowPage {
                             + " still be starting.", indexes, null,
                             null, null, List.of(), List.of(), List.of(), calls, null, lines, false, null, null);
                 }
-                yield new Node(kind, first.title(), "the program did not pause at any breakpoint here", indexes, null,
+                // The program's end (IntelliJ: "Program ended: <session>"; Eclipse: "Program ended without ..."): after
+                // a pause, "did not pause at any breakpoint here" read as if no breakpoint was ever hit (Ayan, 5 Dec
+                // 02:23, Discount-batch-v1.html: one pause, then this line).
+                String sub = first.title() != null && first.title().startsWith("Program ended")
+                        ? (previousStop != null ? "the program ran to its end after the last pause"
+                                : "the program ended without pausing at a breakpoint")
+                        : "the program did not pause at any breakpoint here";
+                yield new Node(kind, first.title(), sub, indexes, null,
                         null, null, List.of(), List.of(), List.of(), calls, null, lines, false, null, null);
             }
             default -> {

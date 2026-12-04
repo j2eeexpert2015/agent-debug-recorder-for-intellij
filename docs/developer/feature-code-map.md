@@ -90,6 +90,7 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 | E3 | `ui/RecentReports`, `actions/OpenReportsFolderAction`, notification in `RecorderService` | UI-02, UI-03 (`RecentReportsTest`) |
 | E4 | `RecorderService` | R-03 |
 | E5 | report: `ActivityPage` (mode `RECORDED`), `activity-app.js` | BR-03, BR-15 |
+| E6 | report: `ActivityPage.waitingForYou`, `took`; `SequencePage.timeline`, `model`; `activity-app.js` `waitedForYou` | SQ-U7, BR-23 |
 
 ### F. Control
 

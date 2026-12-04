@@ -54,7 +54,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | D4 | Follows the newest step | On Timeline the page follows new rows while you are at the bottom (Follow) | browser BR-19, BR-20 |
 | D5 | IntelliJ's look | IntelliJ's backgrounds and fonts (Inter, JetBrains Mono embedded), light or dark as the IDE | browser BR-12 |
 | D6 | The conversation | Your messages and the agent's in the Timeline; the agent's answer as Markdown; long messages fold at 8 lines | browser BR-10, BR-17, BR-18 |
-| D7 | End window | When a recording ends: how long it took, tool calls, pauses and why it ended ("Recording stopped" after Stop Recording) | browser BR-22 |
+| D7 | End window | When a recording ends: how long it took (without the time it waited for you; the recording's length beside it), tool calls, pauses and why it ended ("Recording stopped" after Stop Recording) | browser BR-22, BR-23 |
 | D8 | Tool window and menu icon | The recorder's mark (also beside Tools > Agent Debug Recorder); IntelliJ's green badge while recording; grey when recording is off | unit U-54, U-55, U-61, U-63, U-64, U-66 |
 | D9 | Laid out for IDE sizes | From a split editor tab (510 × 418) to a maximized window, nothing cut off, no sideways scrolling | browser BR-04, BR-09 |
 
@@ -67,6 +67,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | E3 | Recent reports, Open report | The tool window lists the newest 8 reports; a notification and the live view offer Open report; Open Reports Folder | unit UI-02, UI-03 |
 | E4 | No report without debugging | A conversation in which nothing was debugged writes no report | platform R-03 |
 | E5 | Recorded wording | A recorded investigation never shows the Eclipse plugin's wording | browser BR-03, BR-15 |
+| E6 | Your time apart from the agent's | After the agent's answer the time until your reply or the end is "Waiting for you", not "Agent thinking"; "took" leaves it out and gives the recording's length beside it ("took 1 min 17 s · recording 18 min 27 s"); the thinking shown between two pauses leaves it out too | unit (report module, SQ-U7); browser BR-23 |
 
 ## F. Control
 
