@@ -39,8 +39,8 @@ does not claim a result it has not seen. Details: [CONTRIBUTING.md](../../CONTRI
 
 ## 4. In flight
 
-- `work/menu-icon`: the mark beside Tools > Agent Debug Recorder (U-66); removes `docs/releasing.md`, an old copy of
-  `docs/release/releasing.md` that the merge of `work/release-updates` brought back.
+- `work/dependabot-ci` (REC-110): Dependabot pull requests are tested by the Build workflow; Dependabot weekly and
+  grouped. Then: `@dependabot rebase` on #8 (Playwright) and the recreated #1 (Gradle wrapper), merge when green.
 - To check after 0.4.1: IntelliJ offers 0.4.1 as an update where 0.4.0 is installed from the repository URL.
 
 ## 5. Next and open decisions
@@ -55,8 +55,9 @@ does not claim a result it has not seen. Details: [CONTRIBUTING.md](../../CONTRI
 
 ## 6. Last delivery
 
-`agent-debug-recorder-menu-icon.zip` (4 Dec 2026): the Tools menu icon, version 0.4.2, the removal of
-`docs/releasing.md` (its `apply-menu-icon.cmd`).
+`agent-debug-recorder-dependabot-ci.zip` (4 Dec 2026): `build.yml` (`pull_request` for Dependabot branches),
+`dependabot.yml` (weekly, grouped, no JUnit major), CONTRIBUTING, STATUS (REC-110), this handoff. Before it:
+`agent-debug-recorder-menu-icon.zip`, merged as #15/#16.
 
 ## 7. Noticed, not started
 
