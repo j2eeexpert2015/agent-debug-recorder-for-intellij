@@ -1,15 +1,30 @@
 # Dependabot configuration:
-# https://docs.github.com/en/free-pro-team@latest/github/administering-a-repository/configuration-options-for-dependency-updates
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+#
+# Weekly, with minor and patch updates grouped into one pull request per ecosystem (REC-110, Ayan 4 Dec 2026).
+# Major versions come one by one, because each needs its own check. Every Dependabot pull request runs the Build
+# workflow's tests before it can be merged.
 
 version: 2
 updates:
-  # Maintain dependencies for Gradle dependencies
+  # Gradle: libraries, Gradle plugins and the Gradle wrapper
   - package-ecosystem: "gradle"
     directory: "/"
     schedule:
-      interval: "daily"
-  # Maintain dependencies for GitHub Actions
+      interval: "weekly"
+    groups:
+      gradle-minor-and-patch:
+        update-types: [ "minor", "patch" ]
+    ignore:
+      # JUnit 6: IntelliJ's test framework still runs the platform tests through JUnit 4/5 (Vintage); moving to JUnit 6
+      # is a project of its own (closed #7 on 4 Dec 2026)
+      - dependency-name: "org.junit:junit-bom"
+        update-types: [ "version-update:semver-major" ]
+  # GitHub Actions used by the workflows
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+    groups:
+      actions-minor-and-patch:
+        update-types: [ "minor", "patch" ]

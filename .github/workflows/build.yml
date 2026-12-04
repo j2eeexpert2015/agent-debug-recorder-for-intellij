@@ -8,6 +8,8 @@
 #   updatePlugins.xml, so IntelliJ offers it as an update to everyone who added
 #   https://github.com/<owner>/<repo>/releases/latest/download/updatePlugins.xml as a plugin repository.
 #   Pre-releases are never "latest", so they are not offered. docs/release/releasing.md has the steps.
+# - A pull request from Dependabot (dependabot/... branches): the same tests, so a dependency update is tested before
+#   it is merged. Nothing is published.
 # - Linux or macOS, and the Plugin Verifier: only when started by hand (Actions > Build > Run workflow).
 # Nothing is published to JetBrains Marketplace. The steps run in bash, also on Windows (Git Bash on the runner).
 
@@ -16,6 +18,10 @@ name: Build
 on:
   push:
     branches: [ main, 'work/**' ]
+  # Dependabot's pull requests (its branches are dependabot/..., not work/...): the same tests before a merge. Our own
+  # pull requests are already tested by the push to their work branch, so the job skips them (REC-110).
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
     inputs:
       os:
@@ -47,6 +53,7 @@ jobs:
   # work branch), so every build installs as a new version; a release keeps the plain version (0.4.0).
   build:
     name: Test and build (${{ inputs.os || 'windows-latest' }})
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'dependabot/')
     runs-on: ${{ inputs.os || 'windows-latest' }}
     permissions:
       contents: write

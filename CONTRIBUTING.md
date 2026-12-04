@@ -85,7 +85,8 @@ Java only, except the planned IDE UI tests (Kotlin). The full working rules: [wo
 
 ## 7. Branches and releases
 
-`main` plus one `work/<what>` branch per change, from an up-to-date `main`, merged by pull request. A merge publishes a
+`main` plus one `work/<what>` branch per change, from an up-to-date `main`, merged by pull request. Dependabot opens weekly pull requests for
+dependency updates (grouped minor and patch); GitHub tests them like a work branch before you merge. A merge publishes a
 pre-release `<version>-build.<n>`; a release is made by hand from `main` (GitHub Actions > Build > Run workflow >
 release), marked Latest, with `updatePlugins.xml`. Steps: [releasing.md](docs/release/releasing.md).
 
