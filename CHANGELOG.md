@@ -4,9 +4,7 @@
 
 ## [Unreleased]
 
-### Changed
-
-- Tools > Agent Debug Recorder shows the recorder's icon beside the menu entry
+## [0.4.3] - 2026-12-05
 
 ### Fixed
 
@@ -16,6 +14,12 @@
 - After the agent's answer, the time until your reply or the end of the recording is shown as "Waiting for you", not
   "Agent thinking"; "took" leaves it out and shows the recording's length beside it
   ("took 1 min 17 s · recording 18 min 27 s")
+
+## [0.4.2] - 2026-12-04
+
+### Changed
+
+- Tools > Agent Debug Recorder shows the recorder's icon beside the menu entry
 
 ## [0.4.1] - 2026-12-04
 
@@ -77,6 +81,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.2...v0.4.3
+[0.4.2]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/commits/v0.4.0
