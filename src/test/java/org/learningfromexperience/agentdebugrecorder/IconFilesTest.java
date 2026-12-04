@@ -121,6 +121,16 @@ class IconFilesTest {
     }
 
     @Test
+    @DisplayName("U-66: the Tools menu entry Agent Debug Recorder shows the mark (16 px, with a dark variant)")
+    void toolsMenuIcon() throws IOException {
+        String xml = read("/META-INF/plugin.xml");
+        assertTrue(xml.contains("<group id=\"AgentDebugRecorder.ToolsMenu\" popup=\"true\" icon=\"/icons/recorderFile.svg\">"),
+                "the Tools menu group names its icon");
+        assertTrue(read("/icons/recorderFile.svg").contains("width=\"16\" height=\"16\""), "a 16 px menu icon");
+        read("/icons/recorderFile_dark.svg");
+    }
+
+    @Test
     @DisplayName("U-65: the plugin logo is small (the SDK: ideally under 2-3 kB) and keeps its 4 px transparent border")
     void pluginLogo() throws IOException {
         for (String path : List.of("/META-INF/pluginIcon.svg", "/META-INF/pluginIcon_dark.svg")) {

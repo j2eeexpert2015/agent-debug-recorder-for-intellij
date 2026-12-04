@@ -33,28 +33,21 @@ does not claim a result it has not seen. Details: [CONTRIBUTING.md](../../CONTRI
 
 ## 3. State of `main`
 
-- **Released:** 0.4.0 (3 Dec 2026), marked Latest on GitHub with `updatePlugins.xml`. Recording with Stop Recording,
-  recording on/off per project, router mode, settings sections.
-- **Version in development:** 0.4.1 (`gradle.properties`); pre-releases `0.4.1-build.<n>` from each merge.
+- **Released:** 0.4.1 (4 Dec 2026), marked Latest on GitHub with `updatePlugins.xml`: new icons from the mark, What's
+  New from the CHANGELOG, the new README and docs. 0.4.0 (3 Dec) was the first release.
+- **Version in development:** 0.4.2 (`gradle.properties`); pre-releases `0.4.2-build.<n>` from each merge.
 
 ## 4. In flight
 
-Branch `work/release-updates`, the docs and branding brief (`claude/intellij-docs-and-branding-brief.md` in the
-claude.ai Project), one zip per step:
-
-| Step | What | State |
-|---|---|---|
-| 1 | README, NOTICE, logo (option C) | committed (`6bedda4`) |
-| 2 | CHANGELOG in Keep a Changelog form, What's New in IntelliJ | applied and checked by Ayan (video 3 Dec 22:03) |
-| 5 | Icons inside IntelliJ from the mark | applied and checked by Ayan (video 3 Dec 22:03) |
-| 3 and 4 | Docs by reader, features, feature-code map, CONTRIBUTING, AGENTS, this handoff; branding note, social card, square logo, repository About | delivered, to check |
+- `work/menu-icon`: the mark beside Tools > Agent Debug Recorder (U-66); removes `docs/releasing.md`, an old copy of
+  `docs/release/releasing.md` that the merge of `work/release-updates` brought back.
+- To check after 0.4.1: IntelliJ offers 0.4.1 as an update where 0.4.0 is installed from the repository URL.
 
 ## 5. Next and open decisions
 
-- Merge `work/release-updates` (steps 1 to 5) into `main`.
 - Ayan, by hand on GitHub: upload `docs/images/social-preview.png` (Settings > General > Social preview); paste the
   About text from [branding.md](../design/branding.md).
-- Release 0.4.1 when there is something for users (`docs/release/releasing.md`, with `gradlew patchChangelog`).
+- Decide on model usage per investigation (REC-108, transcript or telemetry) and on cleaning up at uninstall (REC-109).
 - Open: REC-99 and REC-100 (parked), REC-107 (IntelliJ's own MCP server error; report it to JetBrains), the Kotlin UI
   tests (REC-91), JetBrains Marketplace (REC-14), Dependabot pull requests #1, #7, #8.
 - Shared with the Eclipse plugin: if the live view does not follow the newest step in Tabs mode under JCEF, take the
@@ -62,10 +55,8 @@ claude.ai Project), one zip per step:
 
 ## 6. Last delivery
 
-`agent-debug-recorder-docs-step3-4.zip` (3 Dec 2026): docs by reader (moves listed in its `apply-docs-step3-4.cmd`),
-`docs/user/features.md`, `docs/developer/feature-code-map.md`, `docs/developer/decisions.md`, `CONTRIBUTING.md`,
-`AGENTS.md`, this handoff; `docs/design/branding.md` with the approved mockups, `docs/images/social-preview.png`,
-`docs/images/logo-square.png`.
+`agent-debug-recorder-menu-icon.zip` (4 Dec 2026): the Tools menu icon, version 0.4.2, the removal of
+`docs/releasing.md` (its `apply-menu-icon.cmd`).
 
 ## 7. Noticed, not started
 
