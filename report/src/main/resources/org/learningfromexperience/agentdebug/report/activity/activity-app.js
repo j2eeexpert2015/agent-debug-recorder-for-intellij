@@ -788,11 +788,21 @@ function cleanupText(){var out=[],ended=D.cleanup.some(function(c){return /^JVM 
   D.cleanup.forEach(function(c){var m=c.match(/^Own launch: (.*)$/);if(m)launch=m[1];
     if(!/^(Action|Own launch|JVM ended|Termination|Finished by the MCP server|Ended by Eclipse)\b/.test(c))out.push(c);});
   if(ended)out.push((launch||D.title)+' ended');return out;}
+// REC-113 (Ayan, 5 Dec 2026): the time spent waiting for you, as in the report (ActivityPage.waitingForYou): from the
+// agent's message that ends its turn (answer, failed turn; not a permission request, which comes while its call is
+// open) through the debugger's and the recorder's own steps, until any other step (your reply, the agent's next call).
+function waitedForYou(){var L=D.steps||[],w=false,t=0;
+  L.forEach(function(s,k){if(w&&k>0&&L[k-1].end!=null){var g=s.start-L[k-1].end;if(g>0)t+=g;}
+    var mg=msgOf(s),src=String(s.args&&s.args.Source||'');
+    if(mg)w=mg.claude&&/waiting for you|turn failed$/.test(mg.kind);
+    else if(!(/observed by/.test(src)||src==='Agent Debug Recorder'))w=false;});
+  return t;}
 function endNotice(){if(!D||D.finish==null||!M||!M.live)return;var old=document.getElementById('endn');if(old)old.remove();
   var oc=D.outcome,a=an(),rc=a.rootCause||{},at=new Date(M.finishedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
     pauses=D.steps.filter(function(s){return s.kind==='STOP'&&s.cls;}).length,cl=cleanupText(),why=D.cleanup[0]||(isIJ()?String(D.conclusion||''):''),c,ic,title,sub,body,main;
   var ncalls=isIJ()?D.steps.filter(agentCall).length:D.steps.length;
-  var stats='<div class="stats"><div><b>'+dur(D.finish)+'</b><span>took</span></div><div><b>'+ncalls+'</b><span>tool call'+(ncalls===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
+  var waited=Math.min(waitedForYou(),D.finish),took=waited>=1000?D.finish-waited:D.finish;
+  var stats='<div class="stats"><div><b>'+dur(took)+'</b><span>took'+(waited>=1000?' &#183; recording '+dur(D.finish):'')+'</span></div><div><b>'+ncalls+'</b><span>tool call'+(ncalls===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
   var clean=cl.length?'<div class="cl"><div class="lbl">Cleaned up <span class="tag obs">OBSERVED</span></div><ul>'+cl.map(function(x){return '<li>'+esc(x.replace(/^Removed own breakpoint /,'breakpoint '))+'</li>';}).join('')+'</ul></div>':'';
   var rp=M.reportPath?String(M.reportPath):'',rn=rp.split(/[\/\\]/).pop();
   var rep=M.hasReport&&rp?'<div class="rep"><div class="f" title="'+esc(rp)+'">'+esc(rn)+'<small>HTML report of this investigation</small></div><button onclick="endClose();return adCall(\'openReport\')">Open</button><button onclick="return adCall(\'copyReportPath\')">Copy path</button></div>':'';

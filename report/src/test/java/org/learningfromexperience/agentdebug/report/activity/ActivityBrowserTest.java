@@ -906,4 +906,26 @@ class ActivityBrowserTest {
             live.close();
         }
     }
+
+    @Test
+    @DisplayName("BR-23 (REC-113): the end window's 'took' leaves out the time the agent waited for you, and names the recording's length")
+    void tookLeavesOutYourTime() {
+        List<String> problems = new ArrayList<>();
+        // Answer at 17:25:10, the debugger's event at 17:30, your reply at 17:40:10: 15 minutes were yours.
+        ActivityStore.Investigation inv = with(List.of(
+                messageStep(true, "Found it.", "INFO", "answer, waiting for you", "2026-11-30T17:25:10Z"),
+                observed("Program ended: App", "Exit code 0", "2026-11-30T17:30:00Z"),
+                messageStep(false, "Thanks.", "INFO", "your reply", "2026-11-30T17:40:10Z")), false);
+        Page live = liveView(problems, inv);
+        try {
+            assertEquals(900000.0, ((Number) live.evaluate("() => waitedForYou()")).doubleValue(), "17:25:10 to 17:40:10");
+            live.evaluate("() => { D.outcome='FINISHED'; D.finish=D.steps[D.steps.length-1].end+5000; endNotice(); }");
+            String card = (String) live.evaluate("() => document.getElementById('endn').innerText");
+            assertTrue(card.contains("recording 17 min"), card);
+            assertTrue(card.contains("2 min"), "17 min 10 s of recording, 15 min of it yours: " + card);
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
 }

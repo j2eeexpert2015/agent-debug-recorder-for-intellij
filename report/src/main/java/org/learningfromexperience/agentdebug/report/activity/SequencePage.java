@@ -81,6 +81,7 @@ final class SequencePage {
             stops.add(new Stop(stops.size() + 1, n, cls, m.group(2), Integer.parseInt(m.group(3)), lanes.indexOf(cls)));
         }
         List<ActivityStore.Step> steps = inv.steps();
+        boolean[] yours = ActivityPage.waitingForYou(steps);
         List<Edge> edges = new ArrayList<>();
         for (int i = 0; i < stops.size(); i++) {
             Stop s = stops.get(i);
@@ -99,6 +100,7 @@ final class SequencePage {
             if (first < steps.size()) gaps.add(first);
             for (int k : gaps) {
                 if (k <= 0 || k <= from) continue;
+                if (yours[k]) continue;   // REC-113: time waiting for you is not the agent's thinking
                 long gap = epoch(steps.get(k).startedAt()) - epoch(steps.get(k - 1).finishedAt());
                 if (epoch(steps.get(k).startedAt()) > 0 && epoch(steps.get(k - 1).finishedAt()) > 0 && gap > 0) thinking += gap;
             }
@@ -389,12 +391,15 @@ final class SequencePage {
         long start = epoch(inv.startedAt());
         Map<Integer, Integer> stopOfStep = new LinkedHashMap<>();
         for (Stop st : m.stops()) if (!st.node().steps().isEmpty()) stopOfStep.put(st.node().steps().get(0), st.number() - 1);
+        // REC-113: after the agent's answer the time until the next step was yours, not the agent's thinking.
+        boolean[] yours = ActivityPage.waitingForYou(steps);
         for (int k = 0; k < steps.size(); k++) {
             ActivityStore.Step step = steps.get(k);
             if (k > 0) {
                 long gap = epoch(step.startedAt()) - epoch(steps.get(k - 1).finishedAt());
                 if (epoch(step.startedAt()) > 0 && epoch(steps.get(k - 1).finishedAt()) > 0 && gap >= THINK_SHOWN_SECONDS * 1000L)
-                    out.append("<div class=\"sqev think\"><span class=\"t\"></span><span>&#8943; Agent thinking · ")
+                    out.append(yours[k] ? "<div class=\"sqev think you\"><span class=\"t\"></span><span>&#8943; Waiting for you · "
+                                    : "<div class=\"sqev think\"><span class=\"t\"></span><span>&#8943; Agent thinking · ")
                             .append(html(ActivityPage.duration(gap / 1000 * 1000))).append("</span></div>");
             }
             Integer stop = stopOfStep.get(k);
@@ -403,7 +408,9 @@ final class SequencePage {
             // OPEN-66: a pause in its class colour; a wait for a pause (running, or timed out) in amber.
             boolean wait = stop == null && "STOP".equals(step.kind()) && !ActivityPage.isStop(step)
                     && !"FAILED".equals(step.status())
-                    && (step.title() == null || !step.title().startsWith("Program ended without"));
+                    // The program's end is not a wait for a pause: Eclipse "Program ended without ...", IntelliJ
+                    // "Program ended: <session>" (REC-112, Ayan 5 Dec 02:23: drawn in amber like a wait).
+                    && (step.title() == null || !step.title().startsWith("Program ended"));
             String kind = stop != null ? "stop" : wait ? "wait" : "FAILED".equals(step.status()) ? "bad"
                     : "CLEANUP".equals(step.kind()) ? "end" : "x";
             boolean last = k == steps.size() - 1 && !inv.finished();
@@ -597,6 +604,7 @@ final class SequencePage {
             .sqev.wait{border:2px dashed #d97706;background:#fef3c7;margin:5px 0}.sqev.wait .k{background:#d97706}
             .sqev.think{cursor:default;font-style:italic;color:#9a3412;padding:1px 8px 1px 50px;font-size:11.5px;margin:0}
             .sqev.think:hover{background:none}
+            .sqev.think.you{color:#1d4ed8}
             .sqev.now{box-shadow:0 0 0 2px #06b6d4 inset,0 0 14px rgba(6,182,212,.4);animation:sq-row 1.6s ease-in-out infinite}
             .sqev.now:not(.stop):not(.wait){background:#ecfeff}
             .sqev.stop.now{box-shadow:0 0 0 2px var(--cc),0 0 16px var(--cc);animation:none}
@@ -633,6 +641,7 @@ final class SequencePage {
             body.dark .sqev.stop{background:var(--ck)}
             body.dark .sqev.wait{background:rgba(245,158,11,.14);border-color:#f59e0b}
             body.dark .sqev.think{color:#fdba74}body.dark .sqev.think:hover{background:none}
+            body.dark .sqev.think.you{color:#93c5fd}
             body.dark .sqev.now:not(.stop):not(.wait){background:rgba(34,211,238,.12)}
             """;
 

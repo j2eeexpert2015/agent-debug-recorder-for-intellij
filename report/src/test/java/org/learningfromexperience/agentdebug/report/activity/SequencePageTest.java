@@ -152,4 +152,48 @@ class SequencePageTest {
                 "the flow's steps counted without the Sequence blocks, and those blocks shown");
         assertFalse(html.contains(" src=\""), "nothing loaded from outside");
     }
+
+    private static final String AGENT_HOOK = "Source: agent hook, sent by the agent (Claude)";
+    private static final String OBSERVED = "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder";
+
+    private static ActivityStore.Step message(boolean fromClaude, String kind, String at) {
+        return step("OTHER", (fromClaude ? "Agent (Claude): " : "You: ") + kind, at, at, List.of(kind),
+                "Message: " + (fromClaude ? "from agent (Claude), " : "from you, ") + kind, AGENT_HOOK);
+    }
+
+    @Test @DisplayName("SQ-U7 REC-112/113: after the agent's answer the gap is 'Waiting for you', not thinking; the program's end is not a wait; 'took' leaves out your time")
+    void sqU7() {
+        // As in the Discount batch run of 5 Dec: answer at 1:17, Stop Recording at 18:27, the program's end before.
+        List<ActivityStore.Step> run = new ArrayList<>(RUN);
+        run.add(step("STOP", "Program ended: App", "2026-11-28T00:00:50Z", "2026-11-28T00:00:50Z", List.of("Session: App"), OBSERVED));
+        run.add(message(true, "answer, waiting for you", "2026-11-28T00:01:17Z"));
+        run.add(step("OTHER", "When the agent (Claude) answered: program ended", "2026-11-28T00:01:17Z", "2026-11-28T00:01:17Z",
+                List.of(), OBSERVED));
+        run.add(step("OTHER", "Recording stopped (from recorder - Stop Recording)", "2026-11-28T00:18:27Z", "2026-11-28T00:18:27Z",
+                List.of("You clicked Stop Recording."), "Source: Agent Debug Recorder"));
+        ActivityStore.Investigation inv = inv(run, true, null);
+        String html = SequencePage.live(inv);
+        assertTrue(html.contains("Waiting for you · 17 min 10 s"), html);
+        assertFalse(html.contains("Agent thinking · 17 min"), "your time is not the agent's");
+        assertTrue(html.contains("Agent thinking · 8.0 s") || html.contains("Agent thinking · 8 s"), "the agent's own gaps stay");
+        assertTrue(html.contains("Agent thinking · 27.0 s") || html.contains("Agent thinking · 27 s"),
+                "from the program's end to the answer the agent was still working");
+        assertFalse(html.contains("sqev wait"), "IntelliJ's \"Program ended: App\" is not drawn as a wait for a pause");
+
+        long start = java.time.Instant.parse("2026-11-28T00:00:00Z").toEpochMilli();
+        assertEquals("1 min 17 s · recording 18 min 27 s", ActivityPage.took(inv, start, start + 1_107_000, true));
+        assertEquals("1 min 00 s", ActivityPage.took(inv(RUN, true, null), start, start + 60_000, true),
+                "nothing waited for you (and the Eclipse plugin's recordings): as before");
+
+        // A reply between two pauses: the 5 minutes before it are not the thinking shown on the move to the next pause.
+        List<ActivityStore.Step> reply = new ArrayList<>(RUN.subList(0, 3));   // breakpoint, launch, first pause (ends 0:20)
+        reply.add(message(true, "answer, waiting for you", "2026-11-28T00:00:21Z"));
+        reply.add(message(false, "your reply", "2026-11-28T00:05:21Z"));
+        reply.add(step("STEP", "Resumed", "2026-11-28T00:05:25Z", "2026-11-28T00:05:26Z", List.of(), "action: RESUME"));
+        reply.add(stop("Stopped at breakpoint: OrderService.quote, line 15", "OrderService.quote:15  <  OrderController.quote:21",
+                "2026-11-28T00:05:26Z", "2026-11-28T00:05:27Z", "quantity", "int", "2"));
+        SequencePage.Model m = SequencePage.model(inv(reply, false, null));
+        assertEquals(5_000, m.edges().get(1).thinkingMs(), "1 s before the answer + 4 s after your reply, not your 300 s");
+        assertEquals(300_000, ActivityPage.waitingForYouMs(reply), "the 300 s were yours");
+    }
 }

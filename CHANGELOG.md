@@ -8,6 +8,15 @@
 
 - Tools > Agent Debug Recorder shows the recorder's icon beside the menu entry
 
+### Fixed
+
+- The report's program flow no longer says "the program did not pause at any breakpoint here" at the program's end
+  when the program did pause before; it says the program ran to its end after the last pause. In the Runtime
+  sequence list the program's end is no longer drawn like a wait for a pause
+- After the agent's answer, the time until your reply or the end of the recording is shown as "Waiting for you", not
+  "Agent thinking"; "took" leaves it out and shows the recording's length beside it
+  ("took 1 min 17 s · recording 18 min 27 s")
+
 ## [0.4.1] - 2026-12-04
 
 ### Added

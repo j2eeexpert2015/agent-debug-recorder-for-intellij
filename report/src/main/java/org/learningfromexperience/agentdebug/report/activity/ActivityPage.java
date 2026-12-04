@@ -478,7 +478,7 @@ public final class ActivityPage {
     public static String report(ActivityStore.Investigation inv, long droppedEvents, ZoneId zone, String product) {
         Parts p = parts(inv, droppedEvents, zone, true);
         Map<String, String> u = p.areas();
-        String took = p.start() > 0 && p.end() >= p.start() ? duration((p.end() - p.start()) / 1000 * 1000) : "";
+        String took = p.start() > 0 && p.end() >= p.start() ? took(inv, p.start(), p.end(), true) : "";
         String banner = u.get("banner").replace("<span id=\"timer\"></span>", "<span id=\"timer\">" + took + "</span>");
         // Steps open: without the script (mail preview, some viewers) the details are still there to read.
         String steps = u.get("steps").replaceAll("<details data-i=\"(\\d)", "<details open data-i=\"$1");
@@ -1112,7 +1112,8 @@ public final class ActivityPage {
             out.append("**Request:** ").append(inv.request().strip()).append("\n\n");
         out.append("**Status:** ").append(statusLine(inv));
         long took = epoch(inv.finishedAt()) - epoch(inv.startedAt());
-        if (inv.finished() && epoch(inv.startedAt()) > 0 && took >= 0) out.append(" in ").append(duration(took));
+        if (inv.finished() && epoch(inv.startedAt()) > 0 && took >= 0)
+            out.append(" in ").append(took(inv, epoch(inv.startedAt()), epoch(inv.finishedAt()), false));
         out.append("\n\n").append(debuggedByText(inv, zone));
         out.append("## Steps\n\n");
         int n = inv.droppedSteps();
@@ -1210,6 +1211,62 @@ public final class ActivityPage {
         } catch (RuntimeException unparsable) {
             return 0;
         }
+    }
+
+    /**
+     * REC-113 (Ayan, 5 Dec 2026): for each step, whether the time before it (since the step before ended) was spent
+     * waiting for you, not by the agent. That is the case after the agent's message that ends its turn
+     * ({@code Message: from agent (...), answer, waiting for you} or {@code ..., turn failed}), through the steps that
+     * only report what happened meanwhile (the debugger's events, {@code Source: ... observed by ...}, and the
+     * recorder's own, {@code Source: Agent Debug Recorder}), until any other step: your reply, the agent's next call.
+     * Not after "asks for your permission": that message comes while the tool call it asks about is still open (the
+     * call's own duration holds the time you took), so what follows it is the agent's again. Recordings without these
+     * message steps (the Eclipse plugin's) have no such time.
+     */
+    static boolean[] waitingForYou(List<ActivityStore.Step> steps) {
+        boolean[] before = new boolean[steps.size()];
+        boolean waiting = false;
+        for (int k = 0; k < steps.size(); k++) {
+            before[k] = waiting && k > 0;
+            List<String> details = steps.get(k).details();
+            List<String> tech = details == null ? List.of() : ReportFormat.split(details).technical();
+            String message = technical(tech, "Message: ");
+            String source = technical(tech, "Source: ");
+            if (message != null)
+                waiting = !message.startsWith("from you")
+                        && (message.contains("waiting for you") || message.endsWith("turn failed"));
+            else if (source == null || !(source.contains("observed by") || source.equals("Agent Debug Recorder")))
+                waiting = false;
+        }
+        return before;
+    }
+
+    /** REC-113: the time spent waiting for you in these steps (see {@link #waitingForYou}), in milliseconds. */
+    static long waitingForYouMs(List<ActivityStore.Step> steps) {
+        boolean[] before = waitingForYou(steps);
+        long total = 0;
+        for (int k = 1; k < steps.size(); k++) {
+            if (!before[k]) continue;
+            long from = epoch(steps.get(k - 1).finishedAt()), to = epoch(steps.get(k).startedAt());
+            if (from > 0 && to > from) total += to - from;
+        }
+        return total;
+    }
+
+    /**
+     * REC-113: "1 min 17 s", or "1 min 17 s · recording 18 min 27 s" when part of the recording was spent waiting for
+     * you (a second or more): the first is the time the agent and the program took.
+     */
+    static String took(ActivityStore.Investigation inv, long start, long end, boolean wholeSeconds) {
+        long total = end - start;
+        long waited = Math.min(Math.max(0, waitingForYouMs(inv.steps())), total);
+        if (waited < 1000) return duration(wholeSeconds ? total / 1000 * 1000 : total);
+        return duration((total - waited) / 1000 * 1000) + " · recording " + duration(total / 1000 * 1000);
+    }
+
+    private static String technical(List<String> tech, String prefix) {
+        for (String line : tech) if (line != null && line.startsWith(prefix)) return line.substring(prefix.length()).strip();
+        return null;
     }
 
     private static String call(Map<String, String> parts, long start, long end, long last, long wait, boolean running) {
