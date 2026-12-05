@@ -7,7 +7,7 @@
 [![Build](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/actions/workflows/build.yml/badge.svg)](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/actions/workflows/build.yml)
 
 > [!IMPORTANT]
-> **Tested on Windows only (Windows 11, IntelliJ IDEA 2026.2.5 and 2026.3, JDK 21 and 25, Claude Code). Linux and
+> **Tested on Windows only (Windows 11, IntelliJ IDEA 2026.2.5, 2026.2.6 and 2026.3, JDK 21 and 25, Claude Code). Linux and
 > macOS are not tested yet and may not work as described.**
 
 **Preview:** releases before 1.0.0 may still change. Not on JetBrains Marketplace yet; install from GitHub (below).
