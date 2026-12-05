@@ -3,12 +3,11 @@ package org.learningfromexperience.agentdebugrecorder.settings;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
+import com.intellij.openapi.ui.panel.ComponentPanelBuilder;
 import com.intellij.ui.JBIntSpinner;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.util.ui.FormBuilder;
 import com.intellij.util.ui.JBUI;
-import com.intellij.util.ui.UIUtil;
-import com.intellij.ui.components.JBLabel;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.ui.TitledSeparator;
 import org.jetbrains.annotations.Nls;
@@ -35,6 +34,7 @@ public final class RecorderSettingsConfigurable implements Configurable {
     private JBCheckBox recording;
     private JBCheckBox installSkill;
     private JBIntSpinner minutes;
+    private JBIntSpinner readyMinutes;
     private JBCheckBox buildFirst;
 
     public RecorderSettingsConfigurable(@NotNull Project project) {
@@ -51,11 +51,13 @@ public final class RecorderSettingsConfigurable implements Configurable {
         recording = new JBCheckBox(AgentDebugRecorderBundle.message("settings.recording"));
         installSkill = new JBCheckBox(AgentDebugRecorderBundle.message("settings.skill"));
         minutes = new JBIntSpinner(DebugSkill.DEFAULT_MINUTES, DebugSkill.MIN_MINUTES, DebugSkill.MAX_MINUTES);
+        readyMinutes = new JBIntSpinner(DebugSkill.DEFAULT_READY_MINUTES, DebugSkill.MIN_READY_MINUTES, DebugSkill.MAX_READY_MINUTES);
         buildFirst = new JBCheckBox(AgentDebugRecorderBundle.message("settings.build.first"));
         JButton defaults = new JButton(AgentDebugRecorderBundle.message("settings.defaults"));
         defaults.addActionListener(e -> {
             installSkill.setSelected(DebugSkill.DEFAULT_INSTALL);
             minutes.setNumber(DebugSkill.DEFAULT_MINUTES);
+            readyMinutes.setNumber(DebugSkill.DEFAULT_READY_MINUTES);
             buildFirst.setSelected(DebugSkill.DEFAULT_BUILD_FIRST);
         });
         reset();
@@ -70,6 +72,8 @@ public final class RecorderSettingsConfigurable implements Configurable {
                 .addComponent(comment("settings.skill.hint"), 0)
                 .addLabeledComponent(AgentDebugRecorderBundle.message("settings.minutes"), minutes)
                 .addComponent(comment("settings.minutes.hint"), 0)
+                .addLabeledComponent(AgentDebugRecorderBundle.message("settings.ready.minutes"), readyMinutes)
+                .addComponent(comment("settings.ready.minutes.hint"), 0)
                 .addComponent(buildFirst)
                 .addComponent(comment("settings.build.first.hint"), 0)
                 .addComponent(defaults)
@@ -82,6 +86,7 @@ public final class RecorderSettingsConfigurable implements Configurable {
         ClaudeSetupState state = ClaudeSetupState.getInstance(project);
         return recording.isSelected() != state.recording()
                 || installSkill.isSelected() != state.installSkill() || minutes.getNumber() != state.launchWaitMinutes()
+                || readyMinutes.getNumber() != state.readyWaitMinutes()
                 || buildFirst.isSelected() != state.buildFirst();
     }
 
@@ -90,9 +95,11 @@ public final class RecorderSettingsConfigurable implements Configurable {
         ClaudeSetupState state = ClaudeSetupState.getInstance(project);
         if (recording.isSelected() != state.recording())
             org.learningfromexperience.agentdebugrecorder.recording.RecorderService.getInstance(project).recordingOn(recording.isSelected());
-        boolean skillChanged = minutes.getNumber() != state.launchWaitMinutes() || buildFirst.isSelected() != state.buildFirst();
+        boolean skillChanged = minutes.getNumber() != state.launchWaitMinutes() || readyMinutes.getNumber() != state.readyWaitMinutes()
+                || buildFirst.isSelected() != state.buildFirst();
         state.installSkill(installSkill.isSelected());
         state.launchWaitMinutes(minutes.getNumber());
+        state.readyWaitMinutes(readyMinutes.getNumber());
         state.buildFirst(buildFirst.isSelected());
         if (skillChanged && state.installSkill() && Messages.showYesNoDialog(project,
                 AgentDebugRecorderBundle.message("settings.update.question"), AgentDebugRecorderBundle.message("settings.title"),
@@ -106,18 +113,19 @@ public final class RecorderSettingsConfigurable implements Configurable {
         recording.setSelected(state.recording());
         installSkill.setSelected(state.installSkill());
         minutes.setNumber(state.launchWaitMinutes());
+        readyMinutes.setNumber(state.readyWaitMinutes());
         buildFirst.setSelected(state.buildFirst());
     }
 
     /**
-     * A short comment under its control, in IntelliJ's comment look (small, context-help gray), wrapping to the page's
-     * width ({@link JBLabel#setAllowAutoWrapping}): a fixed-width label ran past the edge of a narrow page.
+     * A comment under its control, made by the platform ({@link ComponentPanelBuilder#createCommentComponent}): IntelliJ's
+     * comment font and colour, wrapped at {@link ComponentPanelBuilder#MAX_COMMENT_WIDTH} characters a line, as JetBrains'
+     * guidelines ask. An auto-wrapping label alone took its whole text's width in this form, so the ready-wait hint was
+     * cut off at the page's edge ("never with a fixed", Ayan, 5 Dec 12:34).
      */
     private static JComponent comment(String key) {
-        JBLabel label = new JBLabel("<html>" + StringUtil.escapeXmlEntities(AgentDebugRecorderBundle.message(key)) + "</html>");
-        label.setAllowAutoWrapping(true);
-        label.setComponentStyle(UIUtil.ComponentStyle.SMALL);
-        label.setForeground(UIUtil.getContextHelpForeground());
+        JComponent label = ComponentPanelBuilder.createCommentComponent(
+                StringUtil.escapeXmlEntities(AgentDebugRecorderBundle.message(key)), true);
         label.setBorder(JBUI.Borders.empty(0, 24, 6, 0));   // JBUI.Borders scales for HiDPI itself
         return label;
     }

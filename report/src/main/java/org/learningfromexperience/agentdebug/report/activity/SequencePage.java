@@ -37,6 +37,8 @@ import org.learningfromexperience.agentdebug.report.format.ReportFormat;
 final class SequencePage {
 
     /** Thinking pauses shorter than this are not shown in the timeline (seconds). */
+    /** REC-115: from this gap on, an IntelliJ recording adds "no recorded call" (Ayan, 5 Dec 2026). */
+    static final int NO_CALL_SHOWN_SECONDS = 10;
     static final int THINK_SHOWN_SECONDS = 3;
     private static final Pattern FRAME = Pattern.compile("^(.+)\\.([^.:]+):(\\d+)$");
 
@@ -393,13 +395,26 @@ final class SequencePage {
         for (Stop st : m.stops()) if (!st.node().steps().isEmpty()) stopOfStep.put(st.node().steps().get(0), st.number() - 1);
         // REC-113: after the agent's answer the time until the next step was yours, not the agent's thinking.
         boolean[] yours = ActivityPage.waitingForYou(steps);
+        // REC-115: IntelliJ recordings name the source and colour each row by its kind (ActivityKinds); a gap says only
+        // what is known: the agent was working, and from 10 s on that no call of it was recorded.
+        boolean kinds = ActivityKinds.applies(inv);
+        String agent = ActivityKinds.agent(inv);
+        // IntelliJ: a gap starts when the last earlier work ended, not the previous step; the agent's command can run on
+        // past later steps (ShopFlow-v4: the readiness loop until 6:39, past "Debug session started" at 5:30). Eclipse:
+        // the previous step, as before.
+        long busyUntil = 0;
         for (int k = 0; k < steps.size(); k++) {
             ActivityStore.Step step = steps.get(k);
             if (k > 0) {
-                long gap = epoch(step.startedAt()) - epoch(steps.get(k - 1).finishedAt());
-                if (epoch(step.startedAt()) > 0 && epoch(steps.get(k - 1).finishedAt()) > 0 && gap >= THINK_SHOWN_SECONDS * 1000L)
+                ActivityStore.Step before = steps.get(k - 1);
+                busyUntil = Math.max(busyUntil, epoch(before.finishedAt()));
+                long ended = kinds ? busyUntil : epoch(before.finishedAt());
+                long gap = epoch(step.startedAt()) - ended;
+                if (epoch(step.startedAt()) > 0 && ended > 0 && gap >= THINK_SHOWN_SECONDS * 1000L)
                     out.append(yours[k] ? "<div class=\"sqev think you\"><span class=\"t\"></span><span>&#8943; Waiting for you · "
-                                    : "<div class=\"sqev think\"><span class=\"t\"></span><span>&#8943; Agent thinking · ")
+                                    : !kinds ? "<div class=\"sqev think\"><span class=\"t\"></span><span>&#8943; Agent thinking · "
+                                    : "<div class=\"sqev think\"><span class=\"t\"></span><span>&#8943; " + html(agent)
+                                            + (gap >= NO_CALL_SHOWN_SECONDS * 1000L ? " working, no recorded call · " : " working · "))
                             .append(html(ActivityPage.duration(gap / 1000 * 1000))).append("</span></div>");
             }
             Integer stop = stopOfStep.get(k);
@@ -414,12 +429,14 @@ final class SequencePage {
             String kind = stop != null ? "stop" : wait ? "wait" : "FAILED".equals(step.status()) ? "bad"
                     : "CLEANUP".equals(step.kind()) ? "end" : "x";
             boolean last = k == steps.size() - 1 && !inv.finished();
-            out.append("<div class=\"sqev ").append(kind).append(last ? " now" : "").append("\"")
+            String ak = kinds && stop == null && !wait ? ActivityKinds.kind(step) : "";
+            out.append("<div class=\"sqev ").append(kind).append(ak.isEmpty() ? "" : " ak ak-" + ak).append(last ? " now" : "").append("\"")
                     .append(stop != null ? " style=\"" + colour(m.stops().get(stop).lane()) + "\"" : "")
                     .append(" data-k=\"").append(key)
                     .append("\" onclick=\"return adSq('").append(key).append("')\"><span class=\"t\">")
                     .append(start > 0 && at >= start ? clock(at - start) : "").append("</span><span class=\"k\"></span><span>")
-                    .append(html(step.title() == null ? "" : step.title()))
+                    .append(html(ak.isEmpty() ? (step.title() == null ? "" : step.title()) : ActivityKinds.title(step, agent)))
+                    .append(ak.isEmpty() ? "" : " <span class=\"akl\">" + html(ActivityKinds.label(ak, step)) + "</span>")
                     .append("FAILED".equals(step.status()) ? " <span class=\"ftag ref\">REFUSED</span>" : "")
                     .append("</span></div>");
         }
@@ -605,6 +622,11 @@ final class SequencePage {
             .sqev.think{cursor:default;font-style:italic;color:#9a3412;padding:1px 8px 1px 50px;font-size:11.5px;margin:0}
             .sqev.think:hover{background:none}
             .sqev.think.you{color:#1d4ed8}
+            .sqev.ak{box-shadow:inset 4px 0 0 var(--akc)}.sqev.ak.ak-lp{box-shadow:none;border-left:4px dashed var(--akc)}
+            .sqev .akl{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:4px;margin-left:6px;font-style:normal;
+              color:var(--akt,var(--akc));background:color-mix(in srgb,var(--akc) 14%,transparent)}
+            .ak-dbg{--akc:#2563eb}.ak-bp,.ak-lp{--akc:#e55765}.ak-bpx{--akc:#f4a3ab;--akt:#b42335}.ak-cmd{--akc:#d97706;--akt:#92400e}
+            .ak-rd{--akc:#0d9488;--akt:#115e59}.ak-ob{--akc:#64748b}
             .sqev.now{box-shadow:0 0 0 2px #06b6d4 inset,0 0 14px rgba(6,182,212,.4);animation:sq-row 1.6s ease-in-out infinite}
             .sqev.now:not(.stop):not(.wait){background:#ecfeff}
             .sqev.stop.now{box-shadow:0 0 0 2px var(--cc),0 0 16px var(--cc);animation:none}
@@ -642,6 +664,9 @@ final class SequencePage {
             body.dark .sqev.wait{background:rgba(245,158,11,.14);border-color:#f59e0b}
             body.dark .sqev.think{color:#fdba74}body.dark .sqev.think:hover{background:none}
             body.dark .sqev.think.you{color:#93c5fd}
+            body.dark .ak-dbg{--akc:#60a5fa}body.dark .ak-bp,body.dark .ak-lp{--akc:#f07b86}
+            body.dark .ak-bpx{--akc:#8b4a52;--akt:#fda4af}body.dark .ak-cmd{--akc:#fbbf24;--akt:#fde68a}
+            body.dark .ak-rd{--akc:#2dd4bf;--akt:#99f6e4}body.dark .ak-ob{--akc:#94a3b8}
             body.dark .sqev.now:not(.stop):not(.wait){background:rgba(34,211,238,.12)}
             """;
 

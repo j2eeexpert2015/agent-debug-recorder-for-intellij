@@ -98,4 +98,27 @@ class DebugSkillTest {
         assertTrue(DebugSkill.remove(older).delete());
         assertEquals(DebugSkill.Found.OURS_EDITED, DebugSkill.found(older.replace("every 15 to 20 seconds", "every 30 seconds")));
     }
+
+    @Test
+    @DisplayName("U-67 (REC-116): how long to wait for the started program to be ready: in the skill, kept within 1 to 30; both waits default to 5 minutes")
+    void readyWait() {
+        String skill = DebugSkill.render(3, 7, false, "idea");
+        assertTrue(skill.contains("## After the debug session has started"));
+        assertTrue(skill.contains("for up to 7 minutes in total from the session's start"), skill);
+        assertTrue(skill.contains("If it is still not ready after 7 minutes"));
+        assertTrue(skill.contains("for up to 3 minutes in total from"), "the launch wait is still its own number");
+        assertTrue(skill.contains("Do not wait with a fixed sleep instead"));
+        assertTrue(skill.contains("A time limit in the user's own request takes the place of 7 minutes"));
+        assertFalse(skill.contains("{{"));
+        assertTrue(DebugSkill.render(3, 99, false, "idea").contains("for up to 30 minutes in total from the session's start"));
+        assertTrue(DebugSkill.render(3, 0, false, "idea").contains("for up to 1 minutes in total from the session's start"));
+        assertEquals(DebugSkill.render(3, DebugSkill.DEFAULT_READY_MINUTES, false, "idea"), DebugSkill.render(3, false, "idea"),
+                "the three-argument form uses the default ready wait");
+
+        assertEquals(5, DebugSkill.DEFAULT_MINUTES, "launch wait default (Ayan, 5 Dec 10:07)");
+        assertEquals(5, DebugSkill.DEFAULT_READY_MINUTES);
+        ClaudeSetupState.Settings fresh = new ClaudeSetupState.Settings();
+        assertEquals(5, fresh.launchWaitMinutes, "a project never set up waits 5 minutes for the launch");
+        assertEquals(5, fresh.readyWaitMinutes, "and 5 minutes for the program to be ready");
+    }
 }

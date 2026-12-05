@@ -114,6 +114,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-47 | The debugging skill's text: minutes (1-15), the MCP server's tool names, build first only when chosen, no placeholders left | `DebugSkillTest.text` |
 | U-48 | Ours, edited or someone else's: only ours, unedited, is updated or removed | `DebugSkillTest.oursOrYours` |
 | U-49 | Skill install, update, remove on a real folder; a file changed in between is not touched | `DebugSkillTest.onDisk` |
+| U-67 | REC-116: the skill's "After the debug session has started" section with the ready wait (1-30, default 5), no fixed sleep, a limit in the prompt wins; both waits default to 5 minutes | `DebugSkillTest.readyWait` |
+| U-68 | REC-114: titles for PowerShell and Monitor commands, Read, Grep, Glob (others: the tool and its arguments); never a debugger step kind; long multi-line output cut | `StepsTest.agentOwnTools` |
 | U-50 | Claude Code's paste markers taken out of a prompt | `StepsTest.pasteTags` |
 | U-51 | Claude's shell commands as steps: the command on one line, cut at 90 characters; an exit code as the error | `StepsTest.shellCommands` |
 | U-52 | The agent is named "agent (Claude)": the name from the hook client ("Claude Code" -> "Claude", another client as named), message titles and lines, SessionEnd line; the message kinds do not name it | `StepsTest.agentNamedWithBrackets` |
@@ -152,6 +154,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | SET-24 | An old five-event setup needs an update; the update adds the new hooks once and keeps the rest | `ClaudeHookSettingsTest.upgradeAddsLifecycleHooks` |
 | BR-22 | IntelliJ's end window after Stop Recording: "Recording stopped", "You stopped the recording", not "Investigation ended" | `ActivityBrowserTest.endWindowAfterStopRecording` |
 | BR-23 | REC-113: the end window's "took" leaves out the time the agent waited for you (answer, the debugger's event, your reply: 15 of 17 minutes) and names the recording's length | `ActivityBrowserTest.tookLeavesOutYourTime` |
+| BR-24 | REC-114: a PowerShell command is a running command (SHELL) like Bash; Read and the other own tools are not MCP messages in the call log | `ActivityBrowserTest.agentOwnToolsAreNotMcpMessages` |
+| BR-25 | REC-115: Timeline rows name who did what ("Agent (Claude) ran: …", "… read: …") with a label and a coloured bar (breakpoint in IntelliJ red, pause marked); the call log's gap rows read "Meanwhile, outside the debugger" with the recorded commands and their times, or "No request · the agent (Claude) was working, no recorded call" | `ActivityBrowserTest.whoDidWhat` |
 | R-21 | Stop Recording (End Investigation until v0.3-40, Mark as Finished until v0.3-37): the recording ends with the "Recording stopped (from recorder - Stop Recording)" step, the report is written again in place, later events of that conversation are ignored, the next prompt starts a new investigation | `RecorderServiceTest.testMarkAsFinished` |
 | R-22 | SessionEnd reasons shown as sent ("Investigation ended (SessionEnd - prompt_input_exit)", unknown values unchanged); a SessionEnd of another conversation changes nothing; FINISHED when Claude had answered | `RecorderServiceTest.testSessionEndReasonAsSent` |
 | R-15 (v0.3-28) | /clear (SessionEnd) ends the investigation: "Investigation ended (SessionEnd - clear)", ENDED as Claude never answered, the report written, later events of that conversation ignored | `RecorderServiceTest.testSessionEndEndsTheInvestigation` |

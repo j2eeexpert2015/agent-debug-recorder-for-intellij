@@ -455,6 +455,27 @@ public final class Steps {
                 String command = string(input.get("command"), "").strip().replaceAll("\\s+", " ");
                 yield command.isEmpty() ? "Shell command" : "Shell: " + (command.length() > 90 ? command.substring(0, 90) + "\u2026" : command);
             }
+            // REC-114: Claude Code's other own tools (inputs as its tools reference and hooks reference document them;
+            // PowerShell's command is in tool_input.command, as Bash's). Monitor and LSP inputs are not documented: the
+            // command when there is one, otherwise the tool and its first arguments (rawTitle).
+            case "PowerShell" -> {
+                String command = string(input.get("command"), "").strip().replaceAll("\\s+", " ");
+                yield command.isEmpty() ? "PowerShell command" : "PowerShell: " + cut(command, 90);
+            }
+            case "Monitor" -> {
+                String command = string(input.get("command"), "").strip().replaceAll("\\s+", " ");
+                yield command.isEmpty() ? null : "Monitor: " + cut(command, 90);
+            }
+            case "Read" -> file == null ? null : "Read " + file;
+            case "Grep" -> {
+                String pattern = string(input.get("pattern"), null);
+                String scope = string(input.get("glob"), baseName(string(input.get("path"), null)));
+                yield pattern == null ? null : "Search for " + cut(pattern, 60) + (scope == null ? "" : " in " + cut(scope, 40));
+            }
+            case "Glob" -> {
+                String pattern = string(input.get("pattern"), null);
+                yield pattern == null ? null : "Find files " + cut(pattern, 80);
+            }
             case "xdebug_set_breakpoint" -> {
                 String condition = string(input.get("condition"), null);
                 yield "Set breakpoint" + (where == null ? "" : " " + where)
@@ -649,6 +670,11 @@ public final class Steps {
                 if (value.contains("\n")) {
                     lines.add("  " + key + ":");
                     for (String part : value.strip().split("\n")) {
+                        // REC-114: a long multi-line value (a command's output, a file read with Read) is cut too
+                        if (used > MAX_RESULT) {
+                            lines.add("    ... (more lines not shown)");
+                            break;
+                        }
                         lines.add("    " + part);
                         used += part.length();
                     }

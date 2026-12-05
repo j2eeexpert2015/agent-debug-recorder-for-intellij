@@ -1,6 +1,6 @@
 ---
 name: intellij-debugging
-description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, and never to start a second one.
+description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, never to start a second one, and how long to wait for the program to be ready.
 ---
 
 # Debugging with IntelliJ IDEA's debugger tools
@@ -26,3 +26,14 @@ as the command, for example `xdebug_get_debugger_status`. The rules below are th
 4. If no session has appeared after {{MINUTES}} minutes, stop. Tell the user that IntelliJ IDEA did not start the debug
    session within {{MINUTES}} minutes, what the status showed, and that the IDE's Build and Run windows say why (for
    example a failed build: IntelliJ does not start the program then). Do not start another launch.
+
+## After the debug session has started
+
+A program such as a web application can need minutes before it answers requests: it starts more slowly in debug mode.
+
+1. When you need it ready, check the readiness the user names (an endpoint, a line in the console) every few seconds,
+   for up to {{READY_MINUTES}} minutes in total from the session's start. Do not wait with a fixed sleep instead.
+2. Stop waiting early if the console shows a startup error or the debug session ends.
+3. If it is still not ready after {{READY_MINUTES}} minutes, stop and tell the user the last response and what the
+   application console shows.
+4. A time limit in the user's own request takes the place of {{READY_MINUTES}} minutes.

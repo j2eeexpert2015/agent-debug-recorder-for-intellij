@@ -16,8 +16,8 @@ IntelliJ IDEA lets an AI agent debug your code with its **real debugger**, throu
 Debug Recorder shows you **what the agent did**: every debugger call, every pause with its values, and the agent's
 conclusion, live while it works and as an HTML report afterwards.
 
-- **Records:** your prompt, every call the agent makes to IntelliJ's debugger tools, its shell commands (`curl`, `mvn`,
-  ...), each pause (class, method, line, thread, stack, variables) and breakpoint changes, and the agent's answer
+- **Records:** your prompt, every call the agent makes to IntelliJ's debugger tools, its shell and PowerShell commands
+  (`curl`, `mvn`, ...), the code it reads, each pause (class, method, line, thread, stack, variables) and breakpoint changes, and the agent's answer
 - **Agent:** Claude Code (in a terminal). Other agents are not recorded yet
 - **You see:** the recording live in the **Agent Debug Recorder** tool window, in an editor tab or a window of its own,
   and an HTML report of each investigation in the project's `debug-reports` folder
@@ -100,11 +100,13 @@ IntelliJ shows *Debugging report written* with **Open report**.
   It adds only its own hook entries; everything else in the file stays. Running it again changes nothing.
 - The entries hold a private token. The setup keeps the file out of git (`.git/info/exclude`); if git already tracks
   the file, the setup refuses.
-- The hooks cover IntelliJ's MCP tools and the agent's shell commands (`Bash`). Other tools (Read, Edit, other MCP
-  servers) are not sent.
+- The hooks cover IntelliJ's MCP tools and these Claude Code tools: `Bash`, `PowerShell` and `Monitor` (commands),
+  `Read`, `Grep`, `Glob` and `LSP` (reading code). Other tools (Edit, Write, web, subagents, other MCP servers) are not
+  sent. After an update that adds tools, Set Up shows "update" once; run it again.
 - It also adds a Claude Code skill, `.claude/skills/intellij-debugging/SKILL.md` (on by default). It tells the agent how
   to wait for a slow debug launch (IntelliJ builds first, and the agent's call can time out) instead of launching
-  twice. The skill holds no token and may be committed. A skill you edited is never changed or removed.
+  twice, and how long to wait for the started program to be ready (5 minutes each by default), never with a fixed
+  sleep. The skill holds no token and may be committed. A skill you edited is never changed or removed.
 - **Remove Agent Recording Setup (Claude Code)…** takes only the recorder's entries and skill out again.
   **Copy Agent Recording Hooks (Claude Code)** copies the entries, to add them to a settings file yourself.
 - Claude Code itself is not changed.
@@ -115,8 +117,12 @@ IntelliJ shows *Debugging report written* with **Open report**.
 - **Live view** (tool window, **Open in Editor**, **Open in Separate Window**), in tabs: Timeline, Communication and
   call log, Runtime sequence, Prompt, Conclusion, Agent details; or everything on one page. It follows IntelliJ's light or
   dark theme.
+- **Who did what:** each row has a coloured bar and a label (debugger, breakpoint, logpoint, pause, command, code,
+  IntelliJ) and names its source ("Agent (Claude) ran: …", "IntelliJ: …"). Breakpoints are in IntelliJ's red; a
+  logpoint says it doesn't pause.
 - **Every step of the agent:** IntelliJ's debugger calls with plain titles ("Set breakpoint ConfirmationService.java:29"),
-  their arguments and results, how long each took, and shell commands. Calls made through IntelliJ's router mode
+  their arguments and results, how long each took, shell and PowerShell commands, and the code the agent read with
+  Claude Code's own tools. Calls made through IntelliJ's router mode
   (`execute_tool`) are shown as the tool they run.
 - **Every pause:** class, method, line and thread, the call stack (up to 20 frames) and the variables of the top frame,
   read from the running JVM without calling your program's code.
@@ -126,7 +132,8 @@ IntelliJ shows *Debugging report written* with **Open report**.
   window lists the newest ones (**Recent reports**); **Open Reports Folder** opens the folder. Add `debug-reports/` to
   `.gitignore` if you do not want to commit them.
 - **Settings** (Settings > Tools > Agent Debug Recorder): recording on or off for the project, the debugging skill, how
-  long the agent waits for a slow launch, and whether it builds the project before debugging.
+  long the agent waits for a slow launch and for the program to be ready, and whether it builds the project before
+  debugging.
 
 ## Turning recording off
 
@@ -166,6 +173,7 @@ Up Agent Recording (Claude Code)** once more in your projects.
 | The agent works but nothing is recorded | Set Up done for this project? The agent (Claude) started in the project folder? Recording turned on (tool window)? A prompt is needed: debugging without one is not recorded |
 | Claude cannot run `curl` or other commands on Windows | Install Git for Windows; Claude Code needs it for its shell |
 | The agent launches the program twice or gives up while IntelliJ builds | Install the debugging skill (Set Up, or Settings > Tools > Agent Debug Recorder) and raise the minutes to wait |
+| The agent stops before the program is ready ("not ready within …") | Raise "Wait for the program to be ready" (Settings > Tools > Agent Debug Recorder) and update the skill; a time limit written in your prompt takes its place |
 | "The live view needs the embedded browser (JCEF)" | This IntelliJ has no embedded browser; reports are still written to `debug-reports` |
 | Agent Debug Recorder missing from the Marketplace tab after adding the repository | Check the URL (Manage Plugin Repositories), close and reopen Settings; behind a proxy, install from the zip |
 | No report after a conversation | Nothing was debugged in it; a conversation without debugging writes no report |

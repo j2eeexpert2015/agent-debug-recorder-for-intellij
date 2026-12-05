@@ -2,6 +2,7 @@ package org.learningfromexperience.agentdebugrecorder.debugger;
 
 import com.intellij.openapi.project.Project;
 import com.intellij.xdebugger.XExpression;
+import com.intellij.xdebugger.breakpoints.SuspendPolicy;
 import com.intellij.xdebugger.breakpoints.XBreakpoint;
 import com.intellij.xdebugger.breakpoints.XBreakpointListener;
 import com.intellij.xdebugger.breakpoints.XBreakpointType;
@@ -37,7 +38,7 @@ public final class BreakpointTracker implements XBreakpointListener<XBreakpoint<
         RecorderService.getInstance(project).breakpoint("changed", describe(breakpoint));
     }
 
-    /** {@code OrderService.java:24 if qty > 10}, or the breakpoint type's title for non-line breakpoints. */
+    /** {@code OrderService.java:24 if qty > 10} (plus " (doesn't pause)" for a logpoint), or the breakpoint type's title for non-line breakpoints. */
     public static @NotNull String describe(@NotNull XBreakpoint<?> breakpoint) {
         String where;
         if (breakpoint instanceof XLineBreakpoint<?> line) {
@@ -49,6 +50,8 @@ public final class BreakpointTracker implements XBreakpointListener<XBreakpoint<
         XExpression condition = breakpoint.getConditionExpression();
         String text = condition == null || condition.getExpression().isBlank() ? where
                 : where + " if " + condition.getExpression();
+        // REC-115: a breakpoint that doesn't suspend (a logpoint) says so, so the report can show it apart from one that pauses.
+        if (breakpoint.getSuspendPolicy() == SuspendPolicy.NONE) text += " (doesn't pause)";
         return breakpoint.isEnabled() ? text : text + " (disabled)";
     }
 

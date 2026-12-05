@@ -928,4 +928,76 @@ class ActivityBrowserTest {
             live.close();
         }
     }
+
+    @Test
+    @DisplayName("BR-24 (REC-114): PowerShell is a command like Bash; the agent's other own tools (Read, ...) are work outside the debugger, not MCP messages in the call log")
+    void agentOwnToolsAreNotMcpMessages() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        ActivityStore.Step read = new ActivityStore.Step("OTHER", "Read OrderService.java", "OK",
+                List.of("Arguments:", "  file_path: OrderService.java", ReportFormat.TECHNICAL_DETAILS, "Tool: Read",
+                        "Agent: Claude Code", "Source: agent hook, reported by the agent"), 0,
+                now.minusSeconds(70).toString(), now.minusSeconds(69).toString());
+        ActivityStore.Step poll = new ActivityStore.Step("OTHER", "PowerShell: Invoke-WebRequest http://localhost:8081/api/demo/ready", "RUNNING",
+                List.of(ReportFormat.TECHNICAL_DETAILS, "Tool: PowerShell", "Agent: Claude Code", "Source: agent hook, reported by the agent"),
+                -1, now.minusSeconds(40).toString(), null);
+        Page live = liveView(problems, with(List.of(read, poll), false));
+        try {
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.querySelector('.nowbar .chip').innerText.includes('SHELL')"),
+                    "a PowerShell command is a running command, like Bash");
+            String bar = (String) live.evaluate("() => document.querySelector('.nowbar').innerText");
+            assertTrue(bar.contains("Invoke-WebRequest http://localhost:8081/api/demo/ready") && !bar.contains("PowerShell: Invoke"), bar);
+            String log = (String) live.evaluate("() => document.getElementById('p1log').innerText");
+            assertFalse(log.contains("PowerShell") || log.contains("Read OrderService.java") || log.contains("file_path"),
+                    "neither is an MCP message: " + log);
+            assertEquals(Boolean.FALSE, live.evaluate("() => document.getElementById('n-mcp').classList.contains('busy')"));
+            assertEquals(Boolean.TRUE, live.evaluate("() => isLocal(D.steps.filter(function(s){return s.tool==='Read';})[0])"));
+            assertEquals(Boolean.FALSE, live.evaluate("() => isLocal(D.steps.filter(function(s){return s.tool==='xdebug_set_breakpoint';})[0])"),
+                    "IntelliJ's tools stay MCP messages");
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
+
+    @Test
+    @DisplayName("BR-25 (REC-115): the Timeline names who did what and colours it; the call log says what filled a gap: the agent's own commands, or no recorded call")
+    void whoDidWhat() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Step mvn = new ActivityStore.Step("OTHER", "PowerShell: mvn -q test", "OK",
+                List.of(ReportFormat.TECHNICAL_DETAILS, "Tool: PowerShell", "Agent: Claude Code", "Source: agent hook, reported by the agent"),
+                2000, "2026-11-30T17:25:05Z", "2026-11-30T17:25:07Z");
+        ActivityStore.Step read = new ActivityStore.Step("OTHER", "Read OrderService.java", "OK",
+                List.of(ReportFormat.TECHNICAL_DETAILS, "Tool: Read", "Agent: Claude Code", "Source: agent hook, reported by the agent"),
+                1000, "2026-11-30T17:25:08Z", "2026-11-30T17:25:09Z");
+        Page live = liveView(problems, with(List.of(mvn, read), false));
+        try {
+            live.click(tab("Timeline"));
+            String cmd = (String) live.evaluate("() => document.querySelector('tr.ak-cmd').innerText");
+            assertTrue(cmd.contains("Agent (Claude) ran: mvn -q test") && cmd.contains("command"), cmd);
+            String rd = (String) live.evaluate("() => document.querySelector('tr.ak-rd').innerText");
+            assertTrue(rd.contains("Agent (Claude) read: OrderService.java") && rd.contains("code"), rd);
+            String bp = (String) live.evaluate("() => document.querySelector('tr.ak-bp').innerText");
+            assertTrue(bp.contains("\u25CF breakpoint"), "the agent's breakpoint, labelled: " + bp);
+            String edge = (String) live.evaluate("() => getComputedStyle(document.querySelector('tr.ak-bp td')).boxShadow");
+            assertTrue(edge.contains("240, 123, 134") || edge.contains("229, 87, 101"),
+                    "IntelliJ red on the left edge (dark or light): " + edge + " · " + live.evaluate("() => document.body.className"
+                    + " + ' · row: ' + document.querySelector('tr.ak-bp').className + ' · in #tcb: ' + !!document.querySelector('#tcb tr.ak-bp')"));
+            assertEquals(Boolean.TRUE, live.evaluate("() => !!document.querySelector('tr.ak-ps')"), "the pause is marked as a pause");
+
+            live.click(tab("Communication and call log"));
+            // the page shows row names in capitals (MEANWHILE, NO REQUEST), and innerText returns them so: compare in lower case
+            String log = ((String) live.evaluate("() => document.getElementById('p1log').innerText")).toLowerCase(java.util.Locale.ROOT);
+            assertTrue(log.contains("meanwhile") && log.contains("outside the debugger"), log);
+            assertTrue(log.contains("no request") && log.contains("was working, no recorded call"), "the gap before the pause: " + log);
+            assertFalse(log.contains("no request from the agent"), "IntelliJ recordings say what is known instead of Idle: " + log);
+            assertFalse(log.contains("powershell") || log.contains("read orderservice.java"), "still not MCP messages: " + log);
+            assertEquals(Boolean.TRUE, live.evaluate("() => D.steps.some(function(s){return s.tool==='PowerShell';})"
+                    + " && rows(state(nowT())).some(function(r){return r.kl==='Meanwhile'&&/ran: mvn -q test \\(2\\.0 s\\)/.test(r.body);})"),
+                    "the row lists the recorded command with its time");
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
 }

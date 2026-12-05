@@ -13,8 +13,9 @@ import java.util.regex.Pattern;
 
 /**
  * The Claude Code hook settings that send events to this IDE: HTTP hooks (no process is started per call) posting to
- * the recorder's loopback address with its token. Tool hooks match only the tools of IntelliJ IDEA's own MCP server
- * (decided by Ayan, 1 Dec 2026), never Read, Bash or other MCP servers' tools. Plain Java: unit-tested without an IDE.
+ * the recorder's loopback address with its token. Tool hooks match the tools of IntelliJ IDEA's own MCP server
+ * (decided by Ayan, 1 Dec 2026) and Claude Code's own tools listed in {@link #AGENT_TOOLS}, never other MCP servers'
+ * tools. Plain Java: unit-tested without an IDE.
  *
  * <p>Used by Set Up Agent Recording (Claude Code) (which merges these entries into the project's {@code .claude/settings.local.json})
  * and by Copy Agent Recording Hooks (Claude Code) (the manual fallback).
@@ -30,6 +31,14 @@ public final class HookConfig {
      */
     public static final List<String> EVENTS = List.of("UserPromptSubmit", "PreToolUse", "PostToolUse",
             "PostToolUseFailure", "Stop", "StopFailure", "Notification", "SessionEnd");
+    /**
+     * Claude Code's own tools the recorder records besides IntelliJ's (names as in Claude Code's tools reference): the
+     * shell tools {@code Bash} (v0.3-33) and {@code PowerShell} (Windows), {@code Monitor} (a command in the background),
+     * and the code-reading tools {@code Read}, {@code Grep}, {@code Glob} and {@code LSP} (REC-114, Ayan 5 Dec 2026: the
+     * agent's readiness checks ran through PowerShell and the report showed only "Agent thinking"). Not the editing
+     * tools (Edit, Write, NotebookEdit: REC-111) nor web, subagent or bookkeeping tools.
+     */
+    public static final List<String> AGENT_TOOLS = List.of("Bash", "PowerShell", "Monitor", "Read", "Grep", "Glob", "LSP");
     /** Only the notifications that say the agent waits for the user; Claude Code has many others. */
     public static final String NOTIFICATION_MATCHER = "permission_prompt|idle_prompt";
     private static final Set<String> TOOL_EVENTS = Set.of("PreToolUse", "PostToolUse", "PostToolUseFailure");
@@ -44,13 +53,14 @@ public final class HookConfig {
     }
 
     /**
-     * The matcher for one MCP server's tools ({@code mcp__<server>__<tool>}) and Claude Code's shell tool, {@code Bash}
-     * (v0.3-33, Ayan 2 Dec 13:10: Claude's shell commands, like curl while the program waits at a breakpoint, are part
-     * of the investigation; without them the live view showed minutes of "no activity").
+     * The matcher for one MCP server's tools ({@code mcp__<server>__<tool>}) and Claude Code's own tools in
+     * {@link #AGENT_TOOLS} (v0.3-33, Ayan 2 Dec 13:10: Claude's shell commands, like curl while the program waits at a
+     * breakpoint, are part of the investigation; without them the live view showed minutes of "no activity"; REC-114:
+     * PowerShell, Monitor and the code-reading tools too).
      */
     public static @NotNull String toolMatcher(@NotNull String server) {
         if (!validServerName(server)) throw new IllegalArgumentException("Invalid MCP server name");
-        return "^(mcp__" + server + "__.*|Bash)$";
+        return "^(mcp__" + server + "__.*|" + String.join("|", AGENT_TOOLS) + ")$";
     }
 
     /** One hook handler: an HTTP POST to the receiver with the token header. */

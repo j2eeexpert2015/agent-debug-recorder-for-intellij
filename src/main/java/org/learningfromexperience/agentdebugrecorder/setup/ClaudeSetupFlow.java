@@ -96,6 +96,7 @@ public final class ClaudeSetupFlow {
         ClaudeSetupState state = ClaudeSetupState.getInstance(project);
         state.installSkill(dialog.installSkill());
         state.launchWaitMinutes(dialog.launchWaitMinutes());
+        state.readyWaitMinutes(dialog.readyWaitMinutes());
         write(project, preview, plan, dialog.skillPlan(), chosen);
     }
 
