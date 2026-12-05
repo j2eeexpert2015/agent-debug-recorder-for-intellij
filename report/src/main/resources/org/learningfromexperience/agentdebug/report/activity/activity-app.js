@@ -180,6 +180,244 @@ function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.to
   if(/observed by/.test(src))return 'ob';
   return tool?'dbg':'';}
 function akLabel(k,s){return {dbg:/^xdebug_/.test(s.tool||'')?'debugger':'IntelliJ tool',bp:'\u25CF breakpoint',lp:'\u25CB logpoint',bpx:'\u25CF removed',ps:'pause',cmd:'command',rd:'code',ob:'IntelliJ'}[k]||'';}
+// REC-121 Fix and verify (Ayan, 5 Dec 19:11-21:18; reviewed with ChatGPT's review of 5 Dec): for IntelliJ recordings,
+// an answer written to the debugging skill's headings shows under three questions, Understand, Fix, Verify:
+// "Why did the bug happen?", "What should I change?", "How can I check that the change works?". Each block says where it
+// comes from: OBSERVED (recorded by the plugin) or AGENT (the agent's own words). The report never says what it can't
+// know: no "not applied", "not tested", no outcome that wasn't recorded. A part the agent left out says so; nothing is
+// filled in. No "Root cause" and "Fix" heading, a duplicate heading, or another recording mode: the Conclusion as before.
+// The agent's full answer stays below, folded. Live view only: File.java:line opens in IntelliJ ("openSource") and Copy
+// goes through IntelliJ ("copyText"); #step jumps to the Timeline in both.
+var FV_HEADS=[['cause',/^root cause/i],['fix',/^(recommended |suggested |proposed )?fix\b/i],['test',/^(suggested )?(regression )?test\b/i],
+  ['check',/^(how to (check|verify)|verif)/i],['evidence',/^evidence/i]];
+function fvParts(t){var p={lead:''},cur='lead',fence=false,bad=false;String(t||'').split('\n').forEach(function(l){
+    if(/^\s*(```|~~~)/.test(l)){fence=!fence;if(cur)p[cur]+=l+'\n';return;}
+    var h=fence?null:l.match(/^#{1,3}\s+(.+?)\s*#*\s*$/);
+    if(h){cur=null;FV_HEADS.some(function(x){if(!x[1].test(h[1]))return false;if(p[x[0]]!=null)bad=true;else{cur=x[0];p[cur]='';}return true;});return;}
+    if(cur)p[cur]+=l+'\n';});
+  return !bad&&p.cause!=null&&p.fix!=null?p:null;}
+var FV_REF=/(^|[^\w$])((?:[\w.-]+\/)*[A-Za-z_][\w$]*\.(?:java|kt)):(\d{1,6})\b/g;
+function fvLinks(html){if(!(M&&M.live))return html;
+  return html.replace(/(<[^>]*>)|([^<]+)/g,function(all,tag,text){if(tag)return tag;
+    return text.replace(FV_REF,function(m,pre,f,n){return pre+'<a href="#" class="srcl" title="Open in IntelliJ IDEA (the file as it is now)" onclick="return adCall(\'openSource\',\''+f+'\',\''+n+'\')">'+f+':'+n+'</a>';});});}
+function fvGo(n){if(typeof avOn!=='undefined'&&avOn)avSet(null,'tl');
+  setTimeout(function(){var c=[].slice.call(document.querySelectorAll('td.n')).filter(function(td){return td.textContent===String(n);})[0];
+    if(c){var tr=c.parentNode;tr.scrollIntoView({block:'center',behavior:'smooth'});tr.classList.add('fvflash');setTimeout(function(){tr.classList.remove('fvflash');},1600);}
+    else adToast('Step #'+n+' is in a folded group of the Timeline');},80);return false;}
+function fvStepLink(n){return '<a href="#" class="fvstep" title="Show this step in the Timeline" onclick="return fvGo('+n+')">#'+n+'</a>';}
+function fvCopy(id){var e=document.getElementById(id),t=e?e.textContent:'';if(!t)return false;
+  if(M&&M.live&&typeof window.adAction==='function')return adCall('copyText',t);
+  try{var x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();document.execCommand('copy');x.remove();adToast('Copied');}catch(z){adToast('Select the text and copy it');}
+  return false;}
+// An argument as recorded: a multi-line one (a PowerShell script, a here-doc) goes on until the next argument or section.
+function fvArg(s,name){var r=s.reader||[],re=new RegExp('^\\s+'+name+': ([\\s\\S]*)$');
+  for(var i=0;i<r.length;i++){var m=r[i].match(re);if(!m)continue;var v=[m[1]];
+    for(var j=i+1;j<r.length&&!/^  [A-Za-z_][\w-]*:(\s|$)/.test(r[j])&&!/^[A-Z][\w ]*:\s*$/.test(r[j]);j++)v.push(r[j]);
+    return v.join('\n');}
+  return '';}
+function fvOut(s){var r=s.reader||[],i=r.findIndex(function(l){return /^\s+stdout:/.test(l);});if(i<0)return '';
+  var first=r[i].replace(/^\s+stdout:\s?/,'');if(first.trim())return first.trim();
+  for(var j=i+1;j<r.length&&/^\s{3,}/.test(r[j]);j++)if(r[j].trim())return r[j].trim();return '';}
+// The requests a recorded command makes, read from the command itself (nothing is run): method, full URL, the data sent.
+// Words are split as the shell would (quotes kept together); ; && || | ( ) and new lines end a command; NAME=value set
+// earlier in the same command fills in $NAME and ${NAME}. Headers are never shown (they can carry tokens: REC-122).
+function fvWords(cmd){var segs=[],w=[],cur=null,q=null,i,c;
+  function word(){if(cur!==null){w.push(cur);cur=null;}}function seg(){word();if(w.length)segs.push(w);w=[];}
+  for(i=0;i<cmd.length;i++){c=cmd[i];
+    if(q){if(c===q){q=null;}else if(c==='\\'&&q==='"'&&i+1<cmd.length&&/["\\$`]/.test(cmd[i+1])){cur+=cmd[++i];}else cur+=c;continue;}
+    if(c==="'"||c==='"'){q=c;if(cur===null)cur='';continue;}
+    if(c==='\\'&&i+1<cmd.length){cur=(cur||'')+cmd[++i];continue;}
+    if(/[;&|()\n]/.test(c)){seg();continue;}
+    if(/\s/.test(c)){word();continue;}
+    cur=(cur||'')+c;}
+  seg();return segs;}
+var FV_METHODS=/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/i;
+function fvReqs(cmd){var vars={},used={},R=[],partial=false,cut=FV_CUT.test(cmd),loop=/(^|[\s;&|(])(for|while|until)\s[\s\S]*;\s*do\b/.test(cmd)||/(^|[\s;{}])(while|for|foreach)\s*\(|(^|[\s;}])do\s*\{/i.test(cmd);   // shell, PowerShell
+  var sub=function(x,peek){return String(x).replace(/\$\{?([A-Za-z_]\w*)\}?/g,function(m,n){if(vars[n]==null)return m;if(!peek)used[n]=vars[n];return vars[n];});},
+    segs=fvWords(cut?cmd.replace(FV_CUT,''):cmd);   // a cut command: only its last part can be incomplete
+  segs.forEach(function(ws,si){
+    var a=ws[0]&&ws[0].match(/^([A-Za-z_]\w*)=(.*)$/);if(a&&ws.length===1){vars[a[1]]=sub(a[2]);return;}
+    var k=-1,kind='';ws.some(function(x,j){var b=x.replace(/^\$?[A-Za-z_]\w*=/,'').replace(/^.*[\/\\]/,'').toLowerCase();
+      if(b==='curl'||b==='curl.exe'){k=j;kind='curl';return true;}
+      if(/^(invoke-restmethod|invoke-webrequest|irm|iwr)$/.test(b)){k=j;kind='ps';return true;}
+      if(b==='wget'||b==='wget.exe'){k=j;kind='wget';return true;}return false;});
+    if(k<0)return;
+    var m='',url='',body=[],file='',json=false,get=false,j,x,nx;
+    for(j=k+1;j<ws.length;j++){x=ws[j];nx=ws[j+1];
+      if(kind==='curl'){
+        if(x==='-X'||x==='--request'){m=nx||'';j++;}else if(/^-X[A-Z]+$/.test(x))m=x.slice(2);
+        else if(/^(-d|--data|--data-raw|--data-binary|--data-ascii|--data-urlencode|--json)$/.test(x)){if(x==='--json')json=true;if(nx!=null){if(/^@/.test(nx)&&x!=='--data-raw')file=nx.slice(1);else body.push(nx);}j++;}
+        else if(x==='-G'||x==='--get')get=true;
+        else if(/^(-H|--header|-o|--output|-w|--write-out|-u|--user|-m|--max-time|--connect-timeout|-b|--cookie|-A|--user-agent|-e|--referer|-F|--form|--retry|-x|--proxy)$/.test(x))j++;
+        else if(x==='--url'){url=nx||'';j++;}
+        else if(!url&&/^https?:\/\//i.test(sub(x,1)))url=x;}
+      else if(kind==='ps'){var o=x.toLowerCase();
+        if(o==='-method'){m=nx||'';j++;}else if(o==='-uri'){url=nx||'';j++;}else if(o==='-body'){if(nx!=null)body.push(nx);j++;}
+        else if(o==='-infile'){file=nx||'';j++;}else if(/^-/.test(x)&&nx!=null&&!/^-/.test(nx)&&!/^https?:\/\//i.test(sub(nx,1)))j++;
+        else if(!url&&/^https?:\/\//i.test(sub(x,1)))url=x;}
+      else{if(/^--method=/.test(x))m=x.slice(9);else if(/^--post-data=/.test(x))body.push(x.slice(12));else if(/^--post-file=/.test(x))file=x.slice(12);
+        else if(!url&&/^https?:\/\//i.test(sub(x,1)))url=x;}}
+    if(!url)return;url=sub(url);
+    if(!/^https?:\/\/[^\/\s?#]+/i.test(url)){if(cut&&si===segs.length-1)partial=true;return;}   // the address itself was cut off
+    var bd=body.length?sub(body.join('&')):'';
+    m=(m||(get?'GET':bd||file||json?'POST':'GET')).toUpperCase();if(!FV_METHODS.test(m))m=m.slice(0,10);
+    R.push({method:m,url:url,body:bd,file:file,cut:cut&&si===segs.length-1});});
+  return {reqs:R,vars:used,loop:loop&&R.length>0,partial:partial};}
+function fvPath(u){return String(u).replace(/^https?:\/\/[^\/?#]+/i,'').replace(/#.*$/,'')||'/';}
+// A request run in the background has no answer in its own step. When the agent later read that task's output (the same
+// task id), that is its answer: the status and the first line, with the step that read it.
+function fvBgAnswer(st,s){var id=fvArg(s,'backgroundTaskId').trim(),i,L=st.seen;if(!id)return null;
+  for(i=L.indexOf(s)+1;i<L.length;i++){var r=L[i],all=(r.reader||[]).join('\n');if(r===s||all.indexOf(id)<0||!st.done(r)||r.status==='FAILED')continue;
+    var text='';
+    if(r.tool==='Read'){var c=all.match(/"content":"((?:\\.|[^"\\])*)/);if(!c)continue;try{text=JSON.parse('"'+c[1]+'"');}catch(z){text=c[1].replace(/\\n/g,'\n').replace(/\\"/g,'"');}}
+    else if(/^(BashOutput|TaskOutput)$/.test(r.tool||'')){var k=(r.reader||[]).findIndex(function(l){return /^\s+(stdout|output):/.test(l);});if(k<0)continue;
+      text=(r.reader||[]).slice(k).map(function(l){return l.replace(/^\s+(stdout|output):\s?/,'').trim();}).join('\n');}
+    else continue;
+    text=text.replace(FV_CUT,'\u2026');
+    var code0=(text.match(/^\s*HTTP\/[\d.]+ (\d{3})/)||[])[1];
+    if(code0){var b=text.search(/\r?\n\s*\r?\n/);text='HTTP '+code0+'\n'+(b<0?'':text.slice(b));}   // curl -i: the status line, then the body after the headers
+    var lines=text.split('\n').map(function(l){return l.trim();}).filter(function(l){return l&&!/^\[exited with code/.test(l);}),
+      code=(text.match(/HTTP[ \/]?(?:1\.1 )?(\d{3})/)||[])[1],first=lines.filter(function(l){return !/^(\w+ )?HTTP \d{3}$/.test(l);})[0]||'';
+    return {n:r.n,out:code==='000'?'no response (HTTP 000)':code?'HTTP '+code:'finished',first:first.length>160?first.slice(0,160)+'\u2026':first};}
+  return null;}
+function fvReqHtml(q,note){var b=q.body?(q.body.length>300?q.body.slice(0,300)+'\u2026':q.body):'';
+  return '<div class="fvreq"><span class="fvm fvm'+esc(q.method)+'">'+esc(q.method)+'</span> <code>'+esc(q.url)+'</code>'+(note?' <span class="note">&#183; '+note+'</span>':'')
+    +(q.cut?' <span class="fvcut">incomplete in the recording</span>':'')+'</div>'
+    +(b?'<div class="fvbody"><span class="fvbl">body</span> <code>'+esc(b)+'</code></div>':q.file?'<div class="fvbody"><span class="fvbl">body</span> <span class="note">from '+esc(q.file)+' (its contents are not in the recording)</span></div>':'');}
+function fvVarsNote(v){var k=Object.keys(v||{});return k.length?'<div class="note">'+k.map(function(n){return '$'+esc(n)+' is '+esc(v[n]);}).join(', ')+', set earlier in the same command</div>':'';}
+// "How to check": each request the agent names (METHOD /path or METHOD http://...), matched to the recorded requests by
+// method and path: the full URL, the data sent, whether the agent's own data is the same, and the result each time.
+function fvNamed(t){var N=[],seen={},lines=String(t||'').split('\n'),fence=false;
+  lines.forEach(function(l,i){if(/^\s*(```|~~~)/.test(l)){fence=!fence;return;}
+    var re=/\b(GET|POST|PUT|PATCH|DELETE|HEAD)\s+`?((?:https?:\/\/[^\s`'"<>)]+)|\/[^\s`'"<>),]*)/g,m;
+    while((m=re.exec(l))){var path=fvPath(m[2].replace(/[.:;]+$/,'')),key=m[1]+' '+path;if(seen[key])continue;seen[key]=1;
+      var body='';if(fence){for(var j=i+1;j<lines.length&&!/^\s*(```|~~~)/.test(lines[j]);j++){if(!lines[j].trim())break;if(/^\s*[\[{]/.test(lines[j])||body){body+=(body?'\n':'')+lines[j];}else break;}}
+      N.push({method:m[1],path:path,body:body.trim()});}});
+  return N;}
+function fvSameBody(a,b){var n=function(x){try{return JSON.stringify(JSON.parse(x));}catch(z){return String(x).replace(/\s+/g,'');}};return n(a)===n(b);}
+function fvChecked(t,R){var N=fvNamed(t);if(!N.length)return '';var A=agT();
+  var items=N.map(function(q){var hits=[];R.forEach(function(r){(r.reqs||[]).forEach(function(x){if(x.method===q.method&&fvPath(x.url)===q.path)hits.push({r:r,x:x});});});
+    if(!hits.length)return '<li><div class="fvreq"><span class="fvm fvm'+q.method+'">'+q.method+'</span> <code>'+esc(q.path)+'</code></div><div class="fvmiss">Not in the recording.</div></li>';
+    var x=hits[0].x,o='<li>'+fvReqHtml({method:x.method,url:x.url,body:x.body,file:x.file,cut:x.cut}),sent=hits.filter(function(h){return h.x.body;})[0];
+    if(q.body&&sent)o+='<div class="'+(fvSameBody(q.body,sent.x.body)?'fvsamedata">&#10003; same data as the request in the recording':'fvdiffer">The '+esc(A)+'&#39;s data differs from the request in the recording (shown above)')+'</div>';
+    hits.forEach(function(h,j){var r=h.r,one=(r.reqs||[]).length===1;
+      var when=hits.length<2?'recorded':(['first','second','third','fourth','fifth'][j]||'time '+(j+1))+' time';
+      o+='<div class="fvout">'+when+': '
+        +(one?esc(r.out)+(r.first?' &#183; <span class="fvfirst">'+esc(r.first)+'</span>':''):'one of '+r.reqs.length+' requests in one command; its output is at')+' '+fvStepLink(r.n)
+        +(one&&r.bgn?' <span class="note">&#183; from the background output the '+esc(A)+' read, </span>'+fvStepLink(r.bgn):'')+'</div>';});
+    return o+'</li>';});
+  return '<div class="fvsub"><h4>The requests named above, as recorded <span class="tag obs">OBSERVED</span></h4><div class="note">Full address and data from the commands the '+esc(A)+' ran, and the result each got in this recording.</div><ol class="fvchk">'+items.join('')+'</ol></div>';}
+// The line of code at each File.java:line the agent names (analysis.refs, read when it answered): shown under a
+// heading or a line of its own that names it, the first time, in "How the agent knows".
+function fvRefKey(f,n){return String(f).split('/').pop()+':'+n;}
+function fvWithLines(md0,refs){if(!refs)return md0;var seen={},fence=false,held=[],out=[];
+  var box=function(a){return '\n```java\n'+a.join('\n')+'\n```\n';},
+    found=function(l){var add=[];l.replace(new RegExp(FV_REF.source,'g'),function(m,pre,f,n){var k=fvRefKey(f,n);if(refs[k]!=null&&!seen[k]){seen[k]=1;add.push({k:f.split('/').pop()+':'+n,t:String(refs[k]).trim()});}return m;});return add;};
+  String(md0||'').split('\n').forEach(function(l){
+    var row=!fence&&/^\s*\|/.test(l);
+    if(!row&&held.length){out.push(box(held.map(function(a){return a.k+'  '+a.t;})));held=[];}   // after a table: one box, each line with its place
+    if(/^\s*(```|~~~)/.test(l)){fence=!fence;out.push(l);return;}
+    if(row){held=held.concat(found(l));out.push(l);return;}
+    if(fence||/^\s*([-*+]|\d+\.)\s/.test(l)||/^\s{2,}/.test(l)){out.push(l);return;}
+    var add=found(l);out.push(add.length?l+'\n'+box(add.map(function(a){return a.t;})):l);});
+  if(held.length)out.push(box(held.map(function(a){return a.k+'  '+a.t;})));
+  return out.join('\n');}
+// The fix's Before and After blocks: tinted red and green, the lines that differ marked - and + (a line-by-line
+// comparison of the two blocks); a ```diff block is coloured by its own - and +.
+function fvLcs(a,b){var n=a.length,m=b.length,T=[],i,j;for(i=0;i<=n;i++){T.push(new Array(m+1).fill(0));}
+  for(i=n-1;i>=0;i--)for(j=m-1;j>=0;j--)T[i][j]=a[i].trim()===b[j].trim()?T[i+1][j+1]+1:Math.max(T[i+1][j],T[i][j+1]);
+  var inA={},inB={};i=0;j=0;while(i<n&&j<m){if(a[i].trim()===b[j].trim()){inA[i]=1;inB[j]=1;i++;j++;}else if(T[i+1][j]>=T[i][j+1])i++;else j++;}return [inA,inB];}
+function fvCodeLines(lines,keep,mark,cls){return '<pre class="fvdiff '+cls+'">'+lines.map(function(l,i){var same=keep[i]||!l.trim()||/^\s*(\.\.\.|\u2026)\s*$/.test(l);
+    return '<span class="'+(same?'fvsame':'fv'+cls)+'"><span class="fvmk">'+(same?' ':mark)+'</span>'+(esc(l)||' ')+'</span>';}).join('')+'</pre>';}
+function fvFix(t){var segs=[],buf=[],code=null,lang='';String(t||'').split('\n').forEach(function(l){var f=l.match(/^\s*(```|~~~)\s*([\w-]*)/);
+    if(f){if(code){segs.push({code:code,lang:lang});code=null;}else{segs.push({text:buf.join('\n')});buf=[];code=[];lang=f[2]||'';}return;}
+    if(code)code.push(l);else buf.push(l);});
+  if(code)buf=buf.concat(code);segs.push({text:buf.join('\n')});
+  // One block holding both, marked by comment lines ("// before" … "// after"): split into a Before and an After block.
+  var MK=/^\s*(\/\/|#|--|\/\*)\s*(before|after)\b[^\n]*$/i;
+  segs=[].concat.apply([],segs.map(function(sg){if(!sg.code)return [sg];
+    var bi=-1,ai=-1;sg.code.forEach(function(l,i){var m=l.match(MK);if(m){if(/before/i.test(m[2])&&bi<0)bi=i;else if(/after/i.test(m[2])&&bi>=0&&ai<0)ai=i;}});
+    if(bi<0||ai<0||sg.code.slice(0,bi).some(function(l){return l.trim();}))return [sg];
+    var trim=function(a){while(a.length&&!a[a.length-1].trim())a.pop();while(a.length&&!a[0].trim())a.shift();return a;};
+    return [{text:'Before:'},{code:trim(sg.code.slice(bi+1,ai)),lang:sg.lang},{text:'After:'},{code:trim(sg.code.slice(ai+1)),lang:sg.lang}];}));
+  var role=function(i){var p=segs[i-1];if(!p||p.text==null)return '';var last=p.text.trim().split('\n').pop()||'';
+    return /\bbefore\b/i.test(last)?'before':/\bafter\b/i.test(last)?'after':'';};
+  segs.forEach(function(sg,i){if(sg.code)sg.role=role(i);});
+  segs.forEach(function(sg,i){if(sg.role!=='before')return;for(var j=i+1;j<segs.length;j++)if(segs[j].code){if(segs[j].role==='after'){var k=fvLcs(sg.code,segs[j].code);sg.keep=k[0];segs[j].keep=k[1];sg.pair=true;segs[j].pair=true;}break;}});
+  return segs.map(function(sg){if(sg.text!=null)return sg.text.trim()?md(sg.text):'';
+    if(sg.pair)return fvCodeLines(sg.code,sg.keep,sg.role==='before'?'\u2212':'+',sg.role==='before'?'del':'add');
+    if(sg.lang==='diff')return '<pre class="fvdiff">'+sg.code.map(function(l){var c=/^\+/.test(l)?'fvadd':/^-/.test(l)?'fvdel':'fvsame';return '<span class="'+c+'">'+(esc(l)||' ')+'</span>';}).join('')+'</pre>';
+    return md('```'+sg.lang+'\n'+sg.code.join('\n')+'\n```');}).join('');}
+// One line per recorded command: Claude Code's own description of it, else the requests it makes ("POST /api/orders").
+function fvWhat(cmd,s){var d=fvArg(s,'description');if(d)return d;var w=fvWords(cmd).filter(function(x){return !/^(cd|echo|sleep)$/.test(x[0])&&!/^[A-Za-z_]\w*=/.test(x[0]);})[0];
+  return w?w[0].replace(/^.*[\/\\]/,''):cmd.split(/\s+/)[0];}
+var FV_CUT=/\.\.\. \(\d+ more characters\)\s*$/;
+var FV_REQ=/curl|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|wget|https?:\/\//i,FV_RUN=/(^|[\s;&|(])(\.\/)?(mvnw?|gradlew?|java|npm|npx|yarn|pytest|dotnet)(\.cmd|\.bat)?\b/i;
+// One recorded shell step that sends requests or builds/tests: its requests, outcome and first output line; a background
+// request's answer from the agent's later read of its output. Used by Reproduce and by the Timeline rows.
+function fvCmdItem(st,s,cmd){
+    var all=(s.reader||[]).join('\n'),code=(all.match(/HTTP[ \/]?(?:1\.1 )?(\d{3})/)||[])[1],out,bg=/^\s+run_in_background: true/m.test(all);
+    if(s.status==='FAILED'){var er=(s.reader||[]).filter(function(l){return /^Error: /.test(l);})[0];out='failed'+(er?': '+er.slice(7,160):'');}
+    else if(st.done(s)===false||s.end==null)out='running';
+    else if(bg)out='ran in the background: no response recorded with this step';
+    else if(code==='000')out='no response (HTTP 000)';
+    else if(code)out='HTTP '+code;
+    else out=FV_REQ.test(cmd)?'no HTTP status recorded':'finished';
+    var o=fvOut(s);if(o&&/^HTTP \d{3}$/.test(o))o='';
+    var q=fvReqs(cmd),it={n:s.n,cmd:cmd,what:fvWhat(cmd,s),cut:FV_CUT.test(cmd),out:out,first:o.length>160?o.slice(0,160)+'\u2026':o,reqs:q.reqs,vars:q.vars,loop:q.loop,partial:q.partial,bg:bg};
+    if(bg&&s.status!=='FAILED'){var b=fvBgAnswer(st,s);if(b){it.out=b.out;it.first=b.first;it.bgn=b.n;}}
+    return it;}
+function fvRepro(st){var L=[],started=false,ended=false;
+  st.seen.forEach(function(s){if(ended)return;if(s.kind==='STOP'&&/^Program ended/.test(s.title)){ended=true;return;}   // after the program ended nothing is reproduced
+
+    if(!started&&s.kind==='LAUNCH'&&/^Debug session started/.test(s.title)){started=true;L.push({start:true,n:s.n,text:'start '+(D.title||'the program')+' in debug mode from IntelliJ IDEA'});return;}
+    if(s.kind==='BREAKPOINT'&&/set_breakpoint/.test(s.tool)&&s.status==='OK'){var c=fvArg(s,'condition');L.push({bp:true,n:s.n,text:s.title.replace(/^Set (breakpoint|logpoint)\s*:?\s*/i,'')+(c&&s.title.indexOf(c)<0?' if '+c:'')});return;}   // the title may already name the condition
+    if(!isShell(s))return;var cmd=fvArg(s,'command');if(!cmd||!(FV_REQ.test(cmd)||FV_RUN.test(cmd)))return;
+    var it=fvCmdItem(st,s,cmd);
+    L.push(it);});
+  return L;}
+function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
+    miss='<div class="fvmiss">The '+A+' didn&#39;t give one.</div>',has=function(x){return x!=null&&x.trim()!=='';},
+    AG='<span class="tag agent">AGENT</span>',OB='<span class="tag obs">OBSERVED</span>',
+    blk=function(title,tag,body){return '<div class="fvp"><h3>'+title+(tag?' '+tag:'')+'</h3>'+body+'</div>';},
+    sub=function(title,tag,body){return '<div class="fvsub"><h4>'+title+' '+tag+'</h4>'+body+'</div>';},
+    q=function(n,key,question,body){return '<section class="fvq"><div class="fvqh"><span class="fvn">'+n+'</span><span class="fvk">'+key+'</span><h2>'+question+'</h2></div>'+body+'</section>';},
+    mdx=function(x){return fvLinks('<div class="md">'+md(x)+'</div>');},
+    ref=(function(){var x=new RegExp(FV_REF.source).exec(p.cause)||new RegExp(FV_REF.source).exec(t);return x?[x[2],x[3]]:null;})();
+  // 1 · Understand
+  var src=a.source,code;
+  var where=src&&src.lines&&src.lines.length?String(src.path||'').split('/').pop()+':'+src.highlightFrom:(ref?ref[0].split('/').pop()+':'+ref[1]:'');
+  if(src&&src.lines&&src.lines.length)code='<div class="sub">'+esc(String(src.path||''))+' &#183; as it was when the '+A+' answered; it may differ from the code that ran at the pause</div><div class="src">'
+    +src.lines.map(function(l,j){var n=(src.from||1)+j;return '<div class="'+(n>=src.highlightFrom&&n<=src.highlightTo?'hl':'')+'"><span class="ln">'+n+'</span>'+esc(String(l).replace(/\t/g,'    '))+'</div>';}).join('')+'</div>';
+  else code=ref?'<div class="fvmiss">Not captured'+(M&&M.live?'; '+fvLinks(esc(ref[0]+':'+ref[1]))+' opens the file as it is now':' ('+esc(ref[0]+':'+ref[1])+' was not found exactly once in the project)')+'.</div>':'<div class="fvmiss">The '+A+' named no File.java:line.</div>';
+  var refs=a.refs||null,
+      u=(has(p.lead)?'<div class="fvlead">'+mdx(p.lead)+'</div>':'')
+       +blk('Root cause',AG,has(p.cause)?mdx(p.cause):miss)
+       +blk('Where it goes wrong'+(where?': <span class="fvw">'+fvLinks(esc(where))+'</span>':''),OB,code)
+       +blk('How the '+A+' knows',AG,has(p.evidence)?fvLinks('<div class="md">'+md(fvWithLines(p.evidence,refs))+'</div>'):miss);
+  // 2 · Fix
+  var f=blk('Suggested fix',AG,'<div class="fvlbl">AGENT &#183; not verified by this report</div>'+(has(p.fix)?fvLinks('<div class="md">'+fvFix(p.fix)+'</div>'):miss));
+  // 3 · Verify
+  var R=fvRepro(st),copy=[],items=R.map(function(r){
+      if(r.start){copy.push('# '+r.text);return '<li class="fvst">'+esc(r.text)+' '+fvStepLink(r.n)+'</li>';}
+      if(r.bp){copy.push('# breakpoint: '+r.text);return '<li class="fvbp">Breakpoint: '+fvLinks(esc(r.text))+' '+fvStepLink(r.n)+'</li>';}
+      if(!r.cut)copy.push(r.cmd);
+      return '<li><div class="fvwhat">'+esc(r.what)+'</div>'+r.reqs.map(function(x,j){return fvReqHtml(x,r.loop&&j===0?'repeated in a loop':'');}).join('')+fvVarsNote(r.vars)
+        +(r.partial?'<div class="note">and a further request whose address is cut off in the recording</div>':'')
+        +'<div class="fvout">'+esc(r.out)+(r.first?' &#183; <span class="fvfirst">'+esc(r.first)+'</span>':'')+' '+fvStepLink(r.n)
+        +(r.bgn?' <span class="note">&#183; from the background output the '+esc(A)+' read, </span>'+fvStepLink(r.bgn):'')
+        +(r.cut?' &#183; <span class="fvcut">command incomplete in the recording; not copied</span>':'')+'</div>'
+        +'<details class="fvc"><summary>command</summary><pre class="fvcmd">'+esc(r.cmd)+'</pre></details></li>';});
+  var rep=R.some(function(r){return !r.start&&!r.bp;})
+      ?'<div class="fvnote small">Review before running: some of these requests change data.</div><ol class="fvrep">'+items.join('')+'</ol>'
+       +'<div class="fvcopyrow"><button class="xbtn" onclick="return fvCopy(\'fvrepro\')">Copy all</button> <span class="note">complete commands only, in this order</span></div><pre id="fvrepro" hidden>'+esc(copy.join('\n'))+'</pre>'
+      :(items.length?'<ol class="fvrep">'+items.join('')+'</ol>':'')+'<div class="fvmiss">No request or build command was recorded.</div>';   // launch and breakpoints still listed
+  var nrec=R.filter(function(r){return !r.start&&!r.bp;}).length;
+  var v=blk('How to check',AG,has(p.check)?mdx(p.check)+fvLinks(fvChecked(p.check,R.filter(function(r){return r.reqs;}))):miss)
+       +blk('Suggested regression test',AG,has(p.test)?'<div class="fvlbl">AGENT &#183; execution not verified by this report</div>'+mdx(p.test):miss)
+       +blk('Reproduce the bug: as recorded',OB,R.length?'<details class="more fvrd" data-k="fvrep"><summary>Show the '+R.length+' recorded step'+(R.length>1?'s':'')+(nrec?' ('+nrec+' command'+(nrec>1?'s':'')+')':'')+', in order</summary>'+rep+'</details>':rep);
+  return '<div class="fv"><div class="fvnote"><b>Review before applying:</b> the proposed fix and regression test come from the '+A+'. This report does not check whether they are correct.</div>'
+    +q(1,'Understand','Why did the bug happen?',u)+q(2,'Fix','What should I change?',f)+q(3,'Verify','How can I check that the change works?',v)+'</div>';}
 function dtitle(s){var t=s.title||'',k=akind(s),tool=s.tool||'',A=AgT();if(!k)return t;
   if(k==='cmd'){var c=t.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,'');return c?A+' ran: '+c:A+' ran a command';}
   if(tool==='Read')return A+' read: '+t.replace(/^Read /,'');
@@ -394,7 +632,7 @@ function card(st){
   });
   if(st.fin){curKey='fin';var a=an(),oc=D.outcome,fin='';
     anchors.push({g:'end',t:endAt(st,anchors)});h+='<div class="conn gend">&#9632; '+(oc&&oc!=='FINISHED'?(recStopped()?'Recording stopped':'Investigation ended'):isIJ()?'The agent finished its turn':'Program ended &#183; cleaned up')+GMARK('end')+'</div>'+GSLOT('end');
-    var tv=a.trackedValue,seenAt=[];
+    var tv=a.trackedValue,seenAt=[],fvH=isIJ()&&D.conclusion?fixVerify(D.conclusion,st):null;
     if(tv&&tv.name){var key=String(tv.name).split('.').pop();st.pauses.forEach(function(p,pi){(p.vars||[]).forEach(function(v){if(v[0]===tv.name||v[0]===key)seenAt.push([pi,v[0],v[2]]);});});}
     if(oc&&oc!=='FINISHED')fin+='<div class="prose" style="font-weight:600">'+(oc==='STOPPED'?'Stopped in Eclipse':'Ended without the agent finishing it')+'</div>';
     if(a.title)fin+='<div class="prose" style="font-weight:600">'+esc(a.title)+'</div>';
@@ -404,13 +642,14 @@ function card(st){
        +'<span class="k">recorded</span><span>'+(seenAt.length?seenAt.map(function(x){return esc(x[1]+' = '+x[2])+' at pause '+(x[0]+1);}).join('; ')+' <span class="tag obs">OBSERVED</span>':'not read at any pause')+'</span>'
        +(tv.actual!=null?'<span class="k">wrong value</span><span>'+esc(tv.actual)+' &#8212; '+(wrongSeen.length?'seen at pause '+(wrongSeen[0][0]+1)+' <span class="tag obs">OBSERVED</span>':'not seen at any pause; this is the agent&#39;s reading')+'</span>':'')+'</div>';}
     var rc=a.rootCause;if(rc&&(rc.explanation||rc.file))fin+='<h3>Root cause <span class="tag agent">AGENT</span></h3><div class="prose">'+il(rc.explanation||'')+'</div>';
-    var src=a.source;if(src&&src.lines&&src.lines.length)fin+='<div class="sub" style="margin-top:4px">'+esc(String(src.path||'').split('/').pop())+' <span class="tag obs">SOURCE READ BY THE TOOL</span></div><div class="src">'+(function(){var L=src.lines.map(function(l){return String(l).replace(/\t/g,'    ');}),ind=L.filter(function(l){return l.trim();}).reduce(function(m,l){return Math.min(m,l.match(/^ */)[0].length);},99);
+    var src=a.source;if(!fvH&&src&&src.lines&&src.lines.length)fin+='<div class="sub" style="margin-top:4px">'+esc(String(src.path||'').split('/').pop())+' <span class="tag obs">SOURCE READ BY THE TOOL</span></div><div class="src">'+(function(){var L=src.lines.map(function(l){return String(l).replace(/\t/g,'    ');}),ind=L.filter(function(l){return l.trim();}).reduce(function(m,l){return Math.min(m,l.match(/^ */)[0].length);},99);
       return L.map(function(l,j){var n=(src.from||1)+j;return '<div class="'+(n>=src.highlightFrom&&n<=src.highlightTo?'hl':'')+'"><span class="ln">'+n+'</span>'+esc(l.slice(Math.min(ind,l.match(/^ */)[0].length)))+'</div>';}).join('');})()+'</div>';
     else if(a.sourceNote)fin+='<div class="sub">'+esc(a.sourceNote)+'</div>';
     if(a.fix)fin+='<h3>Suggested fix (not applied)</h3><div class="prose">'+il(a.fix)+'</div>';
     if(a.notObserved&&a.notObserved.length)fin+='<h3>Not observed</h3><div class="prose">'+il([].concat(a.notObserved).join(' '))+'</div>';
     if(D.cleanup.length)fin+='<h3>Cleanup</h3><ul class="list">'+D.cleanup.filter(function(c){return !/^Action:/.test(c);}).map(function(c){return '<li>&#10003; '+esc(c)+'</li>';}).join('')+'</ul>';
-    if(D.conclusion)fin+=(a.title?'<details class="more" data-k="md"><summary>The agent\'s full write-up</summary><div class="md">'+md(D.conclusion)+'</div></details>':'<div class="md">'+md(D.conclusion)+'</div>');
+    if(fvH)fin+=fvH+'<details class="more" data-k="md"><summary>The agent\'s full answer</summary><div class="md">'+md(D.conclusion)+'</div></details>';
+    else if(D.conclusion)fin+=(a.title?'<details class="more" data-k="md"><summary>The agent\'s full write-up</summary><div class="md">'+md(D.conclusion)+'</div></details>':'<div class="md">'+md(D.conclusion)+'</div>');
     if(M&&M.live&&M.hasReport)fin+='<div style="margin-top:8px"><button class="xbtn" onclick="return adCall(\'openReport\')">Open report</button></div>';
     var ttl=oc==='STOPPED'?'Stopped':oc&&oc!=='FINISHED'?'Ended':'Conclusion';
     det.fin={t:ttl+(a.title||D.conclusion?' <span class="tag agent">AGENT</span>':''),h:fin};
@@ -421,7 +660,9 @@ function card(st){
   // the live view shows the agent's latest answer as the Conclusion too, saying the investigation is still open.
   else if(isIJ()){var ans=null;st.seen.forEach(function(s){var m=msgOf(s);if(m&&m.claude&&/answer/.test(m.kind)&&st.done(s))ans=s;});
     if(ans){var atxt=(ans.reader||[]).join('\n'),   // the whole answer (its lines are reader lines since v0.3-36)
-      afin='<div class="sub">Answer of the '+agT()+' at '+clk(ans.start)+'. The investigation is still open: a reply to the '+agT()+' in the same conversation continues it.</div><div class="md">'+md(atxt)+'</div>';
+      fvL=fixVerify(atxt,st),
+      afin='<div class="sub">Answer of the '+agT()+' at '+clk(ans.start)+'. The investigation is still open: a reply to the '+agT()+' in the same conversation continues it.</div>'
+        +(fvL?fvL+'<details class="more" data-k="md"><summary>The agent\'s full answer</summary><div class="md">'+md(atxt)+'</div></details>':'<div class="md">'+md(atxt)+'</div>');
       det.fin={t:'Conclusion <span class="tag agent">AGENT</span>',h:afin};
       finCard='<div class="card fin'+(finOpen?'':' shut')+'" id="fin"><h2 class="fh" onclick="finOpen=!finOpen;draw(window.__T);return false;" title="Click to '+(finOpen?'fold':'open')+'"><span class="fold">&#9662;</span>&#10003; Conclusion <span class="tag agent">AGENT</span><span class="at">'+clk(ans.start)+'</span></h2>'+(finOpen?afin:'<div class="sub">'+esc(atxt.split('\n')[0])+'</div>')+'</div>';}}
   st.seen.forEach(function(s){det['s'+s.n]={t:'Step '+s.n+' &#183; '+esc(s.title),h:'<div class="sub">'+esc(s.tool||'')+' &#183; '+clk(s.start)+(st.done(s)?' – '+clk(s.end)+' &#183; '+dur(s.ms):' &#183; no result')+'</div>'+(s.args.purpose?'<h3>Why <span class="tag agent">AGENT</span></h3><div class="prose agenttext">'+esc(s.args.purpose)+'</div>':'')+(st.done(s)&&s.reader.length?'<h3>Result <span class="tag obs">OBSERVED</span></h3><pre>'+esc(s.reader.join('\n'))+'</pre>':'')};});
@@ -433,10 +674,26 @@ function calls(st){var L=st.seen;if(!L.length)return '';
   // running the newest row stays highlighted ("last"). Finished, a report and a replay: no such highlight.
   var live=!!(M&&M.live)&&!st.fin&&!RPL.on;
   return '<table class="c">'+L.map(function(s,k){return callRow(st,s,k,L,cur,live);}).join('')+'</table>';}
+// Requests in the Timeline (Ayan, 6 Dec 00:14, mockup timeline-requests-ShopFlowApplication-v8): a command that sends
+// requests says "sent" with the method, the full URL and its recorded result; the read of a background request's output
+// says whose answer it is. Read from the recorded command only; headers never shown. IntelliJ recordings only.
+function tlChip(out,first){var t=/^HTTP \d{3}$/.test(out)?out+(first?' \u00b7 '+first:''):first||out;if(t.length>60)t=t.slice(0,60)+'\u2026';
+  var bad=/^(HTTP [45]\d\d|failed|no response)/.test(out);return ' <span class="rqr'+(bad?' bad':'')+'">'+esc(t)+'</span>';}
+function tlReqLine(x){return '<span class="fvm fvm'+esc(x.method)+'">'+esc(x.method)+'</span> <code class="rq">'+esc(x.url)+'</code>';}
+function tlReq(st,s,ak){if(!isIJ())return null;
+  if(ak==='cmd'){var cmd=fvArg(s,'command');if(!cmd||!FV_REQ.test(cmd))return null;var it=fvCmdItem(st,s,cmd);if(!it.reqs.length)return null;
+    var more=it.reqs.length-1;
+    return AgT()+' sent '+tlReqLine(it.reqs[0])+(it.loop?' <span class="rqn">repeated in a loop</span>':'')+(more?' <span class="rqn">and '+more+' more request'+(more>1?'s':'')+'</span>':'')
+      +(it.bg?' <span class="rqn">in the background</span>':'')+(it.out==='running'?'':tlChip(it.out,it.first))+(it.bgn?' <span class="rqn">answer read at</span> '+fvStepLink(it.bgn):'');}
+  if(ak==='rd'){var m=fvArg(s,'file_path').match(/tasks[\\\/]([\w-]+)\.output\s*$/);if(!m)return null;
+    var src=st.seen.filter(function(x){return x!==s&&isShell(x)&&fvArg(x,'backgroundTaskId').trim()===m[1];})[0];if(!src)return null;
+    var c=fvArg(src,'command'),q=fvReqs(c);if(!q.reqs.length)return null;var it2=fvCmdItem(st,src,c);if(it2.bgn!==s.n)return null;
+    return AgT()+' read the answer to '+tlReqLine(q.reqs[0])+' '+fvStepLink(src.n)+tlChip(it2.out,it2.first);}
+  return null;}
 function callRow(st,s,k,L,cur,live){
     var mg=msgOf(s);if(mg)return msgRow(st,s,k,L,cur,live,mg);
-    var ak=akind(s);
-    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+ak:''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+esc(dtitle(s))+(ak?' <span class="akl">'+esc(akLabel(ak,s))+'</span>':'')+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}
+    var ak=akind(s),rq=tlReq(st,s,ak);
+    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||esc(dtitle(s)))+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}
 // A session that started after the agent's launch call failed: the recorder's line under the step ("Started 223 s after
 // the launch call from the agent (Claude) timed out."; before v0.3-34 "... after Claude's launch call for it ..."), shown in the Timeline (Ayan, 1 Dec 23:07). What was observed, no conclusion.
 function lateLine(s){var l=(s.reader||[]).filter(function(x){return /^Started (\d+ s after|while) (Claude's launch call|the launch call from the agent)/.test(x);})[0];

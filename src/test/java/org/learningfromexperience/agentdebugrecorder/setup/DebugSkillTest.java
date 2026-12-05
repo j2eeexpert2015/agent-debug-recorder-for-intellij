@@ -121,4 +121,23 @@ class DebugSkillTest {
         assertEquals(5, fresh.launchWaitMinutes, "a project never set up waits 5 minutes for the launch");
         assertEquals(5, fresh.readyWaitMinutes, "and 5 minutes for the program to be ready");
     }
+
+    @Test
+    @DisplayName("U-71 (REC-121): the skill asks for a final answer that can be applied and checked, after the investigation: five headings in order, File.java:line, observed apart from inferred, no claim of applying or running what wasn't")
+    void finalAnswer() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int section = skill.indexOf("## Your final answer");
+        assertTrue(section > 0 && skill.indexOf("## After the debug session has started") < section, "after the debugging guidance");
+        assertTrue(skill.contains("Finish the investigation first. This section only says how to write your final answer; it does not change how you\ndebug."),
+                "never at the cost of the investigation");
+        int cause = skill.indexOf("`## Root cause`"), fix = skill.indexOf("`## Fix`"), test = skill.indexOf("`## Test`"),
+                check = skill.indexOf("`## How to check`"), evidence = skill.indexOf("`## Evidence`");
+        assertTrue(section < cause && cause < fix && fix < test && test < check && check < evidence, "the five headings, in this order");
+        assertTrue(skill.contains("`File.java:line`"));
+        assertTrue(skill.contains("Keep what you observed at runtime apart from what you infer."));
+        assertTrue(skill.contains("do not present a fix as certain"));
+        assertTrue(skill.contains("Say whether you\n  actually ran it."));
+        assertTrue(skill.contains("Do not claim that a fix or test was\napplied, run or verified unless it was."));
+        assertTrue(skill.contains("how to write the final answer"), "the description says when the skill applies");
+    }
 }

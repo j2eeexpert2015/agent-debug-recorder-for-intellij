@@ -1000,4 +1000,273 @@ class ActivityBrowserTest {
             live.close();
         }
     }
+
+    /** An answer written to the debugging skill's headings (REC-121), with an opening line and no test. */
+    private static final String FIX_ANSWER = "I found it: **the tier is never trimmed.**\n\n"
+            + "## Root cause\nThe tier has a trailing space, so `BatchPricingService.java:11` finds no rate.\n\n"
+            + "## Fix\nUse `tier.strip()` before the lookup.\n\nBefore:\n```java\ndouble rate = RATES.get(order.tier());\nreturn total;\n```\n"
+            + "After:\n```java\ndouble rate = RATES.get(order.tier().strip());\nreturn total;\n```\n\n"
+            + "## How to check\nWait for `GET /api/demo/ready`, then send:\n\n```\nPOST http://localhost:8081/api/orders\n{\"tier\": \"GOLD\"}\n```\n\n"
+            + "Then check `GET /api/missing`. CUST-0427 gets 108.00.\n\n"
+            + "## Evidence\n**Pause 1 (`BatchPricingService.java:11`)**\n- `rate` is 0.05 at the pause.";
+
+    private static ActivityStore.Step shell(String command, String result, String status, String at) {
+        return shell(command, null, result, status, at);
+    }
+
+    private static ActivityStore.Step shell(String command, String description, String result, String status, String at) {
+        List<String> d = new ArrayList<>(List.of("Arguments:", "  command: " + command));
+        if (description != null) d.add("  description: " + description);
+        d.addAll(List.of("Result:", "  stdout: " + result, ReportFormat.TECHNICAL_DETAILS, "Tool: Bash"));
+        return new ActivityStore.Step("OTHER", "Shell: " + command, status, d, 500, at, at);
+    }
+
+    /** A request run in the background (no answer in its own step) and the agent's later read of its output. */
+    private static List<ActivityStore.Step> background(String command, String description, String answer, String at, String readAt) {
+        return List.of(new ActivityStore.Step("OTHER", "Shell: " + command, "OK", List.of("Arguments:", "  command: " + command,
+                        "  run_in_background: true", "  description: " + description, "Result:", "  stdout: ", "  backgroundTaskId: bg42",
+                        ReportFormat.TECHNICAL_DETAILS, "Tool: Bash"), 300, at, at),
+                new ActivityStore.Step("OTHER", "Read bg42.output", "OK", List.of("Arguments:", "  file_path: C:\\tmp\\tasks\\bg42.output",
+                        "Result:", "  type: text", "  file: {\"filePath\":\"C:\\\\tmp\\\\tasks\\\\bg42.output\",\"content\":\"" + answer + "\"}",
+                        ReportFormat.TECHNICAL_DETAILS, "Tool: Read"), 80, readAt, readAt));
+    }
+
+    /** A finished IntelliJ recording with the given extra steps, answer and code read at the answer. */
+    private static ActivityStore.Investigation answered(String mode, List<ActivityStore.Step> extra, String answer, String analysis) {
+        ActivityStore.Investigation i = investigation(true);
+        List<ActivityStore.Step> steps = new ArrayList<>(i.steps());
+        steps.addAll(extra);
+        return new ActivityStore.Investigation(i.id(), mode, i.client(), i.request(), i.requestExact(), i.startedAt(), steps, 0,
+                "FINISHED", answer, List.of(), null, i.finishedAt(), i.program(), i.programWhere(), i.lastActivity(), analysis,
+                i.skill(), i.model(), "medium");
+    }
+
+    private static final String SOURCE = "{\"source\":{\"path\":\"demo/BatchPricingService.java\",\"from\":10,\"highlightFrom\":11,"
+            + "\"highlightTo\":11,\"lines\":[\"    double price(Order order) {\",\"        double rate = RATES.get(order.tier());\"]},"
+            + "\"refs\":{\"BatchPricingService.java:11\":\"        double rate = RATES.get(order.tier());\"}}";
+
+    private static Page conclusion(List<String> problems, ActivityStore.Investigation inv) {
+        Page page = page(problems);
+        page.setContent(ActivityApp.report(inv, 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+        page.click(tab("Conclusion"));
+        return page;
+    }
+
+    /** The visible text of block n of the Fix and verify section; folded parts by textContent (all of it). */
+    private static final String BLOCK = "(n) => document.querySelectorAll('.fv .fvp')[n].innerText";
+    private static final String BLOCK_ALL = "(n) => document.querySelectorAll('.fv .fvp')[n].textContent";
+
+    @Test
+    @DisplayName("BR-26 (REC-121): Fix and verify under three questions, in the report and the live view: the agent's opening line; Root cause, where it goes wrong, how the agent knows with the line at each place; the fix's before and after marked; How to check with the requests it names as recorded, the test, then the record folded, one line per command with each request's method, full URL and data and a background request's answer; labels say only what the report knows; links and Copy in the live view only")
+    void fixAndVerify() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> extra = new ArrayList<>(List.of(
+                shell("B=http://localhost:8081; curl -s $B/api/demo/ready", "HTTP 000", "OK", "2026-11-30T17:24:40Z")));
+        extra.addAll(background("curl -s -X POST http://localhost:8081/api/orders -H 'Authorization: Bearer s3cr3t' -d '{\"tier\":\"GOLD\"}'",
+                "Send the order", "{\\\"status\\\":409}\\nHTTP 409\\n", "2026-11-30T17:24:50Z", "2026-11-30T17:24:52Z"));
+        extra.add(shell("grep -rn tier src", "src/A.java:3: tier", "OK", "2026-11-30T17:24:55Z"));
+        Page report = conclusion(problems, answered("RECORDED", extra, FIX_ANSWER, SOURCE));
+        try {
+            String all = (String) report.evaluate("() => document.querySelector('.fv').innerText");
+            int why = all.indexOf("Why did the bug happen?"), what = all.indexOf("What should I change?"),
+                    how = all.indexOf("How can I check that the change works?");
+            assertTrue(why > 0 && why < what && what < how, "the three questions, in order: " + all);
+            assertTrue(all.contains("This report does not check whether they are correct."), "the review note");
+            assertTrue(((String) report.evaluate("() => document.querySelector('.fv .fvlead').innerText")).contains("the tier is never trimmed"),
+                    "the agent's opening line leads");
+            String[] titles = {"ROOT CAUSE", "WHERE IT GOES WRONG", "HOW THE AGENT (CLAUDE) KNOWS", "SUGGESTED FIX", "HOW TO CHECK",
+                    "SUGGESTED REGRESSION TEST", "REPRODUCE THE BUG: AS RECORDED"};
+            for (int n = 0; n < titles.length; n++) {
+                String t = ((String) report.evaluate(BLOCK, n)).toUpperCase();
+                assertTrue(t.startsWith(titles[n]), "block " + n + ": " + t);
+            }
+            String labels = (String) report.evaluate("() => [...document.querySelectorAll('.fv .fvlbl')].map(e => e.innerText).join(' | ')");
+            assertTrue(labels.contains("not verified by this report"), labels);
+            assertFalse(labels.contains("not applied") || labels.contains("not tested") || labels.contains("not run"),
+                    "never a status the report can't know: " + labels);
+            String code = (String) report.evaluate(BLOCK, 1);
+            assertTrue(code.contains("BatchPricingService.java:11") && code.contains("as it was when the agent (Claude) answered"), code);
+            String knows = (String) report.evaluate(BLOCK, 2);
+            assertTrue(knows.contains("0.05") && knows.contains("double rate = RATES.get(order.tier());"),
+                    "the line at the place a pause names: " + knows);
+            assertEquals(List.of("fvdel: double rate = RATES.get(order.tier());", "fvadd: double rate = RATES.get(order.tier().strip());"),
+                    report.evaluate("() => [...document.querySelectorAll('pre.fvdiff span.fvdel, pre.fvdiff span.fvadd')]"
+                            + ".map(e => e.className + ': ' + e.innerText.replace(/^[\\u2212+]/, '').trim())"),
+                    "only the changed line is marked; 'return total;' stays plain");
+            assertTrue(((String) report.evaluate(BLOCK, 5)).contains("didn't give one"), "a missing test is said, never filled in");
+            assertEquals(Boolean.FALSE, report.evaluate("() => document.querySelector('.fv details.fvrd').open"), "the record starts folded");
+            String repro = (String) report.evaluate(BLOCK_ALL, 6);
+            assertTrue(repro.contains("GET http://localhost:8081/api/demo/ready") && repro.contains("$B is http://localhost:8081")
+                    && repro.contains("no response (HTTP 000)"), "the full URL, with $B filled in from the same command: " + repro);
+            assertTrue(repro.contains("Send the order") && repro.contains("POST http://localhost:8081/api/orders")
+                    && repro.contains("body {\"tier\":\"GOLD\"}"), "the agent's description, then the method, URL and data: " + repro);
+            assertTrue(repro.contains("HTTP 409") && repro.contains("{\"status\":409}") && repro.contains("from the background output"),
+                    "a background request's answer, from the agent's read of its output: " + repro);
+            assertTrue(repro.contains("-X POST http://localhost:8081/api/orders"), "the command stays, folded");
+            String lines = (String) report.evaluate("() => [...document.querySelectorAll('.fv .fvreq, .fv .fvbody')].map(e => e.textContent).join(' | ')");
+            assertFalse(lines.contains("s3cr3t") || lines.contains("Authorization"), "headers are never on the request lines: " + lines);
+            String check = (String) report.evaluate(BLOCK_ALL, 4);
+            assertTrue(check.contains("The requests named above, as recorded") && check.contains("GET http://localhost:8081/api/demo/ready")
+                    && check.contains("same data as the request in the recording") && check.contains("HTTP 409"),
+                    "How to check: each request it names, as recorded: " + check);
+            assertTrue(check.contains("/api/missing") && check.contains("Not in the recording."), "a request never made is said: " + check);
+            assertFalse(repro.contains("grep -rn"), "exploring commands are not part of reproducing");
+            assertEquals(0, ((Number) report.evaluate("() => document.querySelectorAll('a.srcl').length")).intValue(),
+                    "the saved report keeps File.java:line as text");
+            assertNothingInjected(report, problems);
+
+            report.setContent(ActivityApp.report(finishedWithTable(), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            report.click(tab("Conclusion"));
+            assertEquals(0, ((Number) report.evaluate("() => document.querySelectorAll('.fv').length")).intValue(),
+                    "an answer without the headings shows as before");
+        } finally {
+            report.close();
+        }
+
+        List<ActivityStore.Step> open = new ArrayList<>(extra);
+        open.add(messageStep(true, FIX_ANSWER, "INFO", "answer, waiting for you"));
+        Page live = liveView(problems, with(open, false));
+        try {
+            live.evaluate("() => { window.__calls = []; window.adAction = function (n, a, b) { window.__calls.push([n, a, b]); return ''; }; }");
+            live.click(tab("Conclusion"));
+            assertEquals(Boolean.TRUE, live.evaluate("() => !!document.querySelector('.fv')"), "while the recording is open, too");
+            live.click(".fv .fvp a.srcl:has-text('BatchPricingService.java:11')");
+            assertEquals(List.of("openSource", "BatchPricingService.java", "11"), live.evaluate("() => window.__calls[0]"));
+            live.click(".fv details.fvrd > summary");
+            live.click(".fv button:has-text('Copy all')");
+            String copied = (String) live.evaluate("() => window.__calls[1][0] + '|' + window.__calls[1][1]");
+            assertTrue(copied.startsWith("copyText|") && copied.contains("-X POST http://localhost:8081/api/orders"), copied);
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
+
+    @Test
+    @DisplayName("BR-27 (REC-121): a cut command is marked and not copied; build and test commands count, exploring does not; a request in a loop and data from a file said as such; a PowerShell command over several lines and an address cut off; evidence as a table; a fix as one block marked // before and // after; a recording with no command; nothing after the program ended; a heading inside a code block or twice keeps the Conclusion as before; Eclipse recordings unchanged")
+    void fixAndVerifyEdges() {
+        List<String> problems = new ArrayList<>();
+        String cut = "curl -s -X POST http://localhost:8081/api/demo/reset; grep -h Mapping src/main/java/very/long/pa... (45 more characters)";
+        List<ActivityStore.Step> extra = List.of(shell(cut, "HTTP 204", "OK", "2026-11-30T17:24:41Z"),
+                shell("mvn -q test -Dtest=BatchPricingServiceTest", "Tests run: 1, Failures: 1", "OK", "2026-11-30T17:24:42Z"),
+                shell("sleep 5", "", "OK", "2026-11-30T17:24:43Z"),
+                shell("for i in 1 2 3; do curl -s http://localhost:8081/api/demo/ready; sleep 1; done", "ready", "OK", "2026-11-30T17:24:44Z"),
+                shell("curl -s -X PUT http://localhost:8081/api/orders/7 -d @order.json", "HTTP 200", "OK", "2026-11-30T17:24:45Z"),
+                new ActivityStore.Step("OTHER", "PowerShell: $r=Invoke-WebRequest -Method Post -Uri http://localhost:8081/api/demo/reset", "OK",
+                        List.of("Arguments:", "  command: $r=Invoke-WebRequest -Method Post -Uri http://localhost:8081/api/demo/reset -UseBasicParsing\n"
+                                        + "(Invoke-WebRequest -Uri http://localhost:8081/api/products -UseBasicParsing).Content\n"
+                                        + "(Invoke-WebRequest -Uri ht... (88 more characters)",
+                                "  description: Reset and read the stock", "Result:", "  stdout: 204", ReportFormat.TECHNICAL_DETAILS, "Tool: PowerShell"),
+                        400, "2026-11-30T17:24:46Z", "2026-11-30T17:24:46Z"),
+                new ActivityStore.Step("STOP", "Program ended: BatchDiscountApp", "OK", List.of("Session: BatchDiscountApp",
+                        ReportFormat.TECHNICAL_DETAILS, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"), 0,
+                        "2026-11-30T17:26:00Z", "2026-11-30T17:26:00Z"),
+                shell("curl -s http://localhost:8081/api/after-the-end", "HTTP 000", "FAILED", "2026-11-30T17:26:10Z"));
+        Page page = conclusion(problems, answered("RECORDED", extra, FIX_ANSWER, null));
+        try {
+            String repro = (String) page.evaluate(BLOCK_ALL, 6);
+            assertTrue(repro.contains("command incomplete in the recording; not copied"), repro);
+            assertTrue(repro.contains("mvn -q test -Dtest=BatchPricingServiceTest") && repro.contains("Tests run: 1, Failures: 1"),
+                    "a test command counts, with its first output line: " + repro);
+            assertFalse(repro.contains("sleep 5"));
+            assertTrue(repro.contains("repeated in a loop"), "a request in a loop says so: " + repro);
+            assertTrue(repro.contains("POST http://localhost:8081/api/demo/reset") && repro.contains("GET http://localhost:8081/api/products"),
+                    "a PowerShell command over several lines: every request in it: " + repro);
+            assertTrue(repro.contains("a further request whose address is cut off in the recording") && !repro.contains("GET ht "),
+                    "an address cut off is said, never shown half: " + repro);
+            assertTrue(repro.contains("PUT http://localhost:8081/api/orders/7") && repro.contains("from order.json (its contents are not in the recording)"),
+                    "data from a file is named, never guessed: " + repro);
+            assertFalse(repro.contains("after-the-end"), "nothing after the program ended reproduces anything");
+            String copy = (String) page.evaluate("() => document.getElementById('fvrepro').textContent");
+            assertFalse(copy.contains("more characters") || copy.contains("demo/reset"), "a cut command is never copied: " + copy);
+            assertTrue(copy.contains("mvn -q test"), copy);
+            assertTrue(((String) page.evaluate(BLOCK, 1)).contains("Not captured"), "no code read: said, not filled in");
+        } finally {
+            page.close();
+        }
+        // Evidence as a table: the lines at its places come in one box after the table, so the table stays whole.
+        String tabled = FIX_ANSWER.replace("**Pause 1 (`BatchPricingService.java:11`)**\n- `rate` is 0.05 at the pause.",
+                "| Place | Value |\n|---|---|\n| `BatchPricingService.java:11` | `rate` is 0.05 |");
+        Page t = conclusion(problems, answered("RECORDED", List.of(), tabled, SOURCE));
+        try {
+            assertEquals(1, ((Number) t.evaluate("() => document.querySelectorAll('.fv .fvp')[2].querySelectorAll('table tr').length - 1")).intValue(),
+                    "the table keeps its row");
+            assertTrue(((String) t.evaluate(BLOCK, 2)).contains("BatchPricingService.java:11  double rate = RATES.get(order.tier());"),
+                    "the line, with its place, after the table");
+        } finally {
+            t.close();
+        }
+        // A fix as one block marked "// before" and "// after", and a recording with no request or build command.
+        String oneBlock = FIX_ANSWER.substring(0, FIX_ANSWER.indexOf("## Fix")) + "## Fix\nIn `BatchPricingService.java:11`:\n\n```java\n// before\n"
+                + "double rate = RATES.get(order.tier());\n\n// after\ndouble rate = RATES.get(order.tier().strip());\n```\n\n"
+                + FIX_ANSWER.substring(FIX_ANSWER.indexOf("## How to check"));
+        Page one = conclusion(problems, answered("RECORDED", List.of(), oneBlock, null));
+        try {
+            assertEquals(List.of("fvdel: double rate = RATES.get(order.tier());", "fvadd: double rate = RATES.get(order.tier().strip());"),
+                    one.evaluate("() => [...document.querySelectorAll('pre.fvdiff span.fvdel, pre.fvdiff span.fvadd')]"
+                            + ".map(e => e.className + ': ' + e.innerText.replace(/^[\\u2212+]/, '').trim())"),
+                    "one block marked before and after: shown as Before and After, the changed line marked");
+            String steps = (String) one.evaluate(BLOCK_ALL, 6);
+            assertTrue(steps.contains("in debug mode from IntelliJ IDEA") && steps.contains("No request or build command was recorded."),
+                    "with no command, the launch is still listed and the missing commands said: " + steps);
+            assertFalse(steps.contains("Copy all") || steps.contains("(0 commands)"), steps);
+        } finally {
+            one.close();
+        }
+        String[] notStructured = {
+                "## Root cause\nThe tier has a trailing space.\n\n```\n## Fix\n```\nNothing else.",
+                "## Root cause\nThe tier has a trailing space.\n\n## Fix\nB.\n\n## Fix\nC."};
+        for (String answer : notStructured) {
+            Page p = conclusion(problems, answered("RECORDED", List.of(), answer, null));
+            try {
+                assertEquals(0, ((Number) p.evaluate("() => document.querySelectorAll('.fv').length")).intValue(), "as before: " + answer);
+                assertTrue(((String) p.evaluate("() => document.body.innerText")).contains("The tier has a trailing space"), "the answer is shown");
+            } finally {
+                p.close();
+            }
+        }
+        // An Eclipse recording opens as one page (no tab bar), so the whole page is checked.
+        Page eclipse = page(problems);
+        eclipse.setContent(ActivityApp.report(answered("NORMAL", List.of(), FIX_ANSWER, SOURCE), 0, ZONE, "Agentic Debugger for Eclipse"));
+        try {
+            assertEquals(0, ((Number) eclipse.evaluate("() => document.querySelectorAll('.fv').length")).intValue(),
+                    "Eclipse recordings keep their Conclusion");
+            assertTrue(((String) eclipse.evaluate("() => document.body.innerText")).contains("trailing space"), "the answer is still shown");
+        } finally {
+            eclipse.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-28 (REC-121): in the Timeline, a command that sends requests says \"sent\" with the method, the full URL, a background note and its recorded result; the read of a background request's output says whose answer it is; other commands, headers and Eclipse recordings as before")
+    void requestsInTimeline() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> extra = new ArrayList<>(List.of(
+                shell("B=http://localhost:8081; curl -s $B/api/demo/ready", "HTTP 000", "OK", "2026-11-30T17:24:40Z")));
+        extra.addAll(background("curl -s -i -X POST http://localhost:8081/api/orders -H 'Authorization: Bearer s3cr3t' -d '{\"tier\":\"GOLD\"}'",
+                "Send the order", "HTTP/1.1 409 \\nContent-Type: application/json\\n\\n{\\\"status\\\":409}\\n", "2026-11-30T17:24:50Z", "2026-11-30T17:24:52Z"));
+        extra.add(shell("grep -rn tier src", "src/A.java:3: tier", "OK", "2026-11-30T17:24:55Z"));
+        String rows = "() => [...document.querySelectorAll('td.n')].map(t => t.parentNode.children[2].innerText.split('\\n')[0]).join(' | ')";
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.report(answered("RECORDED", extra, FIX_ANSWER, SOURCE), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            page.click(tab("Timeline"));
+            String all = (String) page.evaluate(rows);
+            assertTrue(all.contains("sent GET http://localhost:8081/api/demo/ready") && all.contains("no response (HTTP 000)"),
+                    "the full URL ($B filled in) and the result: " + all);
+            assertTrue(all.contains("sent POST http://localhost:8081/api/orders in the background HTTP 409") && all.contains("answer read at #"),
+                    "a background request with the answer the agent read (curl -i: status line, not headers): " + all);
+            assertTrue(all.contains("read the answer to POST http://localhost:8081/api/orders #"), "the read says whose answer it is: " + all);
+            assertTrue(all.contains("ran: grep -rn tier src"), "other commands as before: " + all);
+            assertFalse(all.contains("s3cr3t") || all.contains("bg42.output"), "no header, no temp file name in the titles: " + all);
+            assertTrue(((Number) page.evaluate("() => [...document.querySelectorAll('.akl')].filter(e => e.textContent === 'request').length")).intValue() >= 3,
+                    "labelled as requests");
+            page.setContent(ActivityApp.report(answered("NORMAL", extra, FIX_ANSWER, SOURCE), 0, ZONE, "Agentic Debugger for Eclipse"));
+            assertFalse(((String) page.evaluate("() => document.body.innerText")).contains("sent POST"), "Eclipse recordings unchanged");
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }

@@ -120,6 +120,10 @@ IntelliJ shows *Debugging report written* with **Open report**.
 - **Who did what:** each row has a coloured bar and a label (debugger, breakpoint, logpoint, pause, command, code,
   IntelliJ) and names its source ("Agent (Claude) ran: …", "IntelliJ: …"). Breakpoints are in IntelliJ's red; a
   logpoint says it doesn't pause.
+- **Fix and verify:** the agent's answer, written to the debugging skill's headings, answers three questions: why did
+  the bug happen, what should I change, and how can I check that the change works. The fix and test are the agent's
+  suggestions, not verified by the report; the requests to reproduce the bug are as recorded. In the live view,
+  `File.java:line` opens the file in IntelliJ.
 - **Every step of the agent:** IntelliJ's debugger calls with plain titles ("Set breakpoint ConfirmationService.java:29"),
   their arguments and results, how long each took, shell and PowerShell commands, and the code the agent read with
   Claude Code's own tools. Calls made through IntelliJ's router mode

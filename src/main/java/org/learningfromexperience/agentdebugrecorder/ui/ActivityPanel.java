@@ -29,8 +29,9 @@ import java.nio.file.Path;
  * that isn't showing (tool window hidden, editor tab in the background) does nothing and catches up when shown.
  *
  * <p>The page's buttons reach IntelliJ through {@code window.adAction(name, a, b)} (v0.3-38), a {@link JBCefJSQuery}:
- * "stopRecording" (Stop Recording; "endInvestigation" until v0.3-40), "openReport" (Open report: this investigation's HTML report in the browser)
- * and "copyReportPath". The Eclipse page's other actions (stop and clean up, open a source line) are not offered here.
+ * "stopRecording" (Stop Recording; "endInvestigation" until v0.3-40), "openReport" (Open report: this investigation's HTML report in the browser),
+ * "copyReportPath", and since REC-121 "openSource" (a {@code File.java:line} the agent named, opened in the editor) and
+ * "copyText" (the Fix and verify section's Copy buttons). The Eclipse page's stop and clean up is not offered here.
  * The call does not wait for IntelliJ; the page shows the result with its next update.
  */
 final class ActivityPanel implements Disposable {
@@ -94,7 +95,8 @@ final class ActivityPanel implements Disposable {
     /** One of the page's actions, on the UI thread. Unknown names (the Eclipse page's own) do nothing. */
     private void action(@NotNull String request) {
         if (project.isDisposed()) return;
-        String name = request.split(SEP, -1)[0];
+        String[] parts = request.split(SEP, -1);
+        String name = parts[0];
         RecorderService recorder = RecorderService.getInstance(project);
         switch (name) {
             case "stopRecording" -> recorder.stopRecording();
@@ -105,6 +107,12 @@ final class ActivityPanel implements Disposable {
             case "copyReportPath" -> {
                 Path file = report();
                 if (file != null) CopyPasteManager.getInstance().setContents(new StringSelection(file.toString()));
+            }
+            case "openSource" -> {
+                if (parts.length > 2) SourceOpener.open(project, parts[1], parts[2]);
+            }
+            case "copyText" -> {
+                if (parts.length > 1) CopyPasteManager.getInstance().setContents(new StringSelection(parts[1]));
             }
             default -> { }
         }
