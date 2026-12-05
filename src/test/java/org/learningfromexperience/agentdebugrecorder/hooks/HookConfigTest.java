@@ -32,7 +32,7 @@ class HookConfigTest {
         Map<String, Object> hooks = obj(obj(StrictJson.parse(config)).get("hooks"));
         assertEquals(HookConfig.EVENTS, List.copyOf(hooks.keySet()));
         Map<String, Object> group = obj(arr(hooks.get("PostToolUse")).get(0));
-        assertEquals("^(mcp__idea__.*|Bash)$", group.get("matcher"));
+        assertEquals("^(mcp__idea__.*|Bash|PowerShell|Monitor|Read|Grep|Glob|LSP)$", group.get("matcher"));
         Map<String, Object> hook = obj(arr(group.get("hooks")).get(0));
         assertEquals("http", hook.get("type"));
         assertEquals("http://127.0.0.1:51234/agent-debug-recorder/hook", hook.get("url"));
@@ -48,15 +48,18 @@ class HookConfigTest {
     }
 
     @Test
-    @DisplayName("SET-19: the matcher takes IntelliJ's MCP server's tools (decided 1 Dec 2026) and Claude's shell tool (2 Dec 2026)")
+    @DisplayName("SET-19: the matcher takes IntelliJ's MCP server's tools (decided 1 Dec 2026), Claude's shell tool (2 Dec 2026) and, since REC-114, PowerShell, Monitor, Read, Grep, Glob and LSP")
     void matcherTakesOnlyTheChosenServer() {
         Pattern matcher = Pattern.compile(HookConfig.toolMatcher("idea"));
         assertTrue(matcher.matcher("mcp__idea__xdebug_set_breakpoint").find());
         assertTrue(matcher.matcher("mcp__idea__read_file").find());
         assertFalse(matcher.matcher("mcp__ideax__read_file").find());
         assertFalse(matcher.matcher("mcp__eclipse-debugger__set_breakpoint").find());
-        assertFalse(matcher.matcher("Read").find());
         assertTrue(matcher.matcher("Bash").find(), "shell commands too (v0.3-33)");
+        for (String own : List.of("PowerShell", "Monitor", "Read", "Grep", "Glob", "LSP"))
+            assertTrue(matcher.matcher(own).find(), own + " (REC-114)");
+        for (String not : List.of("Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Agent", "Skill", "TaskCreate", "ReadMcpResourceTool"))
+            assertFalse(matcher.matcher(not).find(), not + " is not recorded");
         assertFalse(matcher.matcher("BashOutput").find(), "only the shell tool itself");
         assertFalse(matcher.matcher("MyBash").find());
         assertFalse(matcher.matcher("mcp__other__mcp__idea__x").find(), "anchored at the start");

@@ -17,7 +17,9 @@ import java.util.regex.Pattern;
  * {@code .claude/skills/intellij-debugging/SKILL.md}. It tells Claude how to start a debug session with IntelliJ's
  * debugger tools and how to wait for a slow launch: after a timeout, check the debugger status every 15 to 20 s for up
  * to N minutes, never launch a second time. N comes from the project's setting (Settings | Tools | Agent Debug
- * Recorder, or the Set Up dialog), {@link #DEFAULT_MINUTES} when never set. Plain Java, text in and text out.
+ * Recorder, or the Set Up dialog), {@link #DEFAULT_MINUTES} when never set. Since REC-116 also how long to wait for the
+ * started program to be ready (M minutes, {@link #DEFAULT_READY_MINUTES} when never set). Plain Java, text in and text
+ * out.
  *
  * <p>Ours or yours: the last line of the file is a marker with a digest of everything above it. A file with the marker
  * and a matching digest is ours, as we wrote it, and may be updated or removed. A file whose digest no longer matches
@@ -25,7 +27,10 @@ import java.util.regex.Pattern;
  */
 public final class DebugSkill {
 
-    public static final int DEFAULT_MINUTES = 3, MIN_MINUTES = 1, MAX_MINUTES = 15;
+    /** Minutes to keep checking for a slow debug launch (5 since REC-116, Ayan 5 Dec 2026 10:07; 3 before). */
+    public static final int DEFAULT_MINUTES = 5, MIN_MINUTES = 1, MAX_MINUTES = 15;
+    /** Minutes to keep checking that the program is ready after the session started (REC-116, Ayan 5 Dec 2026). */
+    public static final int DEFAULT_READY_MINUTES = 5, MIN_READY_MINUTES = 1, MAX_READY_MINUTES = 30;
     public static final boolean DEFAULT_BUILD_FIRST = false;
     public static final boolean DEFAULT_INSTALL = true;
     static final String MARKER_START = "<!-- Written by Agent Debug Recorder for IntelliJ (Set Up Agent Recording). Edits are kept; sha256=";
@@ -60,12 +65,22 @@ public final class DebugSkill {
         return Math.max(MIN_MINUTES, Math.min(MAX_MINUTES, minutes));
     }
 
-    /** The skill for these settings, with its marker. */
+    public static int clampReady(int minutes) {
+        return Math.max(MIN_READY_MINUTES, Math.min(MAX_READY_MINUTES, minutes));
+    }
+
+    /** The skill for these settings, with its marker; the program's ready wait at its default. */
     public static @NotNull String render(int minutes, boolean buildFirst, @NotNull String serverName) {
+        return render(minutes, DEFAULT_READY_MINUTES, buildFirst, serverName);
+    }
+
+    /** The skill for these settings, with its marker. */
+    public static @NotNull String render(int minutes, int readyMinutes, boolean buildFirst, @NotNull String serverName) {
         String body = TEMPLATE
                 .replace("{{BUILD_FIRST}}", buildFirst
                         ? "- Build the project first with `mcp__{{SERVER}}__build_project` and wait for it to finish.\n" : "")
                 .replace("{{SERVER}}", serverName)
+                .replace("{{READY_MINUTES}}", Integer.toString(clampReady(readyMinutes)))
                 .replace("{{MINUTES}}", Integer.toString(clamp(minutes)));
         if (!body.endsWith("\n")) body += "\n";
         return body + MARKER_START + digest(body) + " -->\n";

@@ -44,6 +44,8 @@ final class ClaudeSetupDialog extends DialogWrapper {
     private DebugSkill.Plan skillPlan;
     private final JBCheckBox installSkill = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.skill"));
     private final JBIntSpinner minutes = new JBIntSpinner(DebugSkill.DEFAULT_MINUTES, DebugSkill.MIN_MINUTES, DebugSkill.MAX_MINUTES);
+    private final JBIntSpinner readyMinutes = new JBIntSpinner(DebugSkill.DEFAULT_READY_MINUTES,
+            DebugSkill.MIN_READY_MINUTES, DebugSkill.MAX_READY_MINUTES);
     private final boolean buildFirst;
 
     ClaudeSetupDialog(@NotNull Project project, @NotNull ClaudeSetupService.Preview preview, @NotNull String serverName,
@@ -54,12 +56,16 @@ final class ClaudeSetupDialog extends DialogWrapper {
         this.buildFirst = saved.buildFirst();
         installSkill.setSelected(saved.installSkill());
         minutes.setNumber(saved.launchWaitMinutes());
+        readyMinutes.setNumber(saved.readyWaitMinutes());
         installSkill.addActionListener(e -> {
             minutes.setEnabled(installSkill.isSelected());
+            readyMinutes.setEnabled(installSkill.isSelected());
             refresh();
         });
         minutes.addChangeListener(e -> refresh());
+        readyMinutes.addChangeListener(e -> refresh());
         minutes.setEnabled(installSkill.isSelected());
+        readyMinutes.setEnabled(installSkill.isSelected());
         setTitle(AgentDebugRecorderBundle.message("setup.dialog.title"));
         setOKButtonText(AgentDebugRecorderBundle.message("setup.dialog.ok"));
         server.setText(serverName);
@@ -97,6 +103,8 @@ final class ClaudeSetupDialog extends DialogWrapper {
                 .addComponent(installSkill)
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.minutes"), minutes)
                 .addComponentToRightColumn(wrapped(AgentDebugRecorderBundle.message("setup.dialog.minutes.hint"), true))
+                .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.ready.minutes"), readyMinutes)
+                .addComponentToRightColumn(wrapped(AgentDebugRecorderBundle.message("setup.dialog.ready.minutes.hint"), true))
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.receiver"),
                         new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.receiver.value",
                                 HookProtocol.HOST + ":" + preview.port())))
@@ -128,6 +136,10 @@ final class ClaudeSetupDialog extends DialogWrapper {
         return minutes.getNumber();
     }
 
+    int readyWaitMinutes() {
+        return readyMinutes.getNumber();
+    }
+
     /** What happens with the debugging skill for the choices as made. */
     @NotNull DebugSkill.Plan skillPlan() {
         refresh();
@@ -153,7 +165,7 @@ final class ClaudeSetupDialog extends DialogWrapper {
         }
         plan = ClaudeSetupService.plan(preview, name);
         skillPlan = ClaudeSetupService.skillPlan(preview, installSkill.isSelected(),
-                DebugSkill.render(minutes.getNumber(), buildFirst, name));
+                DebugSkill.render(minutes.getNumber(), readyMinutes.getNumber(), buildFirst, name));
         state.setText(stateText(plan.before()));
         // two files now: say which each line is about (Ayan, 2 Dec 12:48)
         java.util.List<String> all = new java.util.ArrayList<>();

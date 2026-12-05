@@ -196,4 +196,48 @@ class SequencePageTest {
         assertEquals(5_000, m.edges().get(1).thinkingMs(), "1 s before the answer + 4 s after your reply, not your 300 s");
         assertEquals(300_000, ActivityPage.waitingForYouMs(reply), "the 300 s were yours");
     }
+
+    @Test @DisplayName("SQ-U8 REC-115: IntelliJ recordings name who did what and colour it; a gap says the agent was working, from 10 s on that no call was recorded; Eclipse as before")
+    void sqU8() {
+        List<ActivityStore.Step> run = new ArrayList<>();
+        run.add(step("BREAKPOINT", "Set breakpoint: OrderService.java, line 15", "2026-11-28T00:00:01Z", "2026-11-28T00:00:02Z",
+                List.of(), "Tool: xdebug_set_breakpoint"));
+        run.add(step("BREAKPOINT", "Set breakpoint: OrderService.java, line 20", "2026-11-28T00:00:07Z", "2026-11-28T00:00:08Z",
+                List.of("  suspendPolicy: NONE"), "Tool: xdebug_set_breakpoint"));
+        run.add(step("OTHER", "PowerShell: mvn -q test", "2026-11-28T00:00:09Z", "2026-11-28T00:00:11Z", List.of(),
+                "Tool: PowerShell", AGENT_HOOK));
+        run.add(step("OTHER", "Read OrderService.java", "2026-11-28T00:00:29Z", "2026-11-28T00:00:30Z", List.of(), "Tool: Read", AGENT_HOOK));
+        run.add(step("STOP", "Program ended: App", "2026-11-28T00:00:31Z", "2026-11-28T00:00:31Z", List.of("Session: App"), OBSERVED));
+        ActivityStore.Investigation recorded = new ActivityStore.Investigation("inv-sq", "RECORDED", "Claude Code (hooks)", "Why 120.00?",
+                true, "2026-11-28T00:00:00Z", run, 0, null, null, List.of(), null, null, ActivityStore.PROGRAM_RUNNING, null,
+                "2026-11-28T00:00:31Z", null, null, null, null);
+        String html = SequencePage.live(recorded);
+        assertTrue(html.contains("sqev x ak ak-bp") && html.contains("&#9679; breakpoint"), "a breakpoint in IntelliJ red, with its label");
+        assertTrue(html.contains("ak ak-lp") && html.contains("Set logpoint: OrderService.java, line 20 (doesn&#39;t pause)"),
+                "a logpoint says it doesn't pause");
+        assertTrue(html.contains("ak ak-cmd") && html.contains("Agent (Claude) ran: mvn -q test"), "the agent's command, named");
+        assertTrue(html.contains("ak ak-rd") && html.contains("Agent (Claude) read: OrderService.java"));
+        assertTrue(html.contains("ak ak-ob") && html.contains("IntelliJ: Program ended: App"), "what IntelliJ did, named");
+        assertTrue(html.contains("Agent (Claude) working · 5"), "a short gap: working, nothing more claimed");
+        assertTrue(html.contains("Agent (Claude) working, no recorded call · 18"), "10 s or more: no call of the agent was recorded");
+        assertFalse(html.contains("Agent thinking"), "IntelliJ recordings don't claim thinking");
+
+        // ShopFlow-v4: the agent's readiness loop ran on past IntelliJ's "Debug session started"; the gap after it starts
+        // when the loop ended (1:40), not at the observed step (1:00).
+        List<ActivityStore.Step> overlap = List.of(
+                step("OTHER", "PowerShell: Invoke-WebRequest http://localhost:8081/api/demo/ready", "2026-11-28T00:00:40Z",
+                        "2026-11-28T00:01:40Z", List.of(), "Tool: PowerShell", AGENT_HOOK),
+                step("LAUNCH", "Debug session started: ShopFlow", "2026-11-28T00:01:00Z", "2026-11-28T00:01:00Z", List.of(), OBSERVED),
+                step("INSPECT", "Check the debugger status", "2026-11-28T00:01:45Z", "2026-11-28T00:01:46Z", List.of(),
+                        "Tool: xdebug_get_debugger_status"));
+        String o = SequencePage.live(new ActivityStore.Investigation("inv-sq", "RECORDED", "Claude Code (hooks)", "Why?", true,
+                "2026-11-28T00:00:00Z", overlap, 0, null, null, List.of(), null, null, ActivityStore.PROGRAM_RUNNING, null,
+                "2026-11-28T00:01:46Z", null, null, null, null));
+        assertTrue(o.contains("Agent (Claude) working · 5"), "5 s after the command ended: " + o);
+        assertFalse(o.contains("no recorded call · 45"), "not from the observed step, while the command was still running");
+
+        String eclipse = SequencePage.live(inv(RUN, false, null));
+        assertFalse(eclipse.contains(" ak ak-") || eclipse.contains("class=\"akl\""), "Eclipse recordings keep their look");
+        assertTrue(eclipse.contains("Agent thinking"), eclipse);
+    }
 }

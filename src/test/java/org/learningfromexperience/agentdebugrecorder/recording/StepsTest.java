@@ -387,4 +387,35 @@ class StepsTest {
     private static String title(String tool, Map<String, Object> input) {
         return Steps.toolTitle(ToolName.of("mcp__idea__" + tool), input);
     }
+
+    @Test
+    @DisplayName("U-68 (REC-114): titles for Claude Code's other own tools: PowerShell and Monitor commands, Read, Grep, Glob; unknown inputs fall back to the tool and its arguments; long output is cut")
+    void agentOwnTools() {
+        assertEquals("PowerShell: Invoke-WebRequest http://localhost:8081/api/demo/ready -UseBasicParsing",
+                Steps.toolTitle(ToolName.of("PowerShell"), java.util.Map.of("command",
+                        "Invoke-WebRequest http://localhost:8081/api/demo/ready\n  -UseBasicParsing")));
+        assertEquals("PowerShell command", Steps.toolTitle(ToolName.of("PowerShell"), java.util.Map.of()));
+        String longOne = "for ($i = 0; $i -lt 150; $i++) { try { $r = Invoke-WebRequest http://localhost:8081/api/demo/ready } catch { } }";
+        String title = Steps.toolTitle(ToolName.of("PowerShell"), java.util.Map.of("command", longOne));
+        assertTrue(title.startsWith("PowerShell: for ($i = 0;") && title.endsWith("\u2026") && title.length() <= 102, title);
+        assertEquals("Monitor: tail -f app.log", Steps.toolTitle(ToolName.of("Monitor"), java.util.Map.of("command", "tail -f app.log")));
+        assertTrue(Steps.toolTitle(ToolName.of("Monitor"), java.util.Map.of("url", "ws://x")).startsWith("Monitor"),
+                "no command: the tool and its arguments");
+        assertEquals("Read OrderService.java", Steps.toolTitle(ToolName.of("Read"),
+                java.util.Map.of("file_path", "C:\\work\\shopflow\\OrderService.java")));
+        assertEquals("Search for Idempotency-Key in **/*.java", Steps.toolTitle(ToolName.of("Grep"),
+                java.util.Map.of("pattern", "Idempotency-Key", "glob", "**/*.java")));
+        assertEquals("Search for placeOrder in checkout", Steps.toolTitle(ToolName.of("Grep"),
+                java.util.Map.of("pattern", "placeOrder", "path", "/work/shopflow/checkout")));
+        assertEquals("Find files src/**/*.properties", Steps.toolTitle(ToolName.of("Glob"), java.util.Map.of("pattern", "src/**/*.properties")));
+        assertTrue(Steps.toolTitle(ToolName.of("LSP"), java.util.Map.of("operation", "findReferences")).startsWith("LSP"));
+        for (String own : java.util.List.of("PowerShell", "Monitor", "Read", "Grep", "Glob", "LSP"))
+            assertEquals(org.learningfromexperience.agentdebug.report.ReportEvent.StepKind.OTHER,
+                    Steps.kind(own, java.util.Map.of("command", "start the app")), own + " is the agent's own work, not a debugger step");
+
+        // A command's long multi-line output is cut after about 3,000 characters, not kept whole.
+        java.util.List<String> lines = Steps.resultLines("{\"stdout\": \"" + "line\\n".repeat(2000) + "\"}");
+        assertTrue(lines.contains("    ... (more lines not shown)"), lines.toString().substring(0, 200));
+        assertTrue(lines.size() < 1000, "cut: " + lines.size() + " lines");
+    }
 }

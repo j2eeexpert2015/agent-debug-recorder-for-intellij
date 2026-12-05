@@ -542,6 +542,18 @@ main{padding-top:4px!important}
 #tc{margin-top:0!important}
 #tc.folded>#tcb{display:none}
 #tcb table.c td{font-size:var(--f-small)}
+/* REC-115: who did what (IntelliJ recordings). A bar on the row's left edge and a label; the current, live and last row
+   keep their own bar (rules below win by order). Breakpoints in IntelliJ's red: set solid, logpoint dashed, removed pale.
+   Dark is the default; body.light overrides. */
+table.c tr.ak>td:first-child{padding-left:8px;box-shadow:inset 4px 0 0 var(--akc,transparent)}
+table.c tr.ak.ak-lp>td:first-child{box-shadow:none;border-left:4px dashed var(--akc);padding-left:4px}
+.akl{display:inline-block;font:600 var(--f-tag)/1.6 var(--sans);padding:0 5px;border-radius:4px;margin-left:4px;white-space:nowrap;
+  color:var(--akt,var(--akc));background:color-mix(in srgb,var(--akc) 16%,transparent)}
+.ak-dbg{--akc:#60a5fa}.ak-bp,.ak-lp{--akc:#f07b86}.ak-bpx{--akc:#8b4a52;--akt:#fda4af}.ak-ps{--akc:var(--warn)}
+.ak-cmd{--akc:#fbbf24;--akt:#fde68a}.ak-rd{--akc:#2dd4bf;--akt:#99f6e4}.ak-ob{--akc:#94a3b8}
+body.light .ak-dbg{--akc:#2563eb}body.light .ak-bp,body.light .ak-lp{--akc:#e55765;--akt:#b42335}
+body.light .ak-bpx{--akc:#f4a3ab;--akt:#b42335}body.light .ak-cmd{--akc:#d97706;--akt:#92400e}
+body.light .ak-rd{--akc:#0d9488;--akt:#115e59}body.light .ak-ob{--akc:#64748b;--akt:#475569}
 #tcb tr.cur td{background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
 #tcb tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
 /* Conclusion closed: it glows so it catches the eye */

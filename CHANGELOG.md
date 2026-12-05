@@ -4,6 +4,27 @@
 
 ## [Unreleased]
 
+### Added
+
+- How long the agent waits for the started program to be ready (for example a web application starting in debug
+  mode), in Settings > Tools > Agent Debug Recorder and in Set Up: 5 minutes by default. The debugging skill tells the
+  agent to check the readiness you name, never with a fixed sleep; a time limit in your prompt takes its place
+
+- The recording also shows the agent's PowerShell and Monitor commands and the code it reads with Claude Code's own
+  tools (Read, Grep, Glob, LSP). Run Set Up Agent Recording again once to add them to the hooks
+
+- Who did what, in colour: each row in the Timeline and the Runtime sequence list has a coloured bar and a label
+  (debugger, breakpoint, logpoint, removed, pause, command, code, IntelliJ) and a title that names its source
+  ("Agent (Claude) ran: …", "IntelliJ: …"). Breakpoints in IntelliJ's red; a logpoint says it doesn't pause. A gap
+  between calls reads "Agent (Claude) working" (from 10 s on: "no recorded call"), and the call log says what filled
+  it: the agent's own commands, or no recorded call. Only what was recorded is shown
+
+### Changed
+
+- A command's long output is cut in the report, as other long results already are
+- The agent waits up to 5 minutes for a slow debug launch by default (was 3). Run Set Up Agent Recording again (or
+  change a minute value in Settings) to update an installed debugging skill
+
 ## [0.4.3] - 2026-12-05
 
 ### Fixed

@@ -158,7 +158,37 @@ function fresh(st,i){return i===st.seen.length-1&&st.idle<GLOW_MS;}
 // page's own (it redraws every second); no progress is made up: IntelliJ reports none for a build here.
 // The agent's shell tool (Claude Code's Bash) (Agent Debug Recorder for IntelliJ v0.3-33, Ayan 2 Dec 13:10): its calls are steps
 // titled "Shell: <command>"; they are not MCP messages, so they are not in the call log or the diagram's message flow.
-function isShell(s){return /^Shell(: | command$)/.test(s.title);}
+// REC-114 (Ayan, 5 Dec 2026): PowerShell and Monitor commands too ("PowerShell: ...", "Monitor: ..."), and the agent's
+// other own tools (Read, Grep, Glob, LSP; the names Claude Code gives them, as in HookConfig.AGENT_TOOLS): its own work
+// outside the debugger, never an MCP message.
+var OWN_TOOLS=/^(Bash|PowerShell|Monitor|Read|Grep|Glob|LSP)$/;
+function isShell(s){return /^(Shell|PowerShell|Monitor)(: | command$)/.test(s.title);}
+function isLocal(s){return !!s&&(isShell(s)||OWN_TOOLS.test(s.tool||''));}
+// REC-115 (Ayan, 5 Dec 2026): who did what, for IntelliJ recordings. A kind per step, shown as a coloured left bar and a
+// label (colour is never the only cue), and a title that names its source. Breakpoints in IntelliJ's red (Ayan, option A):
+// set, logpoint (doesn't pause; dashed), removed (pale). Only what was recorded. ActivityKinds.java does the same for the
+// Runtime sequence list; keep both alike.
+var AK_READ=/^(Read|Grep|Glob|LSP|read_file|search_text|search_file|search_in_files_by_text|find_files_by_name_keyword|get_file_text_by_path|list_directory_tree|get_file_problems)$/;
+function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.tool||'',src=String(s.args&&s.args.Source||'');
+  if(/^When the agent/.test(t))return '';
+  if(s.kind==='STOP'&&s.cls)return 'ps';
+  if(/breakpoint/.test(tool)){if(/remove/.test(tool))return 'bpx';if(/list/.test(tool))return 'dbg';
+    return (s.reader||[]).some(function(l){return /^\s*(suspendPolicy: NONE|logExpression: )/.test(l);})?'lp':'bp';}
+  if(s.kind==='BREAKPOINT'&&/^Breakpoint /.test(t))return /^Breakpoint removed/.test(t)?'bpx':/\(doesn't pause\)/.test(t)?'lp':'bp';
+  if(isShell(s))return 'cmd';
+  if(AK_READ.test(tool))return 'rd';
+  if(/observed by/.test(src))return 'ob';
+  return tool?'dbg':'';}
+function akLabel(k,s){return {dbg:/^xdebug_/.test(s.tool||'')?'debugger':'IntelliJ tool',bp:'\u25CF breakpoint',lp:'\u25CB logpoint',bpx:'\u25CF removed',ps:'pause',cmd:'command',rd:'code',ob:'IntelliJ'}[k]||'';}
+function dtitle(s){var t=s.title||'',k=akind(s),tool=s.tool||'',A=AgT();if(!k)return t;
+  if(k==='cmd'){var c=t.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,'');return c?A+' ran: '+c:A+' ran a command';}
+  if(tool==='Read')return A+' read: '+t.replace(/^Read /,'');
+  if(tool==='Grep')return A+' searched: '+t.replace(/^Search for /,'');
+  if(tool==='Glob')return A+' found files: '+t.replace(/^Find files /,'');
+  if(tool==='LSP')return A+' used the language server: '+t.replace(/^LSP ?/,'');
+  if(k==='lp'&&/^Set breakpoint/.test(t))return t.replace(/^Set breakpoint/,'Set logpoint')+(/\(doesn't pause\)/.test(t)?'':" (doesn't pause)");
+  if(k==='ob'&&!/^IntelliJ\b/.test(t))return 'IntelliJ: '+t;
+  return t;}
 var ACT_RX=/^(IntelliJ launch: |Build before launch: |Project build|Indexing \(IntelliJ)/;
 function actKind(s){return !ACT_RX.test(s.title)?'':/^IntelliJ launch/.test(s.title)?'launch':/^Indexing/.test(s.title)?'indexing':'build';}
 function launchNow(st){var L=st.seen,T=st.T,call=null,i;
@@ -209,8 +239,10 @@ function nowLine(st){
   if(isIJ()){var lnow=launchNow(st);if(lnow)return lnow;}
   var c=st.cur;
   if(c){
-    if(isShell(c))return {c:'work',chip:'SHELL',live:1,what:AgT()+' is running a command: '+c.title.replace(/^Shell: /,''),
+    if(isShell(c))return {c:'work',chip:'SHELL',live:1,what:AgT()+' is running a command: '+c.title.replace(/^(Shell|PowerShell|Monitor): /,''),
       why:'Running for '+dur(st.T-c.start)+(st.program==='paused'?' \u00b7 the program is paused at '+st.where:'')+'. Shell commands run outside the debugger.'};
+    if(isLocal(c))return {c:'work',chip:'AGENT',live:1,what:AgT()+' is working outside the debugger: '+c.title,
+      why:'For '+dur(st.T-c.start)+(st.program==='paused'?' \u00b7 the program is paused at '+st.where:'')+'.'};
     if(c.kind==='STOP')return {c:'wait',chip:'WAITING',live:1,what:st.pauses.length?'Program running, waiting for the next pause':'Program running, waiting for the first pause',
       why:'It pauses when the code reaches a breakpoint ('+bpl+'). Waiting '+dur(st.T-c.start)+'.'};
     if(c.kind==='BREAKPOINT')return {c:'work',chip:'SETTING UP',live:1,what:c.title,why:c.args.purpose?'Why: '+c.args.purpose:''};
@@ -403,7 +435,8 @@ function calls(st){var L=st.seen;if(!L.length)return '';
   return '<table class="c">'+L.map(function(s,k){return callRow(st,s,k,L,cur,live);}).join('')+'</table>';}
 function callRow(st,s,k,L,cur,live){
     var mg=msgOf(s);if(mg)return msgRow(st,s,k,L,cur,live,mg);
-    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+esc(s.title)+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}
+    var ak=akind(s);
+    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+ak:''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+esc(dtitle(s))+(ak?' <span class="akl">'+esc(akLabel(ak,s))+'</span>':'')+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}
 // A session that started after the agent's launch call failed: the recorder's line under the step ("Started 223 s after
 // the launch call from the agent (Claude) timed out."; before v0.3-34 "... after Claude's launch call for it ..."), shown in the Timeline (Ayan, 1 Dec 23:07). What was observed, no conclusion.
 function lateLine(s){var l=(s.reader||[]).filter(function(x){return /^Started (\d+ s after|while) (Claude's launch call|the launch call from the agent)/.test(x);})[0];
@@ -455,8 +488,9 @@ function setTl(m){tlMode=m;draw(window.__T);return false;}
 // ---------- render ----------
 var LAYOUT='__LAYOUT__',rightTab='seq';
 function toolOf(s){return s.tool||(s.kind==='INSPECT'?'expand_frame_variable':s.kind==='CLEANUP'?'finish_debug_investigation':'');}
-function parts(st){var c=st.cur,P={};if(c&&isShell(c))c=null;   // a shell command is the agent's own work, not a message
-  if(st.fin)P.agent=['Finished','',''];else if(st.cur&&isShell(st.cur))P.agent=['Running a command','busy',dur(st.T-st.cur.start)];else if(c)P.agent=['Waiting for response','busy',dur(st.T-c.start)];
+function parts(st){var c=st.cur,P={};if(c&&isLocal(c))c=null;   // a shell command or another own tool is the agent's own work, not a message
+  if(st.fin)P.agent=['Finished','',''];else if(st.cur&&isShell(st.cur))P.agent=['Running a command','busy',dur(st.T-st.cur.start)];
+  else if(st.cur&&isLocal(st.cur))P.agent=['Working outside the debugger','busy',dur(st.T-st.cur.start)];else if(c)P.agent=['Waiting for response','busy',dur(st.T-c.start)];
   else if(st.seen.length)P.agent=st.idle<1500?['Response received','','']:['Idle · no request','busy',dur(st.idle)];else P.agent=['Starting','',''];
   P.mcp=c&&!st.fin?['Forwarding '+toolOf(c),'busy','']:['Ready','',''];
   P.plugin=c&&!st.fin?(c.kind==='STOP'?['Waiting for a stop','busy',dur(st.T-c.start)]:['Processing '+toolOf(c),'busy',dur(st.T-c.start)]):['Ready','',''];
@@ -475,7 +509,7 @@ function rows(st){var R=[],S=D.steps,mm=D.model||{};
   if(mm.id&&!isIJ()){var ba=[];['mode','skill','model','effort'].forEach(function(x){if(mm[x])ba.push(x+': '+mm[x]);});if(mm.request)ba.push('request: '+mm.request);
     R.push({si:-1,at:-0.5,k:'req',dir:'&#8594;',kl:'Request',m:'begin_debug_investigation',route:'MCP client → MCP server → Eclipse plugin',src:'<span class="tag obs">OBSERVED</span> <span class="tag agent">FROM THE AGENT: request, skill, model, effort</span>',body:ba.join('\n'),d:''});
     R.push({si:-1,at:-0.25,k:'res',dir:'&#8592;',kl:'Response',m:'begin_debug_investigation',route:'Eclipse plugin → MCP server → MCP client',src:'<span class="tag obs">OBSERVED</span>',body:'investigationId: '+mm.id,d:''});}
-  S.forEach(function(s,k){if(s.start>st.T||msgOf(s)||isShell(s))return;var tool=toolOf(s),args=s.args,a=[];
+  S.forEach(function(s,k){if(s.start>st.T||msgOf(s)||isLocal(s))return;var tool=toolOf(s),args=s.args,a=[];
     Object.keys(args).forEach(function(x){if(x!=='Tool'&&x!=='Result')a.push(x+': '+args[x]);});
     var ag=Object.keys(args).filter(function(x){return ['purpose','title','rootCause','fix','notObserved'].indexOf(x)>=0;});
     R.push({si:k,at:s.start,k:'req',dir:'&#8594;',kl:'Request',m:tool,route:'MCP client → MCP server → Eclipse plugin',src:'<span class="tag obs">OBSERVED</span>'+(ag.length?' <span class="tag agent">FROM THE AGENT: '+ag.join(', ')+'</span>':''),body:a.join('\n')||'(no arguments recorded)',d:''});
@@ -485,8 +519,19 @@ function rows(st){var R=[],S=D.steps,mm=D.model||{};
       R.push({si:k,at:s.end,k:'res',dir:'&#8592;',kl:'Response',m:tool,route:'Eclipse plugin → MCP server → MCP client',src:'<span class="tag obs">OBSERVED</span>',body:(s.reader||[]).join('\n')||(args.Result||'OK'),d:dur(s.ms)});
       if(s.kind==='CLEANUP')R.push({si:k,at:s.end,k:'evt',dir:'&#8226;',kl:'Debugger event',m:'Cleanup',route:'Eclipse plugin → Target VM',src:'<span class="tag obs">OBSERVED</span>',body:D.cleanup.join('\n'),d:''});}
     else if(st.cur!==s)R.push({si:k,at:(S[k+1]?S[k+1].start:st.T)-1,k:'nr',dir:'&#215;',kl:'No response',m:tool,route:'Eclipse plugin → MCP server → MCP client',src:'<span class="tag obs">OBSERVED</span>',body:'This call never returned a result. A later call started while it was open.',d:''});
-    var nx=S[k+1],gapEnd=nx?Math.min(nx.start,st.T):st.T;
-    if(st.done(s)&&(!nx||nx.start>s.end)&&gapEnd-s.end>=3000&&!(st.fin&&!nx))R.push({si:k,at:s.end+1,k:'idle',dir:'&#8230;',kl:'Idle',m:'no request from the agent',route:'MCP client',src:'<span class="tag meas">MEASURED</span>',body:'No request for '+dur(gapEnd-s.end)+'.',d:dur(gapEnd-s.end)});});
+    // REC-115: in IntelliJ recordings the gap runs to the next step that is not the agent's own work, and says what
+    // filled it: the agent's recorded commands and reads ("Meanwhile, outside the debugger"), or that no call of the agent
+    // was recorded. Eclipse recordings keep "Idle".
+    var j=k+1;if(isIJ())while(S[j]&&isLocal(S[j]))j++;
+    // A gap starts when the last earlier work ended, not the previous step: the agent's command can run on past later
+    // steps (ShopFlow-v4: the readiness loop until 6:39, past "Debug session started" at 5:30). IntelliJ only.
+    var from=s.end;if(isIJ())for(var q=0;q<k;q++){var e=S[q].end==null?(st.fin?null:st.T):Math.min(S[q].end,st.T);if(e!=null&&S[q].start<=st.T&&e>from)from=e;}
+    var nx=S[j],gapEnd=nx?Math.min(nx.start,st.T):st.T,own=isIJ()?S.slice(k+1,j).filter(function(x){return x.start<=st.T;}):[];
+    if(st.done(s)&&(!nx||nx.start>from)&&gapEnd-from>=3000&&!(st.fin&&!nx)){
+      if(!isIJ())R.push({si:k,at:s.end+1,k:'idle',dir:'&#8230;',kl:'Idle',m:'no request from the agent',route:'MCP client',src:'<span class="tag meas">MEASURED</span>',body:'No request for '+dur(gapEnd-s.end)+'.',d:dur(gapEnd-s.end)});
+      else if(own.length)R.push({si:k,at:from+1,k:'idle',dir:'&#8230;',kl:'Meanwhile',m:'outside the debugger',route:'MCP client',src:'<span class="tag obs">OBSERVED</span>',
+        body:'The '+agT()+' ran '+own.length+' '+(own.every(isShell)?'command':'call')+(own.length>1?'s':'')+' of its own:\n'+own.map(function(x){return '\u2022 '+dtitle(x).replace(/^Agent( \([^)]*\))? /,'')+(x.end!=null?' ('+dur(x.end-x.start)+')':' (running)');}).join('\n'),d:dur(gapEnd-from)});
+      else R.push({si:k,at:from+1,k:'idle',dir:'&#8230;',kl:'No request',m:'the '+agT()+' was working, no recorded call',route:'MCP client',src:'<span class="tag meas">MEASURED</span>',body:'No request and no recorded call of the '+agT()+' for '+dur(gapEnd-from)+'.',d:dur(gapEnd-from)});}});
   R.forEach(function(r){r.route=hostText(r.route);});R.sort(function(a,b){return a.at-b.at;});return R;}
 var seenRows=0;
 function clk10(ms){ms=Math.max(0,ms);var s=ms/1000,m=Math.floor(s/60);s-=m*60;return m+':'+(s<10?'0':'')+s.toFixed(1);}
