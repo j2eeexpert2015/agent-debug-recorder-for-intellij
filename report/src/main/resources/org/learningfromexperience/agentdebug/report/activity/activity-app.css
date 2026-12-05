@@ -917,3 +917,47 @@ tr.cv.glow .msg{border-width:2px;border-color:var(--cvc);animation:cvglow 1.6s e
  50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--cvc) 38%,transparent),0 0 24px color-mix(in srgb,var(--cvc) 70%,transparent)}}
 tr.cv .gdot{width:9px;height:9px;border-radius:50%;background:var(--cvc);animation:ldot 1.6s ease-in-out infinite;animation-delay:var(--ph16,0ms)}
 body.still tr.cv.glow .msg,body.still tr.cv .gdot{animation:none}
+/* REC-121 Fix and verify (IntelliJ recordings): three questions, Understand, Fix, Verify. Review notes are calm amber,
+   never red: a review note, not an alarm. Dark is the default; body.light overrides through the variables. */
+.fv{margin-top:4px}
+.fvnote{border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);border-radius:6px;padding:8px 12px;margin:6px 0 12px}
+.fvnote.small{font-size:var(--f-small);padding:4px 10px;margin:4px 0 8px}
+.fvq{border:1px solid var(--line2);border-radius:10px;padding:10px 12px 2px;margin:0 0 14px;background:color-mix(in srgb,var(--accent) 4%,transparent)}
+.fvqh{display:flex;align-items:center;gap:8px;margin:0 0 8px;flex-wrap:wrap}
+.fvqh h2{margin:0;font-size:var(--f-h);font-weight:700}
+.fvk{font:700 var(--f-tag)/1.6 var(--sans);letter-spacing:.8px;text-transform:uppercase;color:var(--accent)}
+.fvn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--onc);font-size:var(--f-small);font-weight:700}
+.fvp{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 10px;background:var(--panel)}
+.fvp h3{margin:0 0 6px;font-size:var(--f-body);display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.fvlbl{display:inline-block;color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);border-radius:4px;padding:1px 8px;font-size:var(--f-small);margin:2px 0 6px}
+.fvmiss{color:var(--muted);font-style:italic}
+.fvw{text-transform:none;font-family:var(--mono);font-weight:600;letter-spacing:0}
+.fvsub{margin:6px 0 10px}.fvsub h4{margin:0 0 4px;font-size:var(--f-small);font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;display:flex;align-items:center;gap:4px}
+.fv .note{font-size:var(--f-small);color:var(--muted);margin:4px 0}
+ol.fvrep{margin:4px 0;padding-left:22px}ol.fvrep li{margin:0 0 8px}
+pre.fvcmd{margin:2px 0;white-space:pre-wrap;word-break:break-all}
+.fvlead{font-size:var(--f-body);margin:0 0 10px;padding:6px 12px;border-left:3px solid var(--accent)}.fvlead .md p{margin:2px 0}
+.fv .md :not(pre)>code{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--text)}
+pre.fvdiff{padding:6px 0;border-radius:6px;border:1px solid var(--line);overflow-x:auto;margin:4px 0 10px}
+pre.fvdiff.del{border-left:4px solid var(--bad)}pre.fvdiff.add{border-left:4px solid var(--ok)}
+pre.fvdiff>span{display:block;padding:0 10px;white-space:pre}
+pre.fvdiff .fvdel{background:color-mix(in srgb,var(--bad) 18%,transparent)}pre.fvdiff .fvadd{background:color-mix(in srgb,var(--ok) 18%,transparent)}
+pre.fvdiff .fvmk{display:inline-block;width:1.4em;color:var(--muted);user-select:none}
+pre.fvdiff .fvdel .fvmk{color:var(--bad)}pre.fvdiff .fvadd .fvmk{color:var(--ok)}
+.fvwhat{font-weight:600}details.fvc summary{font-size:var(--f-small);color:var(--muted);cursor:pointer}
+.fvout{font-size:var(--f-small);color:var(--muted)}.fvfirst{font-family:var(--mono)}
+.fvcut{color:var(--warn)}
+.fvreq{margin:2px 0;font-size:var(--f-small)}.fvreq code,.fvbody code{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 5px;word-break:break-all;color:var(--text)}
+.fvm{display:inline-block;min-width:3.4em;text-align:center;font:700 11px/1.5 var(--mono);border-radius:3px;padding:0 4px;color:var(--onc);background:var(--muted)}
+.fvmGET{background:var(--accent)}.fvmPOST{background:var(--ok)}.fvmPUT,.fvmPATCH{background:var(--warn)}.fvmDELETE{background:var(--bad)}
+.fvbody{margin:2px 0 2px 3.9em;font-size:var(--f-small)}.fvbl{font:700 11px var(--mono);color:var(--muted);margin-right:4px}
+.fvsamedata{font-size:var(--f-small);color:var(--ok);margin:2px 0}.fvdiffer{font-size:var(--f-small);color:var(--warn);margin:2px 0}
+ol.fvchk{margin:4px 0;padding-left:22px}ol.fvchk li{margin:0 0 8px}
+code.rq{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 4px;word-break:break-all}
+.rqn{color:var(--muted);font-size:var(--f-small)}
+.rqr{font-family:var(--mono);font-size:var(--f-small);border-radius:3px;padding:0 5px;border:1px solid var(--ok);color:var(--ok)}.rqr.bad{border-color:var(--bad);color:var(--bad)}
+.fvcopyrow{margin:4px 0 8px}
+a.fvstep{font:var(--f-small)/1 var(--mono);color:var(--accent);text-decoration:none}
+a.srcl{color:var(--accent);text-decoration:none;border-bottom:1px dashed var(--accent);font-family:var(--mono)}
+a.srcl:hover{border-bottom-style:solid}
+tr.fvflash td{background:color-mix(in srgb,var(--accent) 25%,transparent)!important;transition:background .3s}

@@ -137,6 +137,8 @@ public final class RecorderService implements Disposable {
     private @Nullable String effort;
     private boolean debugged;
     private @Nullable String agentConclusion;
+    /** The lines at the place the agent's answer names as the root cause (CauseSource), for the report; null if none. */
+    private @Nullable String answerAnalysis;
     /** The agent's reply at the end of each turn, with the follow-up it answered (null for the first turn). */
     private final List<String[]> replies = new ArrayList<>();
     /** StopFailure and the permission Notification (v0.3-16); "waiting for your input" is ignored. */
@@ -536,6 +538,7 @@ public final class RecorderService implements Disposable {
             if (agentFinished) answering = "a background task finished";
             agentFinished = false;
             agentConclusion = null;
+            answerAnalysis = null;
             step(StepKind.OTHER, background, StepStatus.INFO, List.of("Sent by the " + Steps.AGENT + ", not typed by you."), at, at);
             return;
         }
@@ -555,6 +558,7 @@ public final class RecorderService implements Disposable {
             closePending(at, "No reply: you sent a new message before the call ended (interrupted).");
             agentFinished = false;
             agentConclusion = null;
+            answerAnalysis = null;
             String asked = prompt.strip().replace('\n', ' ');
             answering = "your follow-up \u201c" + (asked.length() > 80 ? asked.substring(0, 80) + "\u2026" : asked) + "\u201d";
             message(false, prompt, Steps.MESSAGE_REPLY, StepStatus.INFO, at);
@@ -689,6 +693,7 @@ public final class RecorderService implements Disposable {
         if (activeSessions > 0 && programName != null) lines.add("The debug session is still on in IntelliJ IDEA: " + programName + ".");
         lines.add("The recording follows the answers of the " + Steps.AGENT + "; what IntelliJ does after this one is recorded only if you reply to it.");
         step(StepKind.OTHER, "When the " + Steps.AGENT + " answered: " + programStatus(), StepStatus.INFO, Steps.observedDetails(lines), at, at);
+        answerAnalysis = CauseSource.analysis(project, agentConclusion);
         writeReport(ReportEvent.Outcome.FINISHED, agentConclusion, at);
     }
 
@@ -780,6 +785,7 @@ public final class RecorderService implements Disposable {
         sawServerCall = false;
         agentFinished = false;
         agentConclusion = null;
+        answerAnalysis = null;
         replies.clear();
         answering = null;
         lastBreakpointTitle = null;
@@ -824,7 +830,7 @@ public final class RecorderService implements Disposable {
         if (openId == null || !debugged) return;
         ideLook();
         ReportEvent.InvestigationFinished finished =
-                new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of(), reportFile);
+                new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of(), reportFile, answerAnalysis);
         try {
             // A new writer each time: it holds the events of one writing only.
             HtmlReportWriter writer = new HtmlReportWriter(new ReportSettings("html", reportFolder(), project.getName()));
@@ -863,7 +869,8 @@ public final class RecorderService implements Disposable {
         details.add(source);
         step(StepKind.OTHER, Steps.endedTitle(why), StepStatus.INFO, details, at, at);
         writeReport(outcome, conclusion, at);
-        feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of())));
+        feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of(), null,
+                answered ? answerAnalysis : null)));
         forget();
     }
 
@@ -879,7 +886,8 @@ public final class RecorderService implements Disposable {
         String conclusion = answered ? RecordingLimits.conclusion(Steps.conclusion(replies))
                 : "The " + Steps.AGENT + " did not answer before another conversation with it started.";
         if (!answered) writeReport(outcome, conclusion, at);
-        feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of())));
+        feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of(), null,
+                answered ? answerAnalysis : null)));
         forget();
     }
 
@@ -892,6 +900,7 @@ public final class RecorderService implements Disposable {
         forReport.clear();
         agentFinished = false;
         agentConclusion = null;
+        answerAnalysis = null;
         replies.clear();
         answering = null;
     }
@@ -1052,6 +1061,7 @@ public final class RecorderService implements Disposable {
             programName = null;
             agentFinished = false;
             agentConclusion = null;
+            answerAnalysis = null;
             replies.clear();
             answering = null;
         }).get(10, TimeUnit.SECONDS);

@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-06
+
+### Added
+
+- Fix and verify: when the agent's answer uses the debugging skill's headings, the Conclusion answers three questions.
+  Why did the bug happen? (the root cause, the code where it goes wrong, and how the agent knows, with the line of code at
+  each place it names). What should I change? (the suggested fix, with the changed lines marked before and after). How
+  can I check that the change works? (how to check, with the requests it names as recorded; the suggested regression
+  test; and the bug reproduced as recorded, one line per command with each request's method, full URL and data). In the Timeline, a command that sends requests shows the method, full URL
+  and recorded result. The fix and test are marked as the agent's suggestions, not verified by the report. In the live
+  view, `File.java:line` opens the file. Run Set Up Agent Recording again to update the debugging skill
+
 ## [0.4.5] - 2026-12-05
 
 ### Added
@@ -30,10 +42,8 @@
 - How long the agent waits for the started program to be ready (for example a web application starting in debug
   mode), in Settings > Tools > Agent Debug Recorder and in Set Up: 5 minutes by default. The debugging skill tells the
   agent to check the readiness you name, never with a fixed sleep; a time limit in your prompt takes its place
-
 - The recording also shows the agent's PowerShell and Monitor commands and the code it reads with Claude Code's own
   tools (Read, Grep, Glob, LSP). Run Set Up Agent Recording again once to add them to the hooks
-
 - Who did what, in colour: each row in the Timeline and the Runtime sequence list has a coloured bar and a label
   (debugger, breakpoint, logpoint, removed, pause, command, code, IntelliJ) and a title that names its source
   ("Agent (Claude) ran: …", "IntelliJ: …"). Breakpoints in IntelliJ's red; a logpoint says it doesn't pause. A gap
@@ -133,7 +143,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.5...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.6...HEAD
+[0.4.6]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.2...v0.4.3

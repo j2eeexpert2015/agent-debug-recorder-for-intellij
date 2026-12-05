@@ -94,6 +94,7 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 | E5 | report: `ActivityPage` (mode `RECORDED`), `activity-app.js` | BR-03, BR-15 |
 | E6 | report: `ActivityPage.waitingForYou`, `took`; `SequencePage.timeline`, `model`; `activity-app.js` `waitedForYou` | SQ-U7, BR-23 |
 | E7 | report: `activity/ActivityKinds` (kind, title, label), `SequencePage.timeline` (rows, gap text, `NO_CALL_SHOWN_SECONDS`); `activity-app.js` `akind`, `dtitle`, `akLabel`, `callRow`, `rows` (gap rows); `activity-app.css` (`.ak-*`, `.akl`); `debugger/BreakpointTracker.describe` ("(doesn't pause)") | SQ-U8, AK-U1, BR-25 |
+| E8 | `src/main/resources/claude/intellij-debugging/SKILL.md` ("Your final answer"), `recording/CauseSource` (`firstRef`, `pick`/`pickIndex`, `allRefs`, `analysis`: lines at the root-cause place as `analysis.source`, the line at each place named as `analysis.refs`), `RecorderService.answered` (`answerAnalysis`), `ui/ActivityPanel.action` ("openSource", "copyText"), `ui/SourceOpener`; report: `activity-app.js` `fixVerify`, `fvParts`, `fvWithLines`, `fvFix`, `fvWhat`, `fvWords`, `fvReqs`, `fvBgAnswer`, `fvNamed`, `fvChecked`, `fvCmdItem`, `tlReq` (Timeline rows, `callRow`), `fvRepro`, `fvLinks`, `fvGo`, `fvCopy`; `activity-app.css` `.fv*`, `pre.fvdiff`, `.fvreq`, `.fvm*`, `.fvbody`, `a.srcl` | | U-71, U-72, BR-26, BR-27, BR-28 | `claude/fix-and-verify-design.md` (Project) |
 
 ### F. Control
 
