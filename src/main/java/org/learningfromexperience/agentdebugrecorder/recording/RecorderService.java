@@ -31,6 +31,10 @@ import org.learningfromexperience.agentdebugrecorder.debugger.BreakpointTracker;
 import org.learningfromexperience.agentdebugrecorder.debugger.FrameNamer;
 import org.learningfromexperience.agentdebugrecorder.hooks.CaptureRedaction;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookEvent;
+import org.learningfromexperience.agentdebugrecorder.hooks.HookServer;
+import org.learningfromexperience.agentdebugrecorder.setup.ClaudeHookSettings;
+import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupFlow;
+import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupService;
 import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupState;
 import org.learningfromexperience.agentdebugrecorder.ui.LiveView;
 
@@ -151,6 +155,12 @@ public final class RecorderService implements Disposable {
     private boolean holdTurn;
     private int counter;
     private Instant lastEvent = Instant.EPOCH;
+    /** SilenceHints: a debug session started during the open recording; a call of an MCP server was recorded in it. */
+    private boolean sessionDuringRecording;
+    private boolean sawServerCall;
+    /** Each hint once per IntelliJ start (this service lives as long as the project is open). */
+    private boolean nothingFromAgentShown;
+    private boolean noDebuggerCallsShown;
     private final Map<String, Pending> pending = new LinkedHashMap<>();
     private final Map<String, JvmPause> jvmPauses = new HashMap<>();
     /** Debug sessions the Java debugger reports pauses for (any thread). */
@@ -217,8 +227,12 @@ public final class RecorderService implements Disposable {
             programWhere = null;
             programName = name;
             // Debugging without a prompt is not recorded (Ayan, 1 Dec 2026): only the program's state is kept.
-            if (openId == null) return;
+            if (openId == null) {
+                hintIfNothingFromAgent();
+                return;
+            }
             debugged = true;
+            sessionDuringRecording = true;
             List<String> lines = new ArrayList<>(List.of("Session: " + name));
             String launching = pendingKey(t -> t.equals("xdebug_start_debugger_session"));
             if (launching != null) {
@@ -564,6 +578,7 @@ public final class RecorderService implements Disposable {
         StepKind kind = Steps.kind(name.tool(), event.toolInput());
         String title = Steps.toolTitle(name, event.toolInput());
         if (qualifies(name)) debugged = true;
+        if (SilenceHints.serverCall(name)) sawServerCall = true;
         pending.put(toolKey(event), new Pending(kind, title, at, name, event.toolInput(), routed));
         lastEvent = at;
         emit(new ReportEvent.StepStarted(openId, at, kind, title));
@@ -577,6 +592,7 @@ public final class RecorderService implements Disposable {
         StepKind kind = started != null ? started.kind() : Steps.kind(name.tool(), input);
         String title = started != null ? started.title() : Steps.toolTitle(name, input);
         if (qualifies(name)) debugged = true;
+        if (SilenceHints.serverCall(name)) sawServerCall = true;
         Instant begin = started != null ? started.start()
                 : event.durationMs() >= 0 ? at.minusMillis(event.durationMs()) : at;
         if (started == null) emit(new ReportEvent.StepStarted(openId, begin, kind, title));
@@ -668,6 +684,7 @@ public final class RecorderService implements Disposable {
     /** After Claude's answer: the program's status as a step, then the report. */
     private void answered(Instant at) {
         if (!debugged) return;
+        hintIfNoDebuggerCalls(at);
         List<String> lines = new ArrayList<>();
         if (activeSessions > 0 && programName != null) lines.add("The debug session is still on in IntelliJ IDEA: " + programName + ".");
         lines.add("The recording follows the answers of the " + Steps.AGENT + "; what IntelliJ does after this one is recorded only if you reply to it.");
@@ -699,6 +716,48 @@ public final class RecorderService implements Disposable {
         return tool.startsWith("xdebug_") || tool.equals("get_run_configurations") || tool.equals("build_project");
     }
 
+    /**
+     * A debug session started with no recording open: if the project is set up and no hook event has arrived since
+     * IntelliJ started, say once where Claude Code has to run (SilenceHints). On the recorder's thread.
+     */
+    private void hintIfNothingFromAgent() {
+        if (nothingFromAgentShown || !recordingOn()) return;
+        ClaudeSetupService setup = ClaudeSetupService.getInstance(project);
+        if (setup.lastHook() != null) return;   // cheap check first; inspect reads the settings file
+        HookServer server = HookServer.getInstance();
+        ClaudeHookSettings.State state = server.running() ? setup.inspect(server.port(), server.token())
+                : ClaudeHookSettings.State.NOT_CONFIGURED;
+        if (!SilenceHints.nothingFromAgent(true, state, setup.lastHook(), false)) return;
+        nothingFromAgentShown = true;
+        Path root = setup.root();
+        notifyHint(AgentDebugRecorderBundle.message("hint.nothing.from.agent", root == null ? project.getName() : root.toString()), false);
+    }
+
+    /**
+     * The agent answered: a debug session started during this recording, yet no call of an MCP server was recorded.
+     * One information step in the recording and, once per IntelliJ start, a balloon (SilenceHints).
+     */
+    private void hintIfNoDebuggerCalls(Instant at) {
+        if (!SilenceHints.noDebuggerCalls(sessionDuringRecording, sawServerCall, false)) return;
+        String server = ClaudeSetupState.getInstance(project).serverName();
+        String text = AgentDebugRecorderBundle.message("hint.no.debugger.calls", server);
+        sessionDuringRecording = false;   // once per recording
+        step(StepKind.OTHER, AgentDebugRecorderBundle.message("hint.no.debugger.calls.title"), StepStatus.INFO,
+                List.of(text, Steps.TECH, Steps.RECORDER_SOURCE), at, at);
+        if (noDebuggerCallsShown) return;
+        noDebuggerCallsShown = true;
+        notifyHint(text, true);
+    }
+
+    private void notifyHint(String text, boolean setUpAction) {
+        if (disposed || project.isDisposed()) return;
+        com.intellij.notification.Notification n = NotificationGroupManager.getInstance().getNotificationGroup("Agent Debug Recorder")
+                .createNotification(text, NotificationType.INFORMATION);
+        if (setUpAction) n.addAction(NotificationAction.createSimpleExpiring(
+                AgentDebugRecorderBundle.message("hint.set.up.action"), () -> ClaudeSetupFlow.configure(project)));
+        n.notify(project);
+    }
+
     /** Calls are paired by agent session and tool-use ID (AR-02); parallel calls arrive interleaved. */
     private static String toolKey(HookEvent event) {
         return event.sessionId() + ":" + (event.toolUseId() != null ? event.toolUseId() : String.valueOf(event.toolName()));
@@ -717,6 +776,8 @@ public final class RecorderService implements Disposable {
         request = prompt;
         effort = null;
         debugged = activeSessions > 0;
+        sessionDuringRecording = false;
+        sawServerCall = false;
         agentFinished = false;
         agentConclusion = null;
         replies.clear();

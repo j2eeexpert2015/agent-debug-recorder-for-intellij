@@ -152,7 +152,8 @@ IntelliJ shows *Debugging report written* with **Open report**.
   report before you share it outside your team.
 - **Listening only.** The recorder never changes your program, your breakpoints or IntelliJ's settings.
 - **The hook receiver** listens on 127.0.0.1 only and accepts only requests with the private token from the setup. The
-  token is in `.claude/settings.local.json`; do not paste it into chats or issues. Run Set Up again for a new one.
+  token is in `.claude/settings.local.json`; do not paste it into chats or issues. Set Up writes the same token each
+  time (a way to replace it is planned); it is accepted only from your own computer.
 - **Receiver off:** registry key `agent.debug.recorder.receiver.enabled` (Help > Find Action > Registry), then restart.
 - **Capture files** for diagnosing the recorder are off by default (registry key `agent.debug.recorder.capture.hooks`).
   When on, each hook event is kept in `debug-reports/capture`, with your home folder written as `~`; tool inputs and

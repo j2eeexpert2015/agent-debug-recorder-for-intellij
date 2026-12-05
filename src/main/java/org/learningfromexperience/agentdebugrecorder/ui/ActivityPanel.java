@@ -21,12 +21,12 @@ import javax.swing.JComponent;
 import javax.swing.Timer;
 import java.awt.datatransfer.StringSelection;
 import java.nio.file.Path;
-import java.time.ZoneId;
 
 /**
  * The live view: the Eclipse plugin's Agent Activity page ({@code activity-app.js} from the shared report module) in
- * an embedded browser. Loaded once, then given the current model whenever the recording changes; every few seconds
- * also without a change, so a missed update is caught up.
+ * an embedded browser. Loaded once, then given the newest update script once a second when it changed. The script is
+ * built by {@link LiveViewUpdates}, once per change, on a background thread, for all open views (REC-120). A view
+ * that isn't showing (tool window hidden, editor tab in the background) does nothing and catches up when shown.
  *
  * <p>The page's buttons reach IntelliJ through {@code window.adAction(name, a, b)} (v0.3-38), a {@link JBCefJSQuery}:
  * "stopRecording" (Stop Recording; "endInvestigation" until v0.3-40), "openReport" (Open report: this investigation's HTML report in the browser)
@@ -36,7 +36,6 @@ import java.time.ZoneId;
 final class ActivityPanel implements Disposable {
 
     private static final int TICK_MS = 1_000;
-    private static final int REFRESH_TICKS = 5;
 
     /** Separates the action's name and its two arguments in the one string a JS query passes. */
     private static final String SEP = "\u0001";
@@ -46,12 +45,14 @@ final class ActivityPanel implements Disposable {
     private final JBCefBrowser browser;
     private final JBCefJSQuery query;
     private final Timer timer;
-    private long shownRevision = -1;
-    private int ticks;
+    private final LiveViewUpdates updates;
+    /** The update this view shows; null until the first one is sent after the page. */
+    private @Nullable LiveViewUpdates.Built shown;
 
     ActivityPanel(@NotNull Project project) {
         this.project = project;
         this.store = RecorderService.getInstance(project).store();
+        this.updates = LiveViewUpdates.getInstance(project);
         this.browser = JBCefBrowser.createBuilder().build();
         Disposer.register(this, browser);
         // created before the page is loaded, so the page's script can call it from the start
@@ -67,7 +68,7 @@ final class ActivityPanel implements Disposable {
         // The page follows IntelliJ's theme when you change it, without loading again (adLook, taken over from Eclipse).
         ApplicationManager.getApplication().getMessageBus().connect(this).subscribe(LafManagerListener.TOPIC,
                 (LafManagerListener) source -> browser.getCefBrowser().executeJavaScript(
-                        "adLook(" + !JBColor.isBright() + ")", browser.getCefBrowser().getURL(), 0));
+                        "adLook(" + !JBColor.isBright() + ")", SCRIPT_URL, 0));
     }
 
     @NotNull JComponent component() {
@@ -84,8 +85,10 @@ final class ActivityPanel implements Disposable {
         return end < 0 ? html + start : html.substring(0, end) + start + html.substring(end);
     }
 
+    /** The page's first model: the newest shared update when there is one (the timer catches up within a second). */
     private String update() {
-        return ActivityApp.update(withReport(store.current(), report()), store.droppedEvents(), ZoneId.systemDefault());
+        LiveViewUpdates.Built built = updates.latest();
+        return built != null ? built.script() : updates.buildNow();
     }
 
     /** One of the page's actions, on the UI thread. Unknown names (the Eclipse page's own) do nothing. */
@@ -126,12 +129,25 @@ final class ActivityPanel implements Disposable {
                 inv.skill(), inv.model(), inv.effort());
     }
 
+    /**
+     * The name script errors are reported under. Not {@code getCefBrowser().getURL()}: with the browser in its own
+     * process (IntelliJ 2026), that is a blocking call to that process, and done on every refresh it froze IntelliJ's
+     * UI thread for 8-9 s while the browser process was busy (freeze dumps of 4 Dec 23:38 and 23:39).
+     */
+    private static final String SCRIPT_URL = "agent-debug-recorder-live-view";
+
+    /**
+     * Once a second, on the UI thread: only hands over a script built elsewhere. Hidden: no work at all. The same text
+     * as shown already: not sent again.
+     */
     private void refresh() {
-        long revision = store.revision();
-        ticks++;
-        if (revision == shownRevision && ticks % REFRESH_TICKS != 0) return;
-        shownRevision = revision;
-        browser.getCefBrowser().executeJavaScript(update(), browser.getCefBrowser().getURL(), 0);
+        if (!browser.getComponent().isShowing()) return;
+        updates.requestIfStale();
+        LiveViewUpdates.Built built = updates.latest();
+        if (built == null || built == shown) return;
+        boolean same = shown != null && built.script().equals(shown.script());
+        shown = built;
+        if (!same) browser.getCefBrowser().executeJavaScript(built.script(), SCRIPT_URL, 0);
     }
 
     @Override
