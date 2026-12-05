@@ -775,4 +775,37 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertFalse("the next prompt starts a recording", first.equals(current().id()));
         assertEquals("Next question", current().request());
     }
+
+    /**
+     * R-30: a debug session started during the recording and the agent answered, but no call of an MCP server was
+     * recorded (wrong server name in the setup): one information step says so, once per recording. With a call of the
+     * server, nothing is added.
+     */
+    public void testNoDebuggerCallsIsSaidOnceAsInformation() throws Exception {
+        prompt("Why is the total wrong?");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_use_id\":\"b1\","
+                + "\"tool_input\":{\"command\":\"curl -s http://localhost:8080/\"}}");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_use_id\":\"b1\","
+                + "\"tool_input\":{\"command\":\"curl -s http://localhost:8080/\"},\"tool_response\":{\"stdout\":\"ok\"}}");
+        recorder.sessionStarted("App");
+        stop("Send the request now.");
+        stop("Found it.");
+        recorder.awaitRecorded();
+        List<ActivityStore.Step> hints = current().steps().stream()
+                .filter(s -> s.title().equals("No debugger calls from the agent were recorded")).toList();
+        assertEquals("once per recording", 1, hints.size());
+        assertEquals("INFO", hints.get(0).status());
+        assertTrue(hints.get(0).details().get(0).contains("under a name other than \"idea\""));
+
+        prompt("s2", "And now?");
+        recorder.sessionStarted("App (1)");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s2\",\"tool_name\":\"mcp__idea__xdebug_get_debugger_status\","
+                + "\"tool_use_id\":\"t1\",\"tool_input\":{}}");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s2\",\"tool_name\":\"mcp__idea__xdebug_get_debugger_status\","
+                + "\"tool_use_id\":\"t1\",\"tool_input\":{},\"tool_response\":\"running\"}");
+        hook("{\"hook_event_name\":\"Stop\",\"session_id\":\"s2\",\"last_assistant_message\":\"Done.\"}");
+        recorder.awaitRecorded();
+        assertFalse("the server's calls were recorded", current().steps().stream()
+                .anyMatch(s -> s.title().equals("No debugger calls from the agent were recorded")));
+    }
 }

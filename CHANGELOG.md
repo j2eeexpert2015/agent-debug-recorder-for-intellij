@@ -10,6 +10,10 @@
   mode), in Settings > Tools > Agent Debug Recorder and in Set Up: 5 minutes by default. The debugging skill tells the
   agent to check the readiness you name, never with a fixed sleep; a time limit in your prompt takes its place
 
+- A short note when nothing reaches the recorder: if Claude Code has sent nothing since IntelliJ IDEA started (for
+  example because it runs in another folder), or if the agent's debugger calls were not seen (the MCP server name in
+  Set Up differs from the one Claude Code uses). Shown once, as information
+
 - The recording also shows the agent's PowerShell and Monitor commands and the code it reads with Claude Code's own
   tools (Read, Grep, Glob, LSP). Run Set Up Agent Recording again once to add them to the hooks
 
@@ -22,6 +26,14 @@
 ### Changed
 
 - A command's long output is cut in the report, as other long results already are
+- The README no longer says that Set Up writes a new token; it writes the same one
+
+### Fixed
+
+- The live view no longer makes IntelliJ wait for its embedded browser on every refresh, which could freeze
+  IntelliJ for several seconds and make it name this plugin as slowing it down
+- The live view does less on IntelliJ's UI thread: its update is built once in the background and shared by all
+  open views, and a view you can't see does nothing
 - The agent waits up to 5 minutes for a slow debug launch by default (was 3). Run Set Up Agent Recording again (or
   change a minute value in Settings) to update an installed debugging skill
 

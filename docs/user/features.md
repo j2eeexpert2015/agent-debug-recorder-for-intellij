@@ -27,6 +27,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | B4 | Remove Agent Recording Setup (Claude Code) | Takes only the recorder's entries and skill out; the file is never deleted | unit SET-08 |
 | B5 | Copy Agent Recording Hooks (Claude Code) | Copies the hook entries, to add them to a settings file by hand | unit (same entries as B1) |
 | B6 | Setup out of date | At startup, offers to update a setup made by an older version or for another receiver port | unit SET-24 |
+| B7 | When nothing is recorded | Once per IntelliJ start, an information note: Claude Code has sent nothing since IntelliJ started although the project is set up and a debug session started (Claude Code started in another folder); or a recording had a debug session but no call of the MCP server (another server name in Claude Code). The second also as an INFO step in the recording, with Set Up Agent Recording… | unit U-69; platform R-30 |
 
 ## C. What is recorded
 
@@ -58,6 +59,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | D7 | End window | When a recording ends: how long it took (without the time it waited for you; the recording's length beside it), tool calls, pauses and why it ended ("Recording stopped" after Stop Recording) | browser BR-22, BR-23 |
 | D8 | Tool window and menu icon | The recorder's mark (also beside Tools > Agent Debug Recorder); IntelliJ's green badge while recording; grey when recording is off | unit U-54, U-55, U-61, U-63, U-64, U-66 |
 | D9 | Laid out for IDE sizes | From a split editor tab (510 × 418) to a maximized window, nothing cut off, no sideways scrolling | browser BR-04, BR-09 |
+| D10 | Light on IntelliJ | The live view's update is built once per change in the background and shared by all open views; a view you can't see does nothing; the same text is never sent twice; the page asks IntelliJ nothing while it draws | unit U-70 |
 
 ## E. HTML report
 

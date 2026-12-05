@@ -54,6 +54,7 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 | B4 | `actions/RemoveClaudeCodeSetupAction`, same `setup/*` | | SET-08 | |
 | B5 | `actions/CopyClaudeHookConfigAction`, `hooks/HookConfig` | | via B1's entries | |
 | B6 | `startup/RecorderStartupActivity`, `hooks/HookServer` (saved port taken) | | SET-24 | `docs/design/research/agent-lifecycle.md` |
+| B7 | `recording/SilenceHints` (when), `RecorderService.hintIfNothingFromAgent`, `hintIfNoDebuggerCalls`; `ClaudeSetupService.lastHook`, `inspect`; bundle keys `hint.*` | | U-69, R-30 | `claude/intellij-setup-review.md` (Project), point 3 |
 
 ### C. What is recorded
 
@@ -80,6 +81,7 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 | D3, D4, D6, D7, D9 | report: `activity/ActivityApp` (page shell, fonts), `activity/ActivityStore`, `activity/ActivityPage`, `activity/FlowPage`, `activity/SequencePage`, resources `activity-app.js`, `activity-app.css` | | BR-04, BR-06, BR-09, BR-10, BR-16…BR-20, BR-22 (`ActivityBrowserTest`) |
 | D5 | report: `IdeLook`, `activity-intellij.css` (IntelliJ-only styling, loaded after the shared CSS), `activity/fonts/` | | BR-12, `IdeLookTest` |
 | D8 | `AgentDebugRecorderIcons`, `ui/ToolWindowIcon`, `src/main/resources/icons/**`, `AgentDebugRecorderIconMappings.json`, `META-INF/pluginIcon*.svg`, the Tools menu group's `icon` in `plugin.xml` | | U-54, U-55, U-61, U-63…U-66 (`IconFilesTest`, `ToolWindowIconTest`); `docs/design/branding.md` |
+| D10 | `ui/LiveViewUpdates` (built once, background thread, `stale`), `ui/ActivityPanel.refresh` (hidden: nothing; hands over only), `SCRIPT_URL` (no `getURL()`) | | U-70 | |
 
 ### E. HTML report
 

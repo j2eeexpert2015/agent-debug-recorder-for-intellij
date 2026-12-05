@@ -116,6 +116,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-49 | Skill install, update, remove on a real folder; a file changed in between is not touched | `DebugSkillTest.onDisk` |
 | U-67 | REC-116: the skill's "After the debug session has started" section with the ready wait (1-30, default 5), no fixed sleep, a limit in the prompt wins; both waits default to 5 minutes | `DebugSkillTest.readyWait` |
 | U-68 | REC-114: titles for PowerShell and Monitor commands, Read, Grep, Glob (others: the tool and its arguments); never a debugger step kind; long multi-line output cut | `StepsTest.agentOwnTools` |
+| U-69 | B7: the "nothing from Claude Code" note only with the setup in place, recording on and no hook since the start; the "no debugger calls" note only when a debug session started in the recording and no MCP server call was seen (Bash, PowerShell, Read don't count); each once | `SilenceHintsTest` |
+| U-70 | D10: the shared live view update is built again only the first time, after a change, when the report was written, or every 5 s while a recording is open; nothing when nothing is recorded | `LiveViewUpdatesTest` |
 | U-50 | Claude Code's paste markers taken out of a prompt | `StepsTest.pasteTags` |
 | U-51 | Claude's shell commands as steps: the command on one line, cut at 90 characters; an exit code as the error | `StepsTest.shellCommands` |
 | U-52 | The agent is named "agent (Claude)": the name from the hook client ("Claude Code" -> "Claude", another client as named), message titles and lines, SessionEnd line; the message kinds do not name it | `StepsTest.agentNamedWithBrackets` |
@@ -128,6 +130,7 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-62 | Every text key in the bundle is defined once (v0.3-40: a second `status.paused` made the strip show "Paused at {0} · {1} steps" while recording was paused) | `BundleKeysTest.noKeyTwice` |
 | U-61 | Tool window icon: gray when recording is turned off for the project (also with an open investigation); on: idle, recording, or paused (no green badge) | `ToolWindowIconTest.offState` |
 | R-29 | Recording turned off for the project: an open investigation ends with its report ("recording turned off"); then no prompt, call or capture line is kept; on again, the rest of the agent's turn is ignored and the next prompt starts a recording | `RecorderServiceTest.testRecordingOffKeepsNothingAndOnStartsWithTheNextPrompt` |
+| R-30 | B7: a recording with a debug session and only Bash calls gets one INFO step "No debugger calls from the agent were recorded" naming the server name, once per recording; with an `mcp__idea__` call, none | `RecorderServiceTest.testNoDebuggerCallsIsSaidOnceAsInformation` |
 | U-60 | Titles: a breakpoint removed by its ID ("Remove breakpoint ConfirmationService.java:29"), `search_file` and the other IntelliJ MCP tools of 2026.2 | `StepsTest.moreToolTitles` |
 | BR-20 | Each tab keeps its place: live with Follow, back on Timeline at the newest row (rows arrived meanwhile); left while reading, or in a report, where you were | `ActivityBrowserTest.tabsKeepTheirPlace` |
 | U-56 | Router mode: an `execute_tool` call read as the tool it runs (name, arguments with their types, execute_tool's projectPath, IntelliJ's error without the router's prefix) | `RouterCallTest.readsTheRoutedTool` |
