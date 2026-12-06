@@ -104,7 +104,7 @@ public final class DebugSkill {
                     ? new Plan(null, false, "The debugging skill is already up to date")
                     : body(wanted).equals(body(current))
                     ? new Plan(wanted, false, "Update the debugging skill (written by an older Agent Debug Recorder)")
-                    : new Plan(wanted, false, "Update the debugging skill (new settings)");
+                    : new Plan(wanted, false, "Update the debugging skill (newer text or changed settings)");
             case OURS_EDITED -> new Plan(null, false, "The debugging skill was edited by hand: left as it is");
             case OTHER -> new Plan(null, false, "A skill named intellij-debugging that the recorder did not write is there: left as it is");
         };

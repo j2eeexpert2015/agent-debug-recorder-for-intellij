@@ -94,7 +94,7 @@ class DebugSkillTest {
         assertEquals(DebugSkill.Found.OURS, DebugSkill.found(older));
         assertEquals(now, DebugSkill.configure(older, now).newText());
         assertEquals("Update the debugging skill (written by an older Agent Debug Recorder)", DebugSkill.configure(older, now).change());
-        assertEquals("Update the debugging skill (new settings)", DebugSkill.configure(older, DebugSkill.render(5, false, "idea")).change());
+        assertEquals("Update the debugging skill (newer text or changed settings)", DebugSkill.configure(older, DebugSkill.render(5, false, "idea")).change());
         assertTrue(DebugSkill.remove(older).delete());
         assertEquals(DebugSkill.Found.OURS_EDITED, DebugSkill.found(older.replace("every 15 to 20 seconds", "every 30 seconds")));
     }
@@ -165,5 +165,17 @@ class DebugSkillTest {
         assertTrue(skill.contains("as one decision, not a choice"));
         assertTrue(skill.contains("a line `// before`") && skill.contains("a line\n  `// after`"), "the shape the report draws as before and after");
         assertTrue(skill.contains("how to reproduce a problem the user describes in words"), "the description says so");
+        // REC-140 (fix6, the three automated runs of 6 Dec): the port is looked up, not guessed; no stopping to ask;
+        // projectPath on every call, a real start target, router arguments, tool names from IntelliJ's own list
+        assertTrue(skill.contains("If you need to send requests to the program, find the address it listens on (host and port)"));
+        assertTrue(skill.contains("carry on: do not stop to ask"));
+        assertTrue(skill.contains("Pass `projectPath` (the project's folder) with every call to IntelliJ's tools"));
+        // fix6c: general wording (any program, not only the demo's web shop)
+        assertTrue(skill.contains("If the user names none, check the program's\n   console for its own \"started\" line"));
+        assertTrue(skill.contains("If nothing in the project matches the description, say what you looked for and stop."));
+        assertTrue(skill.contains("Start the program or test in debug mode"));
+        assertFalse(skill.contains("Ravi"), "no example from the demo project in the skill");
+        assertTrue(skill.contains("In router mode, give the arguments as\n  `--name value`."));
+        assertTrue(skill.contains("take the right one from the list in its error message"));
     }
 }

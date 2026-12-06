@@ -16,6 +16,12 @@ as the command, for example `xdebug_get_debugger_status`. The rules below are th
   may first finish loading or indexing the project. This can take minutes.
 - The call can end with a timeout, often after about 60 seconds, while IntelliJ is still building or starting the
   program. A timeout does not mean the launch failed: IntelliJ carries on.
+- Pass `projectPath` (the project's folder) with every call to IntelliJ's tools: without it IntelliJ can refuse the
+  call when it cannot tell which project you mean.
+- Start either with the exact name of a run configuration that exists (list them first), or with the file and line of
+  what to run: the program's main class, or the test class or method. In router mode, give the arguments as
+  `--name value`.
+- If IntelliJ refuses a tool name, take the right one from the list in its error message; do not guess another name.
 
 ## After a timeout, or a result without a running session
 
@@ -32,7 +38,9 @@ as the command, for example `xdebug_get_debugger_status`. The rules below are th
 A program such as a web application can need minutes before it answers requests: it starts more slowly in debug mode.
 
 1. When you need it ready, check the readiness the user names (an endpoint, a line in the console) every few seconds,
-   for up to {{READY_MINUTES}} minutes in total from the session's start. Do not wait with a fixed sleep instead.
+   for up to {{READY_MINUTES}} minutes in total from the session's start. If the user names none, check the program's
+   console for its own "started" line, or send a harmless read request you need anyway.
+   Do not wait with a fixed sleep instead.
 2. Stop waiting early if the console shows a startup error or the debug session ends.
 3. If it is still not ready after {{READY_MINUTES}} minutes, stop and tell the user the last response and what the
    application console shows.
@@ -40,15 +48,18 @@ A program such as a web application can need minutes before it answers requests:
 
 ## When the user describes the problem in words
 
-The user may describe the problem as they saw it, for example "Ravi's order still shows up after a failed checkout",
+The user may describe the problem as they saw it, for example "the total on the invoice is wrong for this customer",
 without naming endpoints, test classes or data.
 
-1. Find out from the project how to make it happen: the controller, page or test that the described action reaches,
-   and the data the description names (customers, products, ids in the demo or test data).
-2. Start the program in debug mode and trigger the problem yourself, the way the user did.
-3. Say exactly what you sent or ran. If the description fits more than one way, use the one closest to the user's
-   words and say which you chose.
-4. Put your breakpoints where the wrong thing happens, so that you can read the value that proves the cause at that
+1. Find out from the project how to make it happen: the entry point the described action reaches (a controller, page,
+   main class, test or input file) and the names, ids or values the description mentions, in the project's seed, demo
+   or test data. If nothing in the project matches the description, say what you looked for and stop.
+2. If you need to send requests to the program, find the address it listens on (host and port) in its configuration
+   or its console first; do not guess it.
+3. Start the program or test in debug mode and trigger the problem yourself, the way the user did.
+4. Say exactly what you sent or ran. If the description fits more than one way, use the one closest to the user's
+   words and say which you chose, and carry on: do not stop to ask.
+5. Put your breakpoints where the wrong thing happens, so that you can read the value that proves the cause at that
    moment, not only before or after it.
 
 ## When you are asked to fix the bug
@@ -68,8 +79,8 @@ it.
 - `## Root cause`: in this order:
   1. One or two sentences that a developer who does not know the framework's internals can follow: what goes wrong,
      where (`File.java:line`, with its project-relative path if you can) and why.
-  2. **What happened**: the failing request or test as a short numbered list, in the order it ran, each step with its
-     `File.java:line` and the values you read there.
+  2. **What happened**: the failing request, test or run as a short numbered list, in the order it ran, each step
+     with its `File.java:line` and the values you read there.
   3. **Deciding value**: the value you read at a pause that proves the cause, not only what the code or the call stack
      suggests. If you could not read one, say so.
 
@@ -77,7 +88,8 @@ it.
   the cause, say so and do not present a fix as certain.
 - `## Fix`: the smallest safe change, as one decision, not a choice. For each changed file: its project-relative path,
   then one code block that starts with a line `// before`, followed by the lines as they are now, then a line
-  `// after`, followed by the changed lines. Write complete lines; do not put `...` inside a line you change. Name any
+  `// after`, followed by the changed lines (in a file whose comments start with `#` or `--`, write `# before` and
+  `# after`, or `-- before` and `-- after`). Write complete lines; do not put `...` inside a line you change. Name any
   imports or configuration it needs. If another fix is reasonable, mention it in one sentence after the code. Mention
   the main regression risk, if any.
 - `## Test`: a focused regression test that should fail before the fix and pass after it, if one fits. Say whether you

@@ -50,6 +50,9 @@
 - The debugging skill: a problem described in words (no endpoint, test or data named) is reproduced from the project;
   the root cause says what happened, step by step with the values read, and the value that proves it; the fix is one
   change written as `// before` and `// after`. Run Set Up Agent Recording again to update it.
+- The debugging skill: the program's address is looked up, not guessed; the agent does not stop to ask when the
+  description fits more than one way; projectPath on every call, a real start target, router arguments as
+  `--name value`, tool names from IntelliJ's own list. Set Up says "newer text or changed settings" for an update.
 
 ### Fixed
 
