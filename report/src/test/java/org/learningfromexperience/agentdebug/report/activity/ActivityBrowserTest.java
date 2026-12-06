@@ -930,6 +930,30 @@ class ActivityBrowserTest {
     }
 
     @Test
+    @DisplayName("BR-31 (REC-131): once the agent answered, the end window shows the debugging up to that answer, the recording's length in brackets")
+    void endWindowDebuggingTime() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Investigation inv = with(List.of(
+                messageStep(true, "Found it.", "INFO", "answer, waiting for you", "2026-11-30T17:25:10Z"),
+                new ActivityStore.Step("OTHER", "When the agent (Claude) answered: program running", "INFO",
+                        List.of("The debug session is still on.", ReportFormat.TECHNICAL_DETAILS,
+                                "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"), 0,
+                        "2026-11-30T17:25:10Z", "2026-11-30T17:25:10Z")), false);
+        Page live = liveView(problems, inv);
+        try {
+            assertTrue(((Number) live.evaluate("() => firstAnswer()")).intValue() >= 0, "the answer is found");
+            live.evaluate("() => { D.outcome='FINISHED'; D.finish=D.steps[firstAnswer()].start+17*60000; endNotice(); }");
+            String card = (String) live.evaluate("() => document.getElementById('endn').innerText");
+            // The fixture starts 2 min 5 s before the answer: 2 min 5 s of debugging, 19 min 5 s of recording.
+            assertTrue(card.contains("2 min 5 s") && card.contains("debugging (recording ran 19 min 5 s)"), card);
+            assertFalse(card.contains("took"), card);
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
+
+    @Test
     @DisplayName("BR-24 (REC-114): PowerShell is a command like Bash; the agent's other own tools (Read, ...) are work outside the debugger, not MCP messages in the call log")
     void agentOwnToolsAreNotMcpMessages() {
         List<String> problems = new ArrayList<>();
@@ -1268,5 +1292,63 @@ class ActivityBrowserTest {
             page.close();
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    private static ActivityStore.Step evaluate(String expression, String value, String at) {
+        return new ActivityStore.Step("INSPECT", "Evaluate " + expression, "OK", List.of("Arguments:", "  expression: " + expression,
+                "Result: " + expression + " = " + value, ReportFormat.TECHNICAL_DETAILS, "Tool: xdebug_evaluate_expression"), 50, at, at);
+    }
+
+    private static final List<ActivityStore.Step> CHECKS = List.of(
+            evaluate("\"rate=\" + rate + \" | tier=\" + order.tier()", "\"rate=0.05 | tier=GOLD\"", "2026-11-30T17:25:05Z"),
+            evaluate("java.util.Arrays.toString(order.tier().chars().toArray())", "\"[71, 79, 76, 68, 160]\"", "2026-11-30T17:25:06Z"),
+            evaluate("\"a=\" + a + \" b=\" + b", "\"something else\"", "2026-11-30T17:25:07Z"));
+
+    @Test
+    @DisplayName("BR-29 (REC-125): the values the agent evaluated while paused, under that pause: code without package names, value as recorded, a text built from parts split by its labels, else shown whole; the Evaluate rows fold in; Eclipse recordings as before")
+    void valuesCheckedAtPause() {
+        List<String> problems = new ArrayList<>();
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.report(answered("RECORDED", CHECKS, FIX_ANSWER, null), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            page.click(tab("Timeline"));
+            String box = (String) page.evaluate("() => [...document.querySelectorAll('.tlchk tr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim()).join(' | ')");
+            assertTrue(box.contains("rate rate 0.05") || box.contains("rate 0.05"), "the first part with its label: " + box);
+            assertTrue(box.contains("order.tier() tier GOLD"), "the second part with the agent's label: " + box);
+            assertTrue(box.contains("Arrays.toString(order.tier().chars().toArray()) [71, 79, 76, 68, 160]") && !box.contains("java.util."),
+                    "package names dropped from the code, the value as recorded: " + box);
+            assertTrue(box.contains("something else"), "parts that can't be matched: shown whole: " + box);
+            String rows = (String) page.evaluate("() => [...document.querySelectorAll('td.n')].map(t => t.parentNode.children[2].innerText.split('\\n')[0]).join(' | ')");
+            assertFalse(rows.contains("Evaluate "), "the Evaluate rows fold into their pause: " + rows);
+            assertTrue(rows.contains("Paused at BatchPricingService.price:11") && rows.contains("values checked"), rows);
+            assertEquals(0, ((Number) page.evaluate("() => document.querySelectorAll('td a.srcl').length")).intValue(),
+                    "the saved report keeps code places as text");
+            page.setContent(ActivityApp.report(answered("NORMAL", CHECKS, FIX_ANSWER, null), 0, ZONE, "Agentic Debugger for Eclipse"));
+            assertEquals(0, ((Number) page.evaluate("() => document.querySelectorAll('.tlchk').length")).intValue(), "Eclipse recordings as before");
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-30 (REC-126): in the live view, the code place of a breakpoint row and a pause row opens the editor (File.java:line, class and line)")
+    void timelineOpensCode() {
+        List<String> problems = new ArrayList<>();
+        String at = "2026-11-30T17:25:02Z";
+        List<ActivityStore.Step> extra = List.of(new ActivityStore.Step("BREAKPOINT", "Set breakpoint BatchPricingService.java:11", "OK",
+                List.of("Arguments:", "  line: 11", ReportFormat.TECHNICAL_DETAILS, "Tool: xdebug_set_breakpoint"), 60, at, at));
+        Page live = liveView(problems, with(extra, false));
+        try {
+            live.evaluate("() => { window.__calls = []; window.adAction = function (n, a, b) { window.__calls.push([n, a, b]); return ''; }; }");
+            live.click(tab("Timeline"));
+            live.click("td a.srcl:has-text('BatchPricingService.java:11')");
+            assertEquals(List.of("openSource", "BatchPricingService.java", "11"), live.evaluate("() => window.__calls[0]"));
+            live.click("td a.srcl:has-text('BatchPricingService.price:11')");
+            assertEquals(List.of("open", "BatchPricingService", "11"), live.evaluate("() => window.__calls[1]"));
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
     }
 }

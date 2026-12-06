@@ -4,6 +4,33 @@
 
 ## [Unreleased]
 
+### Added
+
+- Check Agent Recording Setup (Claude Code): says whether this project's hooks, debugging skill and private token are
+  set up for this IntelliJ, and when Claude Code last reached the recorder, without changing anything. When something
+  can be updated, its button opens Set Up. The startup note also appears when only the debugging skill is out of date.
+- Timeline: each pause lists the values the agent checked there (the code and the value as recorded; a text the agent
+  built from parts is split by its own labels). In the live view, the place in a breakpoint, logpoint or pause row opens
+  that line in the editor.
+
+- The debugging skill: when the request asks for a fix, the agent first sees the reported failure itself (or says it
+  could not), so the results before and after the fix can be compared. Run Set Up Agent Recording again to update it.
+
+### Changed
+
+- Long command output in the report keeps its end as well as its start, where a build or test run says how it went
+  (Tests run, BUILD SUCCESS).
+- Set Up Agent Recording opens with a short summary: what it will do with the hooks, the debugging skill and the
+  private token, each with a tick when nothing is needed. The options stay shown; the exact list of changes is folded
+  (click to open; it stays open next time).
+- The report says how long the debugging took: "Debugged in 2 min 38 s (00:31:26 → 00:34:04; recording ran
+  5 min 48 s)", from the start to the agent's first answer, with the recording's whole length in brackets. Agent
+  details also show when the debugging finished and when the recording ended.
+
+### Fixed
+
+- Open report disappeared from the live view once a recording ended (Stop Recording or a new conversation).
+
 ## [0.4.6] - 2026-12-06
 
 ### Added
@@ -42,8 +69,10 @@
 - How long the agent waits for the started program to be ready (for example a web application starting in debug
   mode), in Settings > Tools > Agent Debug Recorder and in Set Up: 5 minutes by default. The debugging skill tells the
   agent to check the readiness you name, never with a fixed sleep; a time limit in your prompt takes its place
+
 - The recording also shows the agent's PowerShell and Monitor commands and the code it reads with Claude Code's own
   tools (Read, Grep, Glob, LSP). Run Set Up Agent Recording again once to add them to the hooks
+
 - Who did what, in colour: each row in the Timeline and the Runtime sequence list has a coloured bar and a label
   (debugger, breakpoint, logpoint, removed, pause, command, code, IntelliJ) and a title that names its source
   ("Agent (Claude) ran: …", "IntelliJ: …"). Breakpoints in IntelliJ's red; a logpoint says it doesn't pause. A gap

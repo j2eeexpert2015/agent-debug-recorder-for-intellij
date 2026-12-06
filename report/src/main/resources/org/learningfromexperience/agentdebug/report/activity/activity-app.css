@@ -955,6 +955,10 @@ pre.fvdiff .fvdel .fvmk{color:var(--bad)}pre.fvdiff .fvadd .fvmk{color:var(--ok)
 ol.fvchk{margin:4px 0;padding-left:22px}ol.fvchk li{margin:0 0 8px}
 code.rq{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 4px;word-break:break-all}
 .rqn{color:var(--muted);font-size:var(--f-small)}
+.tlchk{margin:6px 0 4px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;background:var(--panel2)}
+.tlchh{font-size:var(--f-small);color:var(--muted);margin-bottom:3px}.tlchk table{border-collapse:collapse;width:100%;table-layout:fixed}
+.tlchk td{padding:2px 6px;border-top:1px solid var(--line);vertical-align:top;font-family:var(--mono);font-size:var(--f-small);word-break:break-word}
+table.c .tlchk td,#tcb table.c .tlchk td{width:auto!important;overflow-wrap:anywhere}table.c .tlchk td.cx,#tcb table.c .tlchk td.cx{width:55%!important}.tlchk td.cv{color:var(--obs)}.tlchk .cl{font-family:var(--sans);color:var(--muted)}
 .rqr{font-family:var(--mono);font-size:var(--f-small);border-radius:3px;padding:0 5px;border:1px solid var(--ok);color:var(--ok)}.rqr.bad{border-color:var(--bad);color:var(--bad)}
 .fvcopyrow{margin:4px 0 8px}
 a.fvstep{font:var(--f-small)/1 var(--mono);color:var(--accent);text-decoration:none}

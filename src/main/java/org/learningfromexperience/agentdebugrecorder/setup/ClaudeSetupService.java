@@ -193,6 +193,42 @@ public final class ClaudeSetupService {
         }
     }
 
+    /**
+     * Check Agent Recording Setup (Claude Code): reads the hooks, the skill and git, changes nothing. Off the UI thread
+     * (git is asked whether it tracks the settings file). Null for a project without a folder.
+     */
+    public @Nullable SetupCheck.Result check(int port, @NotNull String token, boolean portChanged) {
+        Path root = root();
+        if (root == null) return null;
+        ClaudeHookSettings.State hooks = inspect(port, token);
+        ClaudeSetupState state = ClaudeSetupState.getInstance(project);
+        SetupCheck.Skill skill = skillState(root, state);
+        GitExclude.Exclude exclude;
+        try {
+            exclude = GitExclude.check(root);
+        } catch (IOException e) {
+            exclude = GitExclude.Exclude.CANNOT_ADD;
+        }
+        GitExclude.Tracked tracked = exclude == GitExclude.Exclude.NO_REPOSITORY ? GitExclude.Tracked.NOT_TRACKED : GitExclude.tracked(root);
+        return SetupCheck.evaluate(hooks, port, portChanged, skill, exclude, tracked, lastHook, Instant.now());
+    }
+
+    /** The debugging skill against the one Set Up would write now. Off the UI thread. */
+    public @NotNull SetupCheck.Skill skillState() {
+        Path root = root();
+        return root == null ? SetupCheck.Skill.MISSING : skillState(root, ClaudeSetupState.getInstance(project));
+    }
+
+    private static SetupCheck.Skill skillState(Path root, ClaudeSetupState state) {
+        try {
+            SettingsFile.Snapshot skill = SettingsFile.read(DebugSkill.file(root));
+            SetupCheck.Skill found = SetupCheck.skill(skill.text(), true, state.skillText(state.serverName()));
+            return found == SetupCheck.Skill.MISSING && !state.installSkill() ? SetupCheck.Skill.NOT_WANTED : found;
+        } catch (IOException e) {
+            return SetupCheck.skill(null, false, "");
+        }
+    }
+
     /** Called by the receiver for every accepted hook event of this project. */
     public void hookReceived() {
         lastHook = Instant.now();

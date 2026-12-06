@@ -37,6 +37,48 @@ public final class ClaudeSetupFlow {
         start(project, ClaudeSetupService.Operation.REMOVE);
     }
 
+    /**
+     * Check Agent Recording Setup (Claude Code) (REC-124): read in the background, show what was found; nothing is
+     * written. Its Update button goes on to Set Up, which shows the change before writing.
+     */
+    public static void check(@NotNull Project project) {
+        ClaudeSetupService service = ClaudeSetupService.getInstance(project);
+        Path root = service.root();
+        if (root == null) {
+            Messages.showErrorDialog(project, AgentDebugRecorderBundle.message("setup.no.folder"),
+                    AgentDebugRecorderBundle.message("check.dialog.title"));
+            return;
+        }
+        new Task.Backgroundable(project, AgentDebugRecorderBundle.message("check.progress"), true) {
+            private SetupCheck.Result result;
+            private String receiverProblem;
+
+            @Override
+            public void run(@NotNull ProgressIndicator indicator) {
+                HookServer server = HookServer.getInstance();
+                server.ensureStarted();
+                if (!server.running()) {
+                    receiverProblem = server.problem() == null ? "" : server.problem();
+                    return;
+                }
+                result = service.check(server.port(), server.token(), server.portChanged());
+            }
+
+            @Override
+            public void onSuccess() {
+                if (project.isDisposed()) return;
+                if (receiverProblem != null) {
+                    error(project, AgentDebugRecorderBundle.message("notification.hooks.unavailable", receiverProblem));
+                    return;
+                }
+                if (result == null) return;
+                SetupCheckDialog dialog = new SetupCheckDialog(project, result, root);
+                dialog.show();
+                if (dialog.wantsUpdate()) configure(project);
+            }
+        }.queue();
+    }
+
     private static void start(Project project, ClaudeSetupService.Operation operation) {
         ClaudeSetupService service = ClaudeSetupService.getInstance(project);
         Path root = service.root();

@@ -130,8 +130,10 @@ class DebugSkillTest {
         assertTrue(section > 0 && skill.indexOf("## After the debug session has started") < section, "after the debugging guidance");
         assertTrue(skill.contains("Finish the investigation first. This section only says how to write your final answer; it does not change how you\ndebug."),
                 "never at the cost of the investigation");
-        int cause = skill.indexOf("`## Root cause`"), fix = skill.indexOf("`## Fix`"), test = skill.indexOf("`## Test`"),
-                check = skill.indexOf("`## How to check`"), evidence = skill.indexOf("`## Evidence`");
+        // within the section: the fix rule before it names "## How to check" too (U-73)
+        int cause = skill.indexOf("`## Root cause`", section), fix = skill.indexOf("`## Fix`", section),
+                test = skill.indexOf("`## Test`", section), check = skill.indexOf("`## How to check`", section),
+                evidence = skill.indexOf("`## Evidence`", section);
         assertTrue(section < cause && cause < fix && fix < test && test < check && check < evidence, "the five headings, in this order");
         assertTrue(skill.contains("`File.java:line`"));
         assertTrue(skill.contains("Keep what you observed at runtime apart from what you infer."));
@@ -139,5 +141,15 @@ class DebugSkillTest {
         assertTrue(skill.contains("Say whether you\n  actually ran it."));
         assertTrue(skill.contains("Do not claim that a fix or test was\napplied, run or verified unless it was."));
         assertTrue(skill.contains("how to write the final answer"), "the description says when the skill applies");
+    }
+
+    @Test
+    @DisplayName("U-73 (REC-129): asked to fix, the agent first sees the reported failure itself, between the debugging guidance and the final answer")
+    void failureBeforeFix() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int fix = skill.indexOf("## When you are asked to fix the bug");
+        assertTrue(skill.indexOf("## After the debug session has started") < fix && fix < skill.indexOf("## Your final answer"));
+        assertTrue(skill.contains("Before you change any code, see the reported failure yourself"));
+        assertTrue(skill.contains("If you could not, say so under\n`## How to check`."));
     }
 }

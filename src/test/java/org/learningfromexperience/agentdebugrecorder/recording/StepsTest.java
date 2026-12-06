@@ -413,9 +413,17 @@ class StepsTest {
             assertEquals(org.learningfromexperience.agentdebug.report.ReportEvent.StepKind.OTHER,
                     Steps.kind(own, java.util.Map.of("command", "start the app")), own + " is the agent's own work, not a debugger step");
 
-        // A command's long multi-line output is cut after about 3,000 characters, not kept whole.
-        java.util.List<String> lines = Steps.resultLines("{\"stdout\": \"" + "line\\n".repeat(2000) + "\"}");
-        assertTrue(lines.contains("    ... (more lines not shown)"), lines.toString().substring(0, 200));
+        // A command's long multi-line output is cut to about 3,000 characters, not kept whole; since REC-128 its start
+        // and its end are kept, with the number of lines left out between (a Maven run's summary is at its end).
+        java.util.List<String> lines = Steps.resultLines("{\"stdout\": \"[INFO] Building\\n" + "line\\n".repeat(2000)
+                + "[INFO] Tests run: 2, Failures: 0\\n[INFO] BUILD SUCCESS\"}");
         assertTrue(lines.size() < 1000, "cut: " + lines.size() + " lines");
+        assertEquals(java.util.List.of("Result:", "  stdout:", "    [INFO] Building"), lines.subList(0, 3));
+        assertEquals("    [INFO] BUILD SUCCESS", lines.get(lines.size() - 1));
+        assertTrue(lines.contains("    [INFO] Tests run: 2, Failures: 0"), "the end is kept");
+        assertTrue(lines.stream().anyMatch(l -> l.matches("    \\.\\.\\. \\(\\d+ lines not shown\\)")), "the gap is counted");
+        assertEquals(java.util.List.of("a", "b"), Steps.headAndTail(java.util.List.of("a", "b"), 3000), "short output whole");
+        String flat = Steps.resultLines("x".repeat(5000) + "END").get(0);
+        assertTrue(flat.endsWith("END") && flat.contains("characters not shown"), "plain text: start and end");
     }
 }

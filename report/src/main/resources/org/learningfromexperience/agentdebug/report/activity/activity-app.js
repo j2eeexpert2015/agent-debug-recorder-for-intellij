@@ -212,7 +212,7 @@ function fvCopy(id){var e=document.getElementById(id),t=e?e.textContent:'';if(!t
 // An argument as recorded: a multi-line one (a PowerShell script, a here-doc) goes on until the next argument or section.
 function fvArg(s,name){var r=s.reader||[],re=new RegExp('^\\s+'+name+': ([\\s\\S]*)$');
   for(var i=0;i<r.length;i++){var m=r[i].match(re);if(!m)continue;var v=[m[1]];
-    for(var j=i+1;j<r.length&&!/^  [A-Za-z_][\w-]*:(\s|$)/.test(r[j])&&!/^[A-Z][\w ]*:\s*$/.test(r[j]);j++)v.push(r[j]);
+    for(var j=i+1;j<r.length&&!/^  [A-Za-z_][\w-]*:(\s|$)/.test(r[j])&&!/^[A-Z][\w ]*:(\s|$)/.test(r[j]);j++)v.push(r[j]);   // "Result:", "Result: text", "Error: …" end it
     return v.join('\n');}
   return '';}
 function fvOut(s){var r=s.reader||[],i=r.findIndex(function(l){return /^\s+stdout:/.test(l);});if(i<0)return '';
@@ -690,10 +690,65 @@ function tlReq(st,s,ak){if(!isIJ())return null;
     var c=fvArg(src,'command'),q=fvReqs(c);if(!q.reqs.length)return null;var it2=fvCmdItem(st,src,c);if(it2.bgn!==s.n)return null;
     return AgT()+' read the answer to '+tlReqLine(q.reqs[0])+' '+fvStepLink(src.n)+tlChip(it2.out,it2.first);}
   return null;}
+// Values checked at a pause (REC-125, Ayan 6 Dec 02:14, mockup timeline-checked-at-pause-ShopFlowApplication-v8): the
+// expressions the agent evaluated while the program was paused, under that pause, the code on the left (package names
+// dropped) and the value as recorded on the right. One text the agent built from parts ("a + \" | tx=\" + b") is split
+// back into its parts when every label is found in the value, in order; otherwise it is shown whole. Those Evaluate rows
+// fold into their pause. IntelliJ recordings only.
+function tlShort(code){return String(code).replace(/\b(?:[a-z_][\w]*\.)+(?=[A-Z])/g,'');}
+function tlOperands(ex){var out=[],cur='',d=0,q=null,i,c;
+  for(i=0;i<ex.length;i++){c=ex[i];
+    if(q){cur+=c;if(c==='\\'&&i+1<ex.length){cur+=ex[++i];}else if(c===q)q=null;continue;}
+    if(c==='"'||c==="'"){q=c;cur+=c;continue;}
+    if(c==='('||c==='['||c==='{')d++;else if(c===')'||c===']'||c==='}')d--;
+    if(c==='+'&&d===0){out.push(cur.trim());cur='';continue;}
+    cur+=c;}
+  out.push(cur.trim());return out;}
+function tlParts(ex,val){var v=val;try{if(/^".*"$/.test(val))v=JSON.parse(val);}catch(z){}
+  var ops=tlOperands(ex),lit=function(o){return /^"(?:\\.|[^"\\])*"$/.test(o);},whole=[{code:tlShort(ex),label:'',value:v}];
+  if(ops.length<3||!ops.some(lit)||ops.filter(function(o){return !lit(o);}).length<2)return whole;
+  var pairs=[],pos=0,pend=null,label='';
+  for(var i=0;i<ops.length;i++){var o=ops[i];
+    if(lit(o)){var t;try{t=JSON.parse(o);}catch(z){return whole;}var at=v.indexOf(t,pos);if(at<0||(pend===null&&at!==pos&&pairs.length))return whole;
+      if(pend!==null){pairs.push({code:pend.code,label:pend.label,value:v.slice(pos,at)});pend=null;}
+      pos=at+t.length;label=t.replace(/^[\s|,;:]+/,'').replace(/[\s|,;:=]+$/,'');}
+    else{if(pend!==null)return whole;pend={code:tlShort(o),label:label};label='';}}
+  if(pend!==null)pairs.push({code:pend.code,label:pend.label,value:v.slice(pos)});
+  return pairs.length?pairs:whole;}
+// The result reads "<expression> = <value>", with the whole expression even when the argument was cut short: the first
+// " = " outside quotes and brackets ends the expression, which must start with the recorded argument.
+function tlEval(x){var ex=fvArg(x,'expression');if(!ex)return null;ex=ex.trim().replace(FV_CUT,'');
+  var r=(x.reader||[]),k=r.findIndex(function(l){return /^Result:/.test(l);});if(k<0)return null;
+  var res=r.slice(k).join('\n').replace(/^Result:\s*/,''),d=0,q=null,i,c;
+  for(i=0;i<res.length;i++){c=res[i];
+    if(q){if(c==='\\')i++;else if(c===q)q=null;continue;}
+    if(c==='"'||c==="'"){q=c;continue;}
+    if(c==='('||c==='['||c==='{')d++;else if(c===')'||c===']'||c==='}')d--;
+    else if(d===0&&res.substr(i,3)===' = '){var full=res.slice(0,i);if(full.indexOf(ex)!==0)return null;return tlParts(full,res.slice(i+3).trim());}}
+  return null;}
+function tlChecks(st){if(st.__chk)return st.__chk;var by={},fold={},L=st.seen;
+  if(isIJ())L.forEach(function(s,i){if(!(s.kind==='STOP'&&/^Paused/.test(s.title)))return;
+    for(var j=i+1;j<L.length;j++){var x=L[j];if(x.kind==='STOP'||x.kind==='STEP'||x.kind==='LAUNCH')break;
+      if(x.tool==='xdebug_evaluate_expression'&&st.done(x)&&x.status==='OK'){var e=tlEval(x);if(e){(by[s.n]=by[s.n]||[]).push(e);fold[x.n]=true;}}}});
+  return st.__chk={by:by,fold:fold};}
+function tlChecksBox(list){var all=[].concat.apply([],list),n=all.length;
+  return '<div class="tlchk"><div class="tlchh">Checked while paused here <span class="tag obs">OBSERVED</span></div><table>'
+    +all.map(function(p){return '<tr><td class="cx">'+esc(p.code)+(p.label&&p.label!==p.code?' <span class="cl">'+esc(p.label)+'</span>':'')+'</td><td class="cv">'+esc(p.value)+'</td></tr>';}).join('')+'</table></div>';}
+// Timeline rows with a code place open it in the editor (REC-126, Ayan 6 Dec 02:03-02:06): breakpoints and logpoints
+// by File.java:line, pauses by class and line. Live view only; the saved report keeps the text.
+function tlOpen(e,f,n){if(e){e.preventDefault();e.stopPropagation();}return adCall('openSource',f,n);}
+function tlTitle(s,ak){var t=esc(dtitle(s));if(!(isIJ()&&M&&M.live))return t;
+  if(ak==='ps'&&s.cls&&s.line){var lab=s.cls+'.'+s.method+':'+s.line,i=t.indexOf(esc(lab));
+    return i<0?t:t.slice(0,i)+srcLink(s.cls,s.line,lab)+t.slice(i+esc(lab).length);}
+  if(ak==='bp'||ak==='lp'||ak==='bpx')return t.replace(FV_REF,function(m,pre,f,n){var b=f.split('/').pop();
+    return pre+'<a href="#" class="srcl" title="Open in the editor" onclick="return tlOpen(event,\''+esc(b).replace(/'/g,'')+'\',\''+n+'\')">'+esc(f)+':'+n+'</a>';});
+  return t;}
 function callRow(st,s,k,L,cur,live){
     var mg=msgOf(s);if(mg)return msgRow(st,s,k,L,cur,live,mg);
-    var ak=akind(s),rq=tlReq(st,s,ak);
-    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||esc(dtitle(s)))+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}
+    var chk=tlChecks(st);if(chk.fold[s.n])return '';   // shown under its pause
+    var ak=akind(s),rq=tlReq(st,s,ak),pc=chk.by[s.n];
+    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')
+      +(pc?' <span class="rqn">&#183; '+[].concat.apply([],pc).length+' value'+([].concat.apply([],pc).length>1?'s':'')+' checked</span>'+tlChecksBox(pc):'')+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}
 // A session that started after the agent's launch call failed: the recorder's line under the step ("Started 223 s after
 // the launch call from the agent (Claude) timed out."; before v0.3-34 "... after Claude's launch call for it ..."), shown in the Timeline (Ayan, 1 Dec 23:07). What was observed, no conclusion.
 function lateLine(s){var l=(s.reader||[]).filter(function(x){return /^Started (\d+ s after|while) (Claude's launch call|the launch call from the agent)/.test(x);})[0];
@@ -1093,18 +1148,24 @@ function cleanupText(){var out=[],ended=D.cleanup.some(function(c){return /^JVM 
 // REC-113 (Ayan, 5 Dec 2026): the time spent waiting for you, as in the report (ActivityPage.waitingForYou): from the
 // agent's message that ends its turn (answer, failed turn; not a permission request, which comes while its call is
 // open) through the debugger's and the recorder's own steps, until any other step (your reply, the agent's next call).
-function waitedForYou(){var L=D.steps||[],w=false,t=0;
-  L.forEach(function(s,k){if(w&&k>0&&L[k-1].end!=null){var g=s.start-L[k-1].end;if(g>0)t+=g;}
+function waitedForYou(upTo){var L=D.steps||[],w=false,t=0;
+  L.forEach(function(s,k){if(upTo!=null&&k>upTo)return;if(w&&k>0&&L[k-1].end!=null){var g=s.start-L[k-1].end;if(g>0)t+=g;}
     var mg=msgOf(s),src=String(s.args&&s.args.Source||'');
     if(mg)w=mg.claude&&/waiting for you|turn failed$/.test(mg.kind);
     else if(!(/observed by/.test(src)||src==='Agent Debug Recorder'))w=false;});
   return t;}
+// REC-131: the first step saying the agent answered ("When the agent (Claude) answered: ..."), or -1
+function firstAnswer(){var L=D.steps||[];for(var k=0;k<L.length;k++)if(/^When the .* answered: /.test(L[k].title||''))return k;return -1;}
 function endNotice(){if(!D||D.finish==null||!M||!M.live)return;var old=document.getElementById('endn');if(old)old.remove();
   var oc=D.outcome,a=an(),rc=a.rootCause||{},at=new Date(M.finishedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
     pauses=D.steps.filter(function(s){return s.kind==='STOP'&&s.cls;}).length,cl=cleanupText(),why=D.cleanup[0]||(isIJ()?String(D.conclusion||''):''),c,ic,title,sub,body,main;
   var ncalls=isIJ()?D.steps.filter(agentCall).length:D.steps.length;
   var waited=Math.min(waitedForYou(),D.finish),took=waited>=1000?D.finish-waited:D.finish;
-  var stats='<div class="stats"><div><b>'+dur(took)+'</b><span>took'+(waited>=1000?' &#183; recording '+dur(D.finish):'')+'</span></div><div><b>'+ncalls+'</b><span>tool call'+(ncalls===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
+  // REC-131 (Ayan, 6 Dec 2026): once the agent has answered, the debugging is from the start to its first answer (when
+  // the report is first written); the recording's length in brackets (as ActivityPage.debugged in the report)
+  var fa=firstAnswer(),first=fa<0?'':(function(){var at=D.steps[fa].start,w=Math.min(waitedForYou(fa),at);
+    return '<div><b>'+dur(Math.floor((at-w)/1000)*1000)+'</b><span>debugging'+(D.finish-at>=1000?' (recording ran '+dur(Math.floor(D.finish/1000)*1000)+')':'')+'</span></div>';})();
+  var stats='<div class="stats">'+(first||'<div><b>'+dur(took)+'</b><span>took'+(waited>=1000?' &#183; recording '+dur(D.finish):'')+'</span></div>')+'<div><b>'+ncalls+'</b><span>tool call'+(ncalls===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
   var clean=cl.length?'<div class="cl"><div class="lbl">Cleaned up <span class="tag obs">OBSERVED</span></div><ul>'+cl.map(function(x){return '<li>'+esc(x.replace(/^Removed own breakpoint /,'breakpoint '))+'</li>';}).join('')+'</ul></div>':'';
   var rp=M.reportPath?String(M.reportPath):'',rn=rp.split(/[\/\\]/).pop();
   var rep=M.hasReport&&rp?'<div class="rep"><div class="f" title="'+esc(rp)+'">'+esc(rn)+'<small>HTML report of this investigation</small></div><button onclick="endClose();return adCall(\'openReport\')">Open</button><button onclick="return adCall(\'copyReportPath\')">Copy path</button></div>':'';

@@ -669,12 +669,9 @@ public final class Steps {
                 String key = String.valueOf(field.getKey());
                 if (value.contains("\n")) {
                     lines.add("  " + key + ":");
-                    for (String part : value.strip().split("\n")) {
-                        // REC-114: a long multi-line value (a command's output, a file read with Read) is cut too
-                        if (used > MAX_RESULT) {
-                            lines.add("    ... (more lines not shown)");
-                            break;
-                        }
+                    // REC-114: a long multi-line value (a command's output, a file read with Read) is cut too; since
+                    // REC-128 its end is kept as well, where a build or test run says how it went (Tests run, BUILD SUCCESS)
+                    for (String part : headAndTail(List.of(value.strip().split("\n")), MAX_RESULT - used)) {
                         lines.add("    " + part);
                         used += part.length();
                     }
@@ -686,9 +683,31 @@ public final class Steps {
             }
             return lines;
         }
-        lines.add("Result: " + (t.length() > MAX_RESULT ? t.substring(0, MAX_RESULT) + "... ("
-                + (t.length() - MAX_RESULT) + " more characters)" : t));
+        lines.add("Result: " + (t.length() > MAX_RESULT ? t.substring(0, MAX_RESULT / 3) + " ... ("
+                + (t.length() - MAX_RESULT) + " characters not shown) ... " + t.substring(t.length() - (MAX_RESULT - MAX_RESULT / 3)) : t));
         return lines;
+    }
+
+    /**
+     * The lines within {@code budget} characters: all of them when they fit; otherwise the first lines (a third of the
+     * budget, at least one line) and the last lines (the rest), with one line saying how many were left out between
+     * (REC-128, Ayan 6 Dec 2026: a Maven run's summary is at its end, and the report showed only its start).
+     */
+    static @NotNull List<String> headAndTail(@NotNull List<String> all, int budget) {
+        int total = 0;
+        for (String l : all) total += l.length();
+        if (total <= budget) return all;
+        if (budget <= 0) return List.of("... (more lines not shown)");
+        int head = 0, headChars = 0;
+        while (head < all.size() && (head == 0 || headChars + all.get(head).length() <= budget / 3)) headChars += all.get(head++).length();
+        int tail = 0, tailChars = 0;
+        while (tail < all.size() - head && tailChars + all.get(all.size() - 1 - tail).length() <= budget - budget / 3)
+            tailChars += all.get(all.size() - 1 - tail++).length();
+        List<String> out = new ArrayList<>(all.subList(0, head));
+        int skipped = all.size() - head - tail;
+        if (skipped > 0) out.add("... (" + skipped + " line" + (skipped == 1 ? "" : "s") + " not shown)");
+        out.addAll(all.subList(all.size() - tail, all.size()));
+        return out;
     }
 
     /**

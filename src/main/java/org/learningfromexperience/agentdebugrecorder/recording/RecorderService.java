@@ -869,7 +869,9 @@ public final class RecorderService implements Disposable {
         details.add(source);
         step(StepKind.OTHER, Steps.endedTitle(why), StepStatus.INFO, details, at, at);
         writeReport(outcome, conclusion, at);
-        feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of(), null,
+        // The report written for this investigation (now, or at the agent's answer) stays with it: the live view's
+        // Open report button reads it from here once the recording has ended.
+        feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of(), reportFile,
                 answered ? answerAnalysis : null)));
         forget();
     }
@@ -886,7 +888,9 @@ public final class RecorderService implements Disposable {
         String conclusion = answered ? RecordingLimits.conclusion(Steps.conclusion(replies))
                 : "The " + Steps.AGENT + " did not answer before another conversation with it started.";
         if (!answered) writeReport(outcome, conclusion, at);
-        feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of(), null,
+        // The report written for this investigation (now, or at the agent's answer) stays with it: the live view's
+        // Open report button reads it from here once the recording has ended.
+        feed(ActivityEvents.json(new ReportEvent.InvestigationFinished(openId, at, outcome, conclusion, List.of(), reportFile,
                 answered ? answerAnalysis : null)));
         forget();
     }

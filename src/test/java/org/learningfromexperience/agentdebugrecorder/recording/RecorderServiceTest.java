@@ -115,6 +115,12 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals(1, reports().size());
         assertTrue(Files.readString(reports().get(0)).contains("\"outcome\":\"FINISHED\""));
         assertFalse("capture is off by default", Files.exists(folder.resolve("capture")));
+        recorder.stopRecording();
+        recorder.awaitRecorded();
+        assertTrue("ended", current().finished());
+        String kept = current().reportFile();
+        assertTrue("after Stop Recording the live view still has the report (Open report): " + kept,
+                kept != null && kept.endsWith(reports().get(0).getFileName().toString()));
     }
 
     /** R-02: Test B of 1 Dec 2026, replayed: Claude's answer, the calls in order, error text and effort. */
@@ -245,6 +251,8 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals("FINISHED", closed.outcome());
         assertEquals("Send the request now.", closed.conclusion());
         assertTrue("no step says it ended", closed.steps().stream().noneMatch(s -> s.title().startsWith(Steps.ENDED_TITLE)));
+        assertTrue("the ended investigation keeps its report, for Open report: " + closed.reportFile(), closed.reportFile() != null
+                && closed.reportFile().endsWith(reports().get(0).getFileName().toString()));
         String report = Files.readString(reports().get(0));
         assertTrue("the report stays as written at Claude's answer", report.contains("Send the request now.")
                 && !report.contains(Steps.ENDED_TITLE) && !report.contains("done, I sent it"));

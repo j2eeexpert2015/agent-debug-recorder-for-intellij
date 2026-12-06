@@ -95,6 +95,10 @@
             <action id="AgentDebugRecorder.SetUpClaude"
                     class="org.learningfromexperience.agentdebugrecorder.actions.SetUpClaudeCodeAction"
                     icon="AllIcons.General.Settings"/>
+            <!-- REC-124: reads the setup and says whether it is fine; changes nothing -->
+            <action id="AgentDebugRecorder.CheckClaudeSetup"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.CheckClaudeSetupAction"
+                    icon="AllIcons.Actions.Checked"/>
             <action id="AgentDebugRecorder.RemoveClaudeSetup"
                     class="org.learningfromexperience.agentdebugrecorder.actions.RemoveClaudeCodeSetupAction"
                     icon="AllIcons.Actions.GC"/>

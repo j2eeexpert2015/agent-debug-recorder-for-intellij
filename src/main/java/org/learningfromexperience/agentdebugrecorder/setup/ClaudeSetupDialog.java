@@ -1,10 +1,14 @@
 package org.learningfromexperience.agentdebugrecorder.setup;
 
+import com.intellij.icons.AllIcons;
+import com.intellij.ide.util.PropertiesComponent;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.ui.ValidationInfo;
 import com.intellij.ui.DocumentAdapter;
 import com.intellij.ui.JBIntSpinner;
+import com.intellij.ui.TitledSeparator;
+import com.intellij.ui.components.ActionLink;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBScrollPane;
@@ -20,28 +24,41 @@ import org.learningfromexperience.agentdebugrecorder.hooks.HookConfig;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookProtocol;
 import org.learningfromexperience.agentdebugrecorder.ui.WrappedLabel;
 
+import javax.swing.BoxLayout;
 import javax.swing.JComponent;
+import javax.swing.JPanel;
 import javax.swing.event.DocumentEvent;
+import java.awt.event.ActionListener;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * The Set Up Agent Recording (Claude Code) dialog: where the hooks go, the MCP server name, what git does, the debugging skill and how
- * long it lets Claude wait for a slow debug launch (v0.3-32), and exactly what changes (never the token). No file work here; the preview was read before and the change is written after, both in
- * background tasks ({@link ClaudeSetupFlow}).
+ * The Set Up Agent Recording (Claude Code) dialog. Since REC-130 (Ayan 6 Dec 2026: "in setup do we really need to show such
+ * details?", then "Options should be expanded"; mockup mockup-setup-dialog-simpler): the project folder, a three-line
+ * "Set Up will:" summary ({@link SetupSummary}), the skill checkbox, the Options (MCP server name, the two waits, the
+ * recorder's port and the last hook; always shown) and the exact list of changes, folded (open or closed as last left).
+ * The same choices and the same changes as before; never the token. No file work here; the preview was read before and
+ * the change is written after, both in background tasks ({@link ClaudeSetupFlow}).
  */
 final class ClaudeSetupDialog extends DialogWrapper {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
+    /** Whether Exact changes was left open (application-wide, like other dialog layout choices). */
+    private static final String EXACT_OPEN = "AgentDebugRecorder.setup.exactChanges.open";
 
     private final ClaudeSetupService.Preview preview;
     private final JBTextField server = new JBTextField();
-    private final JBLabel state = new JBLabel();
+    private final JPanel summary = new JPanel();
     private final JBTextArea changes = new JBTextArea(9, 70);
+    private final JBScrollPane changesPane = new JBScrollPane(changes);
+    private final ActionLink exactLink;
     private final String lastHookText;
     private ClaudeHookSettings.Plan plan;
     private DebugSkill.Plan skillPlan;
+    private int changeCount;
     private final JBCheckBox installSkill = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.skill"));
     private final JBIntSpinner minutes = new JBIntSpinner(DebugSkill.DEFAULT_MINUTES, DebugSkill.MIN_MINUTES, DebugSkill.MAX_MINUTES);
     private final JBIntSpinner readyMinutes = new JBIntSpinner(DebugSkill.DEFAULT_READY_MINUTES,
@@ -75,11 +92,19 @@ final class ClaudeSetupDialog extends DialogWrapper {
                 refresh();
             }
         });
+        summary.setLayout(new BoxLayout(summary, BoxLayout.Y_AXIS));
+        summary.setOpaque(false);
+        summary.setBorder(JBUI.Borders.empty(2, 4, 6, 0));
         changes.setEditable(false);
         changes.setLineWrap(true);
         changes.setWrapStyleWord(true);
+        changes.setBorder(JBUI.Borders.empty(4));
+        // A typed variable picks the Java ActionListener constructor (ActionLink also has one taking a Kotlin function).
+        ActionListener toggle = e -> showExact(!changesPane.isVisible(), true);
+        exactLink = new ActionLink("", toggle);
         lastHookText = lastHook == null ? AgentDebugRecorderBundle.message("setup.dialog.last.hook.none")
                 : AgentDebugRecorderBundle.message("setup.dialog.last.hook.at", TIME.format(lastHook));
+        changesPane.setVisible(PropertiesComponent.getInstance().getBoolean(EXACT_OPEN, false));
         refresh();
         init();
         initValidation();
@@ -91,16 +116,20 @@ final class ClaudeSetupDialog extends DialogWrapper {
         serverHint.setComponentStyle(UIUtil.ComponentStyle.SMALL);
         JBLabel intro = wrapped(AgentDebugRecorderBundle.message("setup.dialog.intro"), false);
         intro.setBorder(JBUI.Borders.emptyBottom(8));   // space before "Project folder:" (Ayan's screenshot, 2 Dec 13:51)
+        JBLabel will = new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.will"));
+        will.setBorder(JBUI.Borders.emptyTop(8));
+        JBLabel then = wrapped(AgentDebugRecorderBundle.message("setup.dialog.then"), true);
+        then.setBorder(JBUI.Borders.emptyTop(6));
         return FormBuilder.createFormBuilder()
                 .addComponent(intro)
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.folder"),
                         new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.folder.value", preview.root().toString())))
-                .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.file"),
-                        new JBLabel(preview.file().toString()))
+                .addComponent(will)
+                .addComponent(summary)
+                .addComponent(installSkill)
+                .addComponent(new TitledSeparator(AgentDebugRecorderBundle.message("setup.dialog.options")))
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.server"), server)
                 .addComponentToRightColumn(serverHint)
-                .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.git"), new JBLabel(gitText()))
-                .addComponent(installSkill)
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.minutes"), minutes)
                 .addComponentToRightColumn(wrapped(AgentDebugRecorderBundle.message("setup.dialog.minutes.hint"), true))
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.ready.minutes"), readyMinutes)
@@ -109,8 +138,9 @@ final class ClaudeSetupDialog extends DialogWrapper {
                         new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.receiver.value",
                                 HookProtocol.HOST + ":" + preview.port())))
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.last.hook"), new JBLabel(lastHookText))
-                .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.state"), state)
-                .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.changes"), new JBScrollPane(changes), true)
+                .addComponent(exactLink, JBUI.scale(10))
+                .addComponent(changesPane)
+                .addComponent(then)
                 .getPanel();
     }
 
@@ -166,31 +196,34 @@ final class ClaudeSetupDialog extends DialogWrapper {
         plan = ClaudeSetupService.plan(preview, name);
         skillPlan = ClaudeSetupService.skillPlan(preview, installSkill.isSelected(),
                 DebugSkill.render(minutes.getNumber(), readyMinutes.getNumber(), buildFirst, name));
-        state.setText(stateText(plan.before()));
-        // two files now: say which each line is about (Ayan, 2 Dec 12:48)
-        java.util.List<String> all = new java.util.ArrayList<>();
+        DebugSkill.Found found = preview.skill() == null ? null : DebugSkill.found(preview.skillText());
+        summary.removeAll();
+        for (SetupSummary.Line line : SetupSummary.lines(plan.before(), plan.writes(), plan.problem(), installSkill.isSelected(),
+                found, skillPlan, preview.exclude())) {
+            JBLabel label = new JBLabel(line.text(), SetupCheckDialog.icon(line.level()), JBLabel.LEFT);
+            label.setBorder(JBUI.Borders.empty(2, 0));
+            summary.add(label);
+        }
+        summary.revalidate();
+        summary.repaint();
+        // two files: say which each line is about (Ayan, 2 Dec 12:48); the settings file's path moved here (REC-130)
+        List<String> all = new ArrayList<>();
         for (String c : plan.changes()) all.add("Hooks (settings.local.json): " + c);
         all.add("Skill: " + skillPlan.change());
-        changes.setText(plan.problem() != null ? plan.problem() : "• " + String.join("\n• ", all));
+        changeCount = plan.problem() != null ? 0 : all.size();
+        String file = AgentDebugRecorderBundle.message("setup.dialog.file") + " " + preview.file();
+        changes.setText(file + "\n\n" + (plan.problem() != null ? plan.problem() : "\u2022 " + String.join("\n\u2022 ", all)));
         changes.setCaretPosition(0);
-        changes.setBorder(JBUI.Borders.empty(4));
+        showExact(changesPane.isVisible(), false);
     }
 
-    private static String stateText(ClaudeHookSettings.State before) {
-        return switch (before) {
-            case NOT_CONFIGURED -> AgentDebugRecorderBundle.message("setup.state.not.configured");
-            case CONFIGURED -> AgentDebugRecorderBundle.message("setup.state.configured");
-            case NEEDS_UPDATE -> AgentDebugRecorderBundle.message("setup.state.needs.update");
-            case INVALID -> AgentDebugRecorderBundle.message("setup.state.invalid");
-        };
-    }
-
-    private String gitText() {
-        return switch (preview.exclude()) {
-            case NO_REPOSITORY -> AgentDebugRecorderBundle.message("setup.git.no.repository");
-            case ALREADY_LISTED -> AgentDebugRecorderBundle.message("setup.git.listed");
-            case WILL_ADD -> AgentDebugRecorderBundle.message("setup.git.will.add");
-            case CANNOT_ADD -> AgentDebugRecorderBundle.message("setup.git.cannot.add");
-        };
+    /** Opens or folds Exact changes; a click is remembered for the next time. */
+    private void showExact(boolean open, boolean clicked) {
+        changesPane.setVisible(open);
+        exactLink.setText(AgentDebugRecorderBundle.message("setup.dialog.exact", changeCount));
+        exactLink.setIcon(open ? AllIcons.General.ArrowDown : AllIcons.General.ArrowRight);
+        if (!clicked) return;
+        PropertiesComponent.getInstance().setValue(EXACT_OPEN, open, false);
+        pack();
     }
 }

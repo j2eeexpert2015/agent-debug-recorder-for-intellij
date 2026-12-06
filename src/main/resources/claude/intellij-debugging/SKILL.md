@@ -38,6 +38,12 @@ A program such as a web application can need minutes before it answers requests:
    application console shows.
 4. A time limit in the user's own request takes the place of {{READY_MINUTES}} minutes.
 
+## When you are asked to fix the bug
+
+Before you change any code, see the reported failure yourself, for example by letting the failing test or request run
+to its end, so the result before the fix can be compared with the result after it. If you could not, say so under
+`## How to check`.
+
 ## Your final answer
 
 Finish the investigation first. This section only says how to write your final answer; it does not change how you

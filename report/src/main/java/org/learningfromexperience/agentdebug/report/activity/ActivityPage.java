@@ -158,6 +158,7 @@ public final class ActivityPage {
             font-weight:600}
             .banner .what{flex:1 1 14em;min-width:14em}
             .banner .timer{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+            .banner .timer .rec{font-weight:400;opacity:.85}
             .banner.running{background:#dbeafe;color:#1e40af;
             animation:ad-breathe 1.4s ease-in-out infinite,ad-glow 1.4s ease-in-out infinite}
             .banner.running .what{animation:ad-text 1.4s ease-in-out infinite}
@@ -479,7 +480,12 @@ public final class ActivityPage {
         Parts p = parts(inv, droppedEvents, zone, true);
         Map<String, String> u = p.areas();
         String took = p.start() > 0 && p.end() >= p.start() ? took(inv, p.start(), p.end(), true) : "";
-        String banner = u.get("banner").replace("<span id=\"timer\"></span>", "<span id=\"timer\">" + took + "</span>");
+        Debugged debugged = debugged(inv, zone);
+        // REC-131: "Debugged in 2 min 38 s (00:31:26 → 00:34:04; recording ran 5 min 48 s)" once the agent has answered
+        String banner = debugged == null
+                ? u.get("banner").replace("<span id=\"timer\"></span>", "<span id=\"timer\">" + took + "</span>")
+                : u.get("banner").replace("took <span id=\"timer\"></span>", "Debugged in <span id=\"timer\">"
+                        + debugged.took() + "</span> <span class=\"rec\">(" + html(debugged.span(" \u2192 ")) + ")</span>");
         // Steps open: without the script (mail preview, some viewers) the details are still there to read.
         String steps = u.get("steps").replaceAll("<details data-i=\"(\\d)", "<details open data-i=\"$1");
         // The last stop open too: in a report it is a result to read, not a live panel to keep small.
@@ -563,7 +569,8 @@ public final class ActivityPage {
         String after = afterFinish(inv.mode());
         if (after != null) out.append("<div><b>After it finishes:</b> ").append(html(after)).append("</div>");
         if (inv.startedAt() != null)
-            out.append("<div><b>Started:</b> ").append(html(dateTime(inv.startedAt(), zone))).append("</div>");
+            out.append("<div><b>Started:</b> ").append(html(dateTime(inv.startedAt(), zone))).append(finishTimes(inv, zone, true))
+                    .append("</div>");
         if (inv.id() != null && !inv.id().isBlank())
             out.append("<div><b>Investigation ID:</b> <code title=\"").append(html(inv.id())).append("\">")
                     .append(html(shortId(inv.id()))).append("</code> <span class=\"why\">identifies this investigation"
@@ -1095,7 +1102,8 @@ public final class ActivityPage {
                     : " reported by the agent itself; Eclipse cannot verify it  \n");
         String after = afterFinish(inv.mode());
         if (after != null) out.append("**After it finishes:** ").append(after).append("  \n");
-        if (inv.startedAt() != null) out.append("**Started:** ").append(dateTime(inv.startedAt(), zone)).append("  \n");
+        if (inv.startedAt() != null)
+            out.append("**Started:** ").append(dateTime(inv.startedAt(), zone)).append(finishTimes(inv, zone, false)).append("  \n");
         out.append("**Investigation ID:** ").append(shortId(inv.id())).append("\n\n");
         return out.toString();
     }
@@ -1112,7 +1120,10 @@ public final class ActivityPage {
             out.append("**Request:** ").append(inv.request().strip()).append("\n\n");
         out.append("**Status:** ").append(statusLine(inv));
         long took = epoch(inv.finishedAt()) - epoch(inv.startedAt());
-        if (inv.finished() && epoch(inv.startedAt()) > 0 && took >= 0)
+        Debugged debugged = debugged(inv, zone);
+        if (debugged != null)
+            out.append(" · debugged in ").append(debugged.took()).append(" (").append(debugged.span(" to ")).append(")");
+        else if (inv.finished() && epoch(inv.startedAt()) > 0 && took >= 0)
             out.append(" in ").append(took(inv, epoch(inv.startedAt()), epoch(inv.finishedAt()), false));
         out.append("\n\n").append(debuggedByText(inv, zone));
         out.append("## Steps\n\n");
@@ -1262,6 +1273,58 @@ public final class ActivityPage {
         long waited = Math.min(Math.max(0, waitingForYouMs(inv.steps())), total);
         if (waited < 1000) return duration(wholeSeconds ? total / 1000 * 1000 : total);
         return duration((total - waited) / 1000 * 1000) + " · recording " + duration(total / 1000 * 1000);
+    }
+
+    /**
+     * REC-131 (Ayan, 6 Dec 2026 10:51, mockup mockup-debugging-time): how long the debugging took, from the start to the
+     * agent's first answer (the moment the report is first written, recorded as the step "When the agent (Claude)
+     * answered: ..."), and how long the recording ran, to its end. Time spent waiting for you before the answer is left
+     * out, as in {@link #took}. Times in whole seconds.
+     *
+     * @param took        the debugging, "2 min 38 s"
+     * @param from        the start, "00:31:26"
+     * @param to          the first answer, "00:34:04"
+     * @param recording   the whole recording, "5 min 48 s", or null while it has not run on past the answer
+     * @param recordingTo when the recording ended, "00:37:14", or null as above
+     */
+    record Debugged(String took, String from, String to, String recording, String recordingTo) {
+        /** "00:31:26 → 00:34:04; recording ran 5 min 48 s" (with the given arrow). */
+        String span(String arrow) {
+            return from + arrow + to + (recording == null ? "" : "; recording ran " + recording);
+        }
+    }
+
+    /** REC-131: the first step saying the agent answered, or -1 (Eclipse recordings, or no answer yet). */
+    static int firstAnswer(List<ActivityStore.Step> steps) {
+        for (int k = 0; k < steps.size(); k++) {
+            String title = steps.get(k).title();
+            if (title != null && title.startsWith("When the ") && title.contains(" answered: ")) return k;
+        }
+        return -1;
+    }
+
+    /** REC-131: the debugging and the recording (see {@link Debugged}), or null when the agent has not answered. */
+    static Debugged debugged(ActivityStore.Investigation inv, ZoneId zone) {
+        if (inv == null || inv.startedAt() == null) return null;
+        int k = firstAnswer(inv.steps());
+        if (k < 0) return null;
+        long start = epoch(inv.startedAt()), answer = epoch(inv.steps().get(k).startedAt());
+        if (start <= 0 || answer < start) return null;
+        long waited = Math.min(Math.max(0, waitingForYouMs(inv.steps().subList(0, k + 1))), answer - start);
+        long end = inv.finished() ? epoch(inv.finishedAt()) : 0;
+        boolean ranOn = end - answer >= 1000;
+        return new Debugged(duration((answer - start - waited) / 1000 * 1000), clock(inv.startedAt(), zone),
+                clock(inv.steps().get(k).startedAt(), zone), ranOn ? duration((end - start) / 1000 * 1000) : null,
+                ranOn ? clock(inv.finishedAt(), zone) : null);
+    }
+
+    /** REC-131: " · Debugging finished: 00:34:04 · Recording ended: 00:37:14" after the start time, or "". */
+    private static String finishTimes(ActivityStore.Investigation inv, ZoneId zone, boolean html) {
+        Debugged d = debugged(inv, zone);
+        if (d == null) return "";
+        String b = html ? "<b>" : "**", e = html ? "</b>" : "**";
+        return " · " + b + "Debugging finished:" + e + " " + d.to()
+                + (d.recordingTo() == null ? "" : " · " + b + "Recording ended:" + e + " " + d.recordingTo());
     }
 
     private static String technical(List<String> tech, String prefix) {
