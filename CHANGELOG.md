@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-06
+
 ### Added
 
 - Check Agent Recording Setup (Claude Code): says whether this project's hooks, debugging skill and private token are
@@ -96,10 +98,8 @@
 - How long the agent waits for the started program to be ready (for example a web application starting in debug
   mode), in Settings > Tools > Agent Debug Recorder and in Set Up: 5 minutes by default. The debugging skill tells the
   agent to check the readiness you name, never with a fixed sleep; a time limit in your prompt takes its place
-
 - The recording also shows the agent's PowerShell and Monitor commands and the code it reads with Claude Code's own
   tools (Read, Grep, Glob, LSP). Run Set Up Agent Recording again once to add them to the hooks
-
 - Who did what, in colour: each row in the Timeline and the Runtime sequence list has a coloured bar and a label
   (debugger, breakpoint, logpoint, removed, pause, command, code, IntelliJ) and a title that names its source
   ("Agent (Claude) ran: …", "IntelliJ: …"). Breakpoints in IntelliJ's red; a logpoint says it doesn't pause. A gap
@@ -199,7 +199,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.6...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.7...HEAD
+[0.4.7]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.3...v0.4.4
