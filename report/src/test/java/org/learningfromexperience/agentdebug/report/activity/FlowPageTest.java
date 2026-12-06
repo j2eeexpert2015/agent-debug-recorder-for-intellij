@@ -400,6 +400,32 @@ class FlowPageTest {
         assertEquals("the program ended without pausing at a breakpoint", never.sub());
     }
 
+    @Test @DisplayName("FP-U12 (REC-145): a program the agent stopped is not said to have run to its end: stopped while paused or while it ran, with the step; stopped from IntelliJ IDEA while paused")
+    void fpU12() {
+        // As in the lesson 14 Selenium run (6 Dec 22:05): pause, evaluations, the agent's "Stop the debug session", end.
+        ActivityStore.Step paused = stop("Paused at OrderHistoryService.ordersOf:33",
+                "OrderHistoryService.ordersOf:33  <  OrderHistoryController.orders:20", table("customerId", "String", "C-1001"));
+        ActivityStore.Step agentStop = ok("OTHER", "Stop the debug session", List.of("Arguments:", "  action: STOP"),
+                "Tool: xdebug_control_session");
+        ActivityStore.Step ended = ok("STOP", "Program ended: Asha test", List.of("Session: Asha test"));
+        java.util.function.Function<List<ActivityStore.Step>, String> sub = steps -> FlowPage.nodes(inv(steps, null)).stream()
+                .filter(n -> "Program ended: Asha test".equals(n.name())).findFirst().orElseThrow().sub();
+
+        assertEquals("stopped by the agent (Claude) while paused (step 5)",
+                sub.apply(List.of(breakpoint("OrderHistoryService", 33), LAUNCH, paused,
+                        ok("INSPECT", "Evaluate customerId", List.of("customerId = C-1001"), "Tool: xdebug_evaluate_expression"), agentStop, ended)));
+        // As in the lesson 1 run: resumed, the web application ran on, then the agent stopped it
+        assertEquals("stopped by the agent (Claude) while it ran (step 5)",
+                sub.apply(List.of(breakpoint("OrderHistoryService", 33), LAUNCH, paused, control("RESUME", "Resumed execution"),
+                        agentStop, ended)));
+        // Ended while paused, without the agent's stop: the Stop button in IntelliJ IDEA
+        assertEquals("stopped from IntelliJ IDEA while paused",
+                sub.apply(List.of(breakpoint("OrderHistoryService", 33), LAUNCH, paused, ended)));
+        // Resumed and ran to its end: as before (FP-U11)
+        assertEquals("the program ran to its end after the last pause",
+                sub.apply(List.of(breakpoint("OrderHistoryService", 33), LAUNCH, paused, control("RESUME", "Resumed execution"), ended)));
+    }
+
     /** An investigation still running, paused at a stop. */
     private static ActivityStore.Investigation running(List<ActivityStore.Step> steps) {
         return new ActivityStore.Investigation("0e462d67-0591", "NORMAL", "copilot", "Why 120.00?", true,

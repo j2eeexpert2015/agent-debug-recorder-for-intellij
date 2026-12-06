@@ -973,3 +973,10 @@ tr.fvflash td{background:color-mix(in srgb,var(--accent) 25%,transparent)!import
 .nowbar .chip.mcpm{background:transparent!important;color:var(--muted)!important;border:1px solid var(--line2)}
 .nowbar .chip.refc{background:transparent!important;color:#d97706!important;border:1px solid #d97706}
 .arec{margin:4px 0 0;font-size:var(--f-small);color:var(--muted)}.arec b{color:var(--text)}
+/* REC-144: the time each value was read, and how long the pause lasted */
+.tlchk .cat{opacity:.6;font-family:var(--mono);white-space:nowrap}
+.tlchk .tlchw{font-weight:400;opacity:.75}
+/* REC-146: the code the agent changed (top bar chip, block in the Conclusion) */
+.nowbar .chip.edc{background:#92400e!important;color:#fff!important;border:1px solid #92400e;cursor:pointer}
+.fvobs{opacity:.75;margin:4px 0 8px;font-size:13px}
+.fvcf{margin:10px 0 4px}

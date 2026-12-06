@@ -46,6 +46,11 @@ A program such as a web application can need minutes before it answers requests:
    application console shows.
 4. A time limit in the user's own request takes the place of {{READY_MINUTES}} minutes.
 
+## Reading values at a pause
+
+If an expression does not compile because a method or field does not exist, look it up in the class's source and try
+once more. If you report a different value instead, say what it stands for.
+
 ## When the user describes the problem in words
 
 The user may describe the problem as they saw it, for example "the total on the invoice is wrong for this customer",
@@ -67,6 +72,19 @@ without naming endpoints, test classes or data.
 Before you change any code, see the reported failure yourself, for example by letting the failing test or request run
 to its end, so the result before the fix can be compared with the result after it. If you could not, say so under
 `## How to check`.
+
+After changing code, build the project in IntelliJ IDEA before you run anything again; otherwise the old classes run.
+Then run the same test or request again and read its result (how many tests passed and failed, or the response
+itself), not only the exit code.
+
+## When you are done
+
+Clean up after yourself, unless the user asks you to keep things:
+
+- stop the program or debug session you started;
+- remove the breakpoints you added.
+
+Leave what was there before you started as it is: breakpoints the user had set, and a program the user started.
 
 ## Your final answer
 
@@ -91,7 +109,10 @@ it.
   `// after`, followed by the changed lines (in a file whose comments start with `#` or `--`, write `# before` and
   `# after`, or `-- before` and `-- after`). Write complete lines; do not put `...` inside a line you change. Name any
   imports or configuration it needs. If another fix is reasonable, mention it in one sentence after the code. Mention
-  the main regression risk, if any.
+  the main regression risk, if any. Before you suggest the fix, check its key expression at the pause if you can (for
+  example the changed condition or call, with the value you read) and say what it gave; if you could not, say that the
+  fix is not checked. Look at where else the broken code is reached (other callers of the method you change, other
+  entry points) and say whether your fix covers them.
 - `## Test`: a focused regression test that should fail before the fix and pass after it, if one fits. Say whether you
   actually ran it. If a test does not fit, describe a better check.
 - `## How to check`: what to run again (the requests or commands you used) and what to expect before and after the fix.

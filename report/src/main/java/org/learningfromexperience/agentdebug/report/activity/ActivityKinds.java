@@ -102,6 +102,84 @@ final class ActivityKinds {
         };
     }
 
+    /**
+     * REC-146 (R2): the code the agent changed, for the Markdown report, like the block the page draws in the Conclusion:
+     * per change the file and line, the step and the tool, then the lines before ("- ") and after ("+ ") as recorded from
+     * Claude Code's Edit call (its argument and the file before the change); "" when the agent changed nothing.
+     */
+    static String codeChangesMarkdown(ActivityStore.Investigation inv) {
+        if (!applies(inv)) return "";
+        StringBuilder out = new StringBuilder();
+        int n = inv.droppedSteps();
+        for (ActivityStore.Step step : inv.steps()) {
+            n++;
+            if (!EDIT.equals(kind(step)) || !"OK".equals(step.status())) continue;
+            ReportFormat.Details d = ReportFormat.split(step.details());
+            String tool = line(d.technical(), "Tool: "), changed = line(d.technical(), "Changed: ");
+            String path = block(d.reader(), "file_path"), file = path != null ? path.replaceAll("^.*[\\\\/]", "")
+                    : changed != null ? changed : step.title();
+            String how = changed != null ? "by a shell command" : tool == null ? "" : EDITING_CLAUDE.matcher(tool).matches() ? tool + " tool" : tool;
+            String old = block(d.reader(), "old_string"), neu = block(d.reader(), "new_string"),
+                    orig = block(d.reader(), "originalFile");
+            List<String> before = null, after = null;
+            int lineNo = 0;
+            if ("Edit".equals(tool) && old != null && neu != null) {
+                int i = orig != null && !old.isEmpty() ? orig.indexOf(old) : -1;
+                if (i >= 0) {
+                    int ls = orig.lastIndexOf('\n', i - 1) + 1, le = orig.indexOf('\n', i + old.length());
+                    if (le < 0) le = orig.length();
+                    lineNo = orig.substring(0, i).split("\n", -1).length;
+                    before = List.of(orig.substring(ls, le).split("\n", -1));
+                    after = List.of((orig.substring(ls, i) + neu + orig.substring(i + old.length(), le)).split("\n", -1));
+                } else {
+                    before = List.of(old.split("\n", -1));
+                    after = List.of(neu.split("\n", -1));
+                }
+            }
+            out.append("- `").append(file).append(lineNo > 0 ? ":" + lineNo : "").append("` · step ").append(n)
+                    .append(how.isEmpty() ? "" : " · " + how).append('\n');
+            if (before != null) {
+                out.append("\n  ```diff\n");
+                for (String l : before) out.append("  - ").append(l).append('\n');
+                for (String l : after) out.append("  + ").append(l).append('\n');
+                out.append("  ```\n\n");
+            } else {
+                out.append("  The lines before and after were not recorded.\n");
+            }
+        }
+        return out.length() == 0 ? "" : "\n## Code changed during this investigation (recorded)\n\n"
+                + "What the agent actually changed, in order, as recorded from its edits (not what it suggested).\n\n" + out;
+    }
+
+    /** Claude Code's own editing tools, named "Edit tool" and so on; IntelliJ's keep their tool name. */
+    private static final Pattern EDITING_CLAUDE = Pattern.compile("^(Edit|Write|MultiEdit|NotebookEdit)$");
+
+    /** A recorded argument or result value, with the lines after "  name:" that are indented further. */
+    private static String block(List<String> lines, String name) {
+        Pattern key = Pattern.compile("^(\\s+)" + Pattern.quote(name) + ":(?: (.*))?$");
+        for (int i = 0; i < lines.size(); i++) {
+            String l0 = lines.get(i);
+            java.util.regex.Matcher m = l0 == null ? null : key.matcher(l0);
+            if (m == null || !m.matches()) continue;
+            int ind = m.group(1).length();
+            List<String> out = new java.util.ArrayList<>();
+            if (m.group(2) != null) out.add(m.group(2));
+            for (int j = i + 1; j < lines.size(); j++) {
+                String l = lines.get(j) == null ? "" : lines.get(j);
+                int li = l.length() - l.stripLeading().length();
+                if (l.isBlank()) {
+                    out.add("");
+                    continue;
+                }
+                if (li <= ind) break;
+                out.add(l.substring(Math.min(li, ind + 2)));
+            }
+            while (!out.isEmpty() && out.get(out.size() - 1).isEmpty()) out.remove(out.size() - 1);
+            return String.join("\n", out);
+        }
+        return null;
+    }
+
     private static String line(List<String> lines, String prefix) {
         for (String l : lines) if (l != null && l.startsWith(prefix)) return l.substring(prefix.length()).strip();
         return null;

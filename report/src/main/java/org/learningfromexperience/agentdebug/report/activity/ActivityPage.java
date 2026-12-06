@@ -1159,6 +1159,7 @@ public final class ActivityPage {
         }
         if (inv.conclusion() != null && !inv.conclusion().isBlank())
             out.append("\n## From the agent\n\n").append(inv.conclusion().strip()).append('\n');
+        out.append(ActivityKinds.codeChangesMarkdown(inv));
         if (inv.reportFile() != null) out.append("\nReport: ").append(inv.reportFile()).append('\n');
         return out.toString();
     }
@@ -1405,8 +1406,13 @@ public final class ActivityPage {
         if (e.contains("exit code")) return "command failed";   // a shell command's own failure, also its own timeout
         if (e.contains("timed out") || e.contains("timeout")) return "timed out";
         if (e.contains("not found. available tools") || (e.contains("tool '") && e.contains("not found"))) return "unknown tool";
-        if (e.contains("requires a value") || e.contains("invalid argument") || e.contains("pass either")
-                || e.contains("unknown parameter") || e.contains("missing required")) return "wrong arguments";
+        // REC-143 (R1, 6 Dec runs): an argument the tool needs was not given at all ("No argument is passed for required
+        // parameter 'q'", "Provide filePath+line in location mode, or breakpointId in ID mode", "Pass either
+        // configurationName or filePath + line"); before, the first two were "other"
+        if (e.contains("no argument is passed") || e.contains("required parameter") || e.contains("provide ")
+                || e.contains("pass either") || e.contains("missing required")) return "missing argument";
+        if (e.contains("requires a value") || e.contains("invalid argument") || e.contains("unknown parameter"))
+            return "wrong arguments";
         if (e.contains("evaluation failed") || e.contains("compilation failed") || e.contains("cannot find symbol"))
             return "expression did not compile";
         if (e.contains("no run configuration")) return "no run configuration";

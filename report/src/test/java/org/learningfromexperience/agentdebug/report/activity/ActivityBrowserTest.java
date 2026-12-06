@@ -1423,6 +1423,81 @@ class ActivityBrowserTest {
     }
 
     @Test
+    @DisplayName("BR-35 (REC-144): a pause lasts until the agent stops the session (or a resume, or the program's end): the pause group's range, the pause row's time and how it ended; each checked value with the time it was read")
+    void pauseLastsUntilItEnds() {
+        List<String> problems = new ArrayList<>();
+        // As in the lesson 14 Selenium run (6 Dec 22:05): paused at 1:55, values read at 2:00-2:02, stopped by the agent at 2:15
+        List<ActivityStore.Step> extra = new ArrayList<>(CHECKS);
+        extra.add(new ActivityStore.Step("OTHER", "Stop the debug session", "OK", List.of("Arguments:", "  action: STOP",
+                ReportFormat.TECHNICAL_DETAILS, "Tool: xdebug_control_session"), 1700, "2026-11-30T17:25:20Z", "2026-11-30T17:25:21.700Z"));
+        extra.add(new ActivityStore.Step("STOP", "Program ended: BatchDiscountApp", "OK", List.of(ReportFormat.TECHNICAL_DETAILS,
+                "Session: BatchDiscountApp"), 0, "2026-11-30T17:25:22Z", "2026-11-30T17:25:22Z"));
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.report(answered("RECORDED", extra, FIX_ANSWER, null), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            page.click(tab("Timeline"));
+            assertEquals("1:55 – 2:15", page.evaluate("() => document.querySelector('#p0 .at').textContent"),
+                    "the pause group runs until the agent's stop, not 1:55 – 1:55");
+            assertTrue(((String) page.evaluate("() => document.querySelector('.tlchh').innerText"))
+                    .contains("paused 1:55 – 2:15, stopped by the agent (Claude)"), "how the pause ended, in the values box");
+            assertEquals(List.of("2:00 ·", "2:00 ·", "2:01 ·", "2:02 ·"),
+                    page.evaluate("() => [...document.querySelectorAll('.tlchk .cat')].map(c => c.textContent)"),
+                    "each value with the time it was read (a text built from two parts: two rows at one time)");
+            assertEquals("20 s", page.evaluate("() => [...document.querySelectorAll('tr')].find(r => r.querySelector('.tlchk'))"
+                    + ".querySelectorAll(':scope > td.t')[1].textContent"), "the pause row: how long it was paused, not 0 ms");
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-36 (REC-146): code the agent changed is in the Conclusion under the suggested fix, marked OBSERVED: file and line, step, tool, the whole lines before and after from the Edit call; a top bar chip; the Markdown report too; nothing when it changed nothing")
+    void codeChangedInConclusion() {
+        List<String> problems = new ArrayList<>();
+        // As in the lesson 14 fix run (6 Dec 19:49): Claude Code's Edit with a part of a line, and the file before it
+        ActivityStore.Step edit = new ActivityStore.Step("OTHER", "Edit BatchPricingService.java", "OK", List.of("Arguments:",
+                "  file_path: C:\\demo\\src\\BatchPricingService.java", "  old_string: RATES.get(order.tier())",
+                "  new_string: RATES.get(order.tier().strip())", "  replace_all: false", "Result:",
+                "  filePath: C:\\demo\\src\\BatchPricingService.java", "  originalFile:", "    package demo;", "    ",
+                "    class BatchPricingService {", "        double price(Order order) {",
+                "            double rate = RATES.get(order.tier());", "        }", "    }",
+                ReportFormat.TECHNICAL_DETAILS, "Tool: Edit"), 40, "2026-11-30T17:25:30Z", "2026-11-30T17:25:30Z");
+        ActivityStore.Investigation inv = answered("RECORDED", List.of(edit), FIX_ANSWER, null);
+        Page page = conclusion(problems, inv);
+        try {
+            assertEquals("\u270e 1 FILE CHANGED", page.evaluate("() => document.querySelector('.nowbar .chip.edc').textContent"));
+            // textContent: the heading is drawn in capitals (CSS), innerText would read it so
+            String block = (String) page.evaluate("() => document.getElementById('fvcode').textContent");
+            assertTrue(block.contains("Code changed during this investigation") && block.contains("OBSERVED"), block);
+            assertTrue(block.contains("BatchPricingService.java:5") && block.contains("#4") && block.contains("Edit tool"),
+                    "the file and line found in the file before the change, the step, the tool: " + block);
+            assertEquals(List.of("fvdel: double rate = RATES.get(order.tier());", "fvadd: double rate = RATES.get(order.tier().strip());"),
+                    page.evaluate("() => [...document.querySelectorAll('#fvcode span.fvdel, #fvcode span.fvadd')]"
+                            + ".map(e => e.className + ': ' + e.innerText.replace(/^[\\u2212+]/, '').trim())"),
+                    "the whole line before and after, not only the replaced text");
+            assertEquals(Boolean.TRUE, page.evaluate("() => document.querySelectorAll('.fv section.fvq')[1].contains(document.getElementById('fvcode'))"),
+                    "under What should I change?");
+        } finally {
+            page.close();
+        }
+        String markdown = ActivityPage.markdown(inv, ZONE);
+        assertTrue(markdown.contains("## Code changed during this investigation (recorded)")
+                && markdown.contains("- `BatchPricingService.java:5` · step 4 · Edit tool")
+                && markdown.contains("  -         double rate = RATES.get(order.tier());")
+                && markdown.contains("  +         double rate = RATES.get(order.tier().strip());"), markdown);
+        // No change: no chip, no block, no Markdown section
+        Page none = conclusion(problems, answered("RECORDED", List.of(), FIX_ANSWER, null));
+        try {
+            assertEquals(0, ((Number) none.evaluate("() => document.querySelectorAll('.chip.edc, #fvcode').length")).intValue());
+        } finally {
+            none.close();
+        }
+        assertFalse(ActivityPage.markdown(answered("RECORDED", List.of(), FIX_ANSWER, null), ZONE).contains("Code changed"));
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
     @DisplayName("BR-30 (REC-126): in the live view, the code place of a breakpoint row and a pause row opens the editor (File.java:line, class and line)")
     void timelineOpensCode() {
         List<String> problems = new ArrayList<>();

@@ -341,6 +341,41 @@ final class FlowPage {
         return current == null ? Kind.PREP : null;
     }
 
+    /**
+     * REC-145 (R4, lesson 14 Selenium run, 6 Dec 22:05): how the program ended after a pause. "Ran to its end" only when
+     * it did; the agent (Claude) stopping the session at the pause, or while the program ran on after a resume, is said
+     * as such, with the step; a program ended while paused without the agent's stop was stopped from IntelliJ IDEA.
+     */
+    static String endAfterPause(List<ActivityStore.Step> steps, int ended) {
+        Integer agentStop = null;
+        boolean paused = false;
+        for (int j = ended - 1; j >= 0; j--) {
+            ActivityStore.Step s = steps.get(j);
+            if (agentStop == null && isAgentStop(s)) agentStop = j;
+            if (ActivityPage.isStop(s)) {
+                paused = true;
+                break;
+            }
+            if ("STEP".equals(s.kind()) || (s.title() != null && s.title().startsWith("Resumed"))) break;
+        }
+        if (agentStop != null)
+            return "stopped by the agent (Claude) " + (paused ? "while paused" : "while it ran") + " (step " + (agentStop + 1) + ")";
+        return paused ? "stopped from IntelliJ IDEA while paused" : "the program ran to its end after the last pause";
+    }
+
+    /** The agent's own "Stop the debug session": IntelliJ's xdebug_control_session with the action STOP. */
+    private static boolean isAgentStop(ActivityStore.Step s) {
+        if (s.details() == null || !"OK".equals(s.status())) return false;
+        boolean control = false, stop = false;
+        for (String d : s.details()) {
+            if (d == null) continue;
+            String t = d.strip();
+            if (t.equals("Tool: xdebug_control_session") || t.endsWith("xdebug_control_session")) control = true;
+            if (t.equals("action: STOP")) stop = true;
+        }
+        return control && stop;
+    }
+
     private static Node node(ActivityStore.Investigation inv, Kind kind, List<Integer> indexes, Node previousStop) {
         List<ActivityStore.Step> steps = new ArrayList<>();
         for (int i : indexes) steps.add(inv.steps().get(i));
@@ -390,7 +425,7 @@ final class FlowPage {
                 // a pause, "did not pause at any breakpoint here" read as if no breakpoint was ever hit (Ayan, 5 Dec
                 // 02:23, Discount-batch-v1.html: one pause, then this line).
                 String sub = first.title() != null && first.title().startsWith("Program ended")
-                        ? (previousStop != null ? "the program ran to its end after the last pause"
+                        ? (previousStop != null ? endAfterPause(inv.steps(), indexes.get(0))
                                 : "the program ended without pausing at a breakpoint")
                         : "the program did not pause at any breakpoint here";
                 yield new Node(kind, first.title(), sub, indexes, null,
