@@ -75,6 +75,9 @@ class ClaudeHookSettingsTest {
         assertEquals(HookConfig.EVENTS, List.copyOf(StrictJson.asObject(root.get("hooks")).keySet()));
         assertEquals(HookConfig.EVENTS.size(), ours(root));
         assertTrue(plan.changes().contains("Create the file."));
+        // fix3c (course-run finding 11): Notification's matcher names notification types, not tools
+        assertTrue(plan.changes().contains("Add a hook for Notification (for " + HookConfig.NOTIFICATION_MATCHER + ")."), plan.changes().toString());
+        assertTrue(plan.changes().stream().noneMatch(c -> c.contains("tools matching permission_prompt")), plan.changes().toString());
     }
 
     @Test

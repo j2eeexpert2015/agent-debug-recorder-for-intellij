@@ -37,6 +37,16 @@ public final class SetupSummary {
         return List.of(hooks(hooks, hooksWrite, problem), skill(install, skillFound, skillPlan), token(exclude));
     }
 
+    /**
+     * fix3b (Ayan, 6 Dec 11:27, mockup mockup-fix3-setup-and-timeline): whether Set Up would write nothing at all: the
+     * settings file, the skill and {@code .git/info/exclude} stay as they are. The dialog then says "Exact changes (none)"
+     * and "Set Up (nothing to change)".
+     */
+    public static boolean nothingToChange(@NotNull ClaudeHookSettings.Plan hooks, @NotNull DebugSkill.Plan skill,
+                                          @NotNull GitExclude.Exclude exclude) {
+        return hooks.problem() == null && !hooks.writes() && !skill.writes() && exclude != GitExclude.Exclude.WILL_ADD;
+    }
+
     static @NotNull Line hooks(@NotNull ClaudeHookSettings.State hooks, boolean write, @Nullable String problem) {
         if (problem != null || hooks == ClaudeHookSettings.State.INVALID)
             return new Line(SetupCheck.Level.BAD, "The settings file can't be changed safely" + (problem == null ? "" : ": " + problem));

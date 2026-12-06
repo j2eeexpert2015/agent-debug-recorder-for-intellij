@@ -1,6 +1,6 @@
 ---
 name: intellij-debugging
-description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, never to start a second one, how long to wait for the program to be ready, and how to write the final answer so the fix can be applied and checked.
+description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, never to start a second one, how long to wait for the program to be ready, how to reproduce a problem the user describes in words, and how to write the final answer so a developer sees what happened and the fix can be applied and checked.
 ---
 
 # Debugging with IntelliJ IDEA's debugger tools
@@ -38,6 +38,19 @@ A program such as a web application can need minutes before it answers requests:
    application console shows.
 4. A time limit in the user's own request takes the place of {{READY_MINUTES}} minutes.
 
+## When the user describes the problem in words
+
+The user may describe the problem as they saw it, for example "Ravi's order still shows up after a failed checkout",
+without naming endpoints, test classes or data.
+
+1. Find out from the project how to make it happen: the controller, page or test that the described action reaches,
+   and the data the description names (customers, products, ids in the demo or test data).
+2. Start the program in debug mode and trigger the problem yourself, the way the user did.
+3. Say exactly what you sent or ran. If the description fits more than one way, use the one closest to the user's
+   words and say which you chose.
+4. Put your breakpoints where the wrong thing happens, so that you can read the value that proves the cause at that
+   moment, not only before or after it.
+
 ## When you are asked to fix the bug
 
 Before you change any code, see the reported failure yourself, for example by letting the failing test or request run
@@ -52,11 +65,21 @@ debug.
 Use these five headings, in this order. If a section does not apply or you cannot complete it reliably, say why under
 it.
 
-- `## Root cause`: explain the cause briefly. Keep what you observed at runtime apart from what you infer. Name the
-  primary place as `File.java:line`, with its project-relative path if you can. Say if any uncertainty remains; if you
-  are not sure of the cause, say so and do not present a fix as certain.
-- `## Fix`: the smallest safe change, as before and after code, naming every affected file and any imports or
-  configuration it needs. Mention the main regression risk, if any.
+- `## Root cause`: in this order:
+  1. One or two sentences that a developer who does not know the framework's internals can follow: what goes wrong,
+     where (`File.java:line`, with its project-relative path if you can) and why.
+  2. **What happened**: the failing request or test as a short numbered list, in the order it ran, each step with its
+     `File.java:line` and the values you read there.
+  3. **Deciding value**: the value you read at a pause that proves the cause, not only what the code or the call stack
+     suggests. If you could not read one, say so.
+
+  Keep what you observed at runtime apart from what you infer. Say if any uncertainty remains; if you are not sure of
+  the cause, say so and do not present a fix as certain.
+- `## Fix`: the smallest safe change, as one decision, not a choice. For each changed file: its project-relative path,
+  then one code block that starts with a line `// before`, followed by the lines as they are now, then a line
+  `// after`, followed by the changed lines. Write complete lines; do not put `...` inside a line you change. Name any
+  imports or configuration it needs. If another fix is reasonable, mention it in one sentence after the code. Mention
+  the main regression risk, if any.
 - `## Test`: a focused regression test that should fail before the fix and pass after it, if one fits. Say whether you
   actually ran it. If a test does not fit, describe a better check.
 - `## How to check`: what to run again (the requests or commands you used) and what to expect before and after the fix.

@@ -152,4 +152,18 @@ class DebugSkillTest {
         assertTrue(skill.contains("Before you change any code, see the reported failure yourself"));
         assertTrue(skill.contains("If you could not, say so under\n`## How to check`."));
     }
+
+    @Test
+    @DisplayName("U-77 (REC-139): a problem described in words is reproduced from the project; the root cause tells what happened with the deciding value; the fix is one before/after decision")
+    void describedProblemAndAnswerShape() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int words = skill.indexOf("## When the user describes the problem in words");
+        assertTrue(skill.indexOf("## After the debug session has started") < words
+                && words < skill.indexOf("## When you are asked to fix the bug"), "with the debugging guidance, before the fix rule");
+        assertTrue(skill.contains("Say exactly what you sent or ran."));
+        assertTrue(skill.contains("**What happened**") && skill.contains("**Deciding value**"));
+        assertTrue(skill.contains("as one decision, not a choice"));
+        assertTrue(skill.contains("a line `// before`") && skill.contains("a line\n  `// after`"), "the shape the report draws as before and after");
+        assertTrue(skill.contains("how to reproduce a problem the user describes in words"), "the description says so");
+    }
 }

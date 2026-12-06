@@ -96,8 +96,9 @@ public final class ClaudeHookSettings {
             Map<String, Object> group = deepCopy(entry.getValue());
             list.add(group);
             Object matcher = group.get("matcher");
-            changes.add("Add a hook for " + entry.getKey()
-                    + (matcher instanceof String m ? " (tools matching " + m + ")" : "") + ".");
+            // fix3c (course-run finding 11): Notification's matcher names notification types, not tools
+            changes.add("Add a hook for " + entry.getKey() + (matcher instanceof String m
+                    ? ("Notification".equals(entry.getKey()) ? " (for " : " (tools matching ") + m + ")" : "") + ".");
         }
         changes.add("Everything else in the file stays as it is.");
         return new Plan(removed > 0 ? State.NEEDS_UPDATE : State.NOT_CONFIGURED, StrictJson.write(root),

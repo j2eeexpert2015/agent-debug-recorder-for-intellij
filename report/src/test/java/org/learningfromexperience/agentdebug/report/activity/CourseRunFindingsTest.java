@@ -125,4 +125,19 @@ class CourseRunFindingsTest {
                 .contains("title=\"Refused: 2 &#215; missing projectPath &#183; 1 &#215; timed out\""),
                 "the banner's tooltip, escaped as the page escapes text");
     }
+
+    @Test @DisplayName("CF-06 fix3c: \"not suspended\" is its own cause; the mode and the refusals are in the model the drawn report and the live view use")
+    void modelHasModeAndRefusals() {
+        assertEquals("not paused yet", ActivityPage.refusalCause("Error: Session FunctionalPlaywrightTest is not suspended"));
+        List<ActivityStore.Step> steps = List.of(
+                call("OK", "Check the debugger status", "Tool: xdebug_get_debugger_status",
+                        "Called through: execute_tool (IntelliJ IDEA's router mode)", "Server: idea", HOOK),
+                step("FAILED", "List breakpoints", "2026-12-06T12:00:00Z", "2026-12-06T12:00:01Z",
+                        List.of("Error: Unable to determine the target project"), "Tool: xdebug_list_breakpoints", "Server: idea", HOOK));
+        String model = ActivityApp.model(new ActivityStore.Investigation("i1", "RECORDED", "Claude Code (hooks)", "Why?", true,
+                "2026-12-06T12:00:00Z", steps, 0, "FINISHED", null, List.of(), null, "2026-12-06T12:01:00Z", null, null,
+                null, null, null, null, null), 0, false, "demo");
+        assertTrue(model.contains("\"mcpMode\":\"router and direct mode\""), model);   // one call each way
+        assertTrue(model.contains("\"mcpFirstStep\":1") && model.contains("\"refusedCount\":1") && model.contains("\"refusedCauses\":"), model);
+    }
 }

@@ -59,6 +59,8 @@ final class ClaudeSetupDialog extends DialogWrapper {
     private ClaudeHookSettings.Plan plan;
     private DebugSkill.Plan skillPlan;
     private int changeCount;
+    /** fix3b: Set Up would write nothing (see {@link SetupSummary#nothingToChange}). */
+    private boolean nothing;
     private final JBCheckBox installSkill = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.skill"));
     private final JBIntSpinner minutes = new JBIntSpinner(DebugSkill.DEFAULT_MINUTES, DebugSkill.MIN_MINUTES, DebugSkill.MAX_MINUTES);
     private final JBIntSpinner readyMinutes = new JBIntSpinner(DebugSkill.DEFAULT_READY_MINUTES,
@@ -211,17 +213,24 @@ final class ClaudeSetupDialog extends DialogWrapper {
         for (String c : plan.changes()) all.add("Hooks (settings.local.json): " + c);
         all.add("Skill: " + skillPlan.change());
         changeCount = plan.problem() != null ? 0 : all.size();
+        nothing = SetupSummary.nothingToChange(plan, skillPlan, preview.exclude());
         String file = AgentDebugRecorderBundle.message("setup.dialog.file") + " " + preview.file();
-        changes.setText(file + "\n\n" + (plan.problem() != null ? plan.problem() : "\u2022 " + String.join("\n\u2022 ", all)));
+        String text = file + "\n\n" + (plan.problem() != null ? plan.problem() : "\u2022 " + String.join("\n\u2022 ", all));
+        changes.setText(text);
+        // fix3b: as many rows as the text has lines (and one for a wrapped path), at most 9: no scroll bar for 3 lines
+        changes.setRows(Math.min(9, text.split("\n", -1).length + 1));
         changes.setCaretPosition(0);
+        setOKButtonText(AgentDebugRecorderBundle.message(nothing ? "setup.dialog.ok.nothing" : "setup.dialog.ok"));
         showExact(changesPane.isVisible(), false);
     }
 
     /** Opens or folds Exact changes; a click is remembered for the next time. */
     private void showExact(boolean open, boolean clicked) {
         changesPane.setVisible(open);
-        exactLink.setText(AgentDebugRecorderBundle.message("setup.dialog.exact", changeCount));
+        exactLink.setText(nothing ? AgentDebugRecorderBundle.message("setup.dialog.exact.none")
+                : AgentDebugRecorderBundle.message("setup.dialog.exact", changeCount));
         exactLink.setIcon(open ? AllIcons.General.ArrowDown : AllIcons.General.ArrowRight);
+        changesPane.revalidate();
         if (!clicked) return;
         PropertiesComponent.getInstance().setValue(EXACT_OPEN, open, false);
         pack();

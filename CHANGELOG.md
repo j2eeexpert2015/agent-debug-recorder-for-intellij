@@ -35,6 +35,21 @@
 - The report says how long the debugging took: "Debugged in 2 min 38 s (00:31:26 → 00:34:04; recording ran
   5 min 48 s)", from the start to the agent's first answer, with the recording's whole length in brackets. Agent
   details also show when the debugging finished and when the recording ended.
+- The report's top bar says "Debugged in …", and the prompt box when it started, when the debugging finished and when
+  the recording ended; the end window says the time of the agent's answer, not of Stop Recording.
+- Set Up Agent Recording, when everything is already in place: "Exact changes (none)" and "Set Up (nothing to change)";
+  the list of changes is as tall as its lines; the project folder is shown once.
+- Timeline: no "Program ended" line at the bottom while the agent still works; the program's end is its own row.
+- The report and the live view show router or direct mode and the refused calls in the top bar ("ROUTER MODE",
+  "5 REFUSED" with the causes as tooltip) and in Agent details, marked as recorded, not as reported by the agent.
+  Before, only the report's no-script version and the Markdown had them.
+- Refused calls "Session … is not suspended" are counted as "not paused yet".
+- Set Up's list of changes says "Add a hook for Notification (for permission_prompt|idle_prompt)", not "tools matching".
+- Set Up with "Install the debugging skill" unticked says the skill there is left as it is (not "not installed");
+  Remove Agent Recording Setup removes it.
+- The debugging skill: a problem described in words (no endpoint, test or data named) is reproduced from the project;
+  the root cause says what happened, step by step with the values read, and the value that proves it; the fix is one
+  change written as `// before` and `// after`. Run Set Up Agent Recording again to update it.
 
 ### Fixed
 

@@ -954,6 +954,62 @@ class ActivityBrowserTest {
     }
 
     @Test
+    @DisplayName("BR-32 (fix3b): the debugging time is in the top bar and under the prompt; the end window says the answer's time, not the end of the recording")
+    void debuggingTimeShown() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Investigation inv = with(List.of(
+                messageStep(true, "Found it.", "INFO", "answer, waiting for you", "2026-11-30T17:25:10Z"),
+                new ActivityStore.Step("OTHER", "When the agent (Claude) answered: program running", "INFO",
+                        List.of("The debug session is still on.", ReportFormat.TECHNICAL_DETAILS,
+                                "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"), 0,
+                        "2026-11-30T17:25:10Z", "2026-11-30T17:25:10Z")), false);
+        Page live = liveView(problems, inv);
+        try {
+            // Recording ended 17 minutes after the answer (as BR-31): 2 min 5 s of debugging, 19 min 5 s of recording.
+            live.evaluate("() => { D.outcome='FINISHED'; D.finish=D.steps[firstAnswer()].start+17*60000; M.finishedAt=M.startedAt+D.finish; }");
+            String line = (String) live.evaluate("() => debugLine(debugTimes())");
+            assertTrue(line.startsWith("Debugged in 2 min 5 s (") && line.endsWith("; recording ran 19 min 5 s)"), line);
+            assertTrue(line.contains(" \u2192 "), line);
+            String head = (String) live.evaluate("() => timesLine()");
+            assertTrue(head.contains("Debugging finished") && head.contains("Recording ended"), head);
+            live.evaluate("() => endNotice()");
+            String card = (String) live.evaluate("() => document.getElementById('endn').innerText");
+            String answeredAt = (String) live.evaluate("() => debugTimes().toShort");
+            assertTrue(card.contains("the agent finished at " + answeredAt), card);
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
+
+    @Test
+    @DisplayName("BR-33 (fix3c): router mode and refused calls by cause are visible in the drawn page (top bar chips, Agent details lines), not only in the no-script fallback")
+    void mcpModeAndRefusalsVisible() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Investigation inv = with(List.of(
+                new ActivityStore.Step("INSPECT", "Check the debugger status", "OK",
+                        List.of("Running", ReportFormat.TECHNICAL_DETAILS, "Tool: xdebug_get_debugger_status",
+                                "Called through: execute_tool (IntelliJ IDEA's router mode)", "Server: idea",
+                                "Source: agent hook, reported by the agent"), 20, "2026-11-30T17:25:01Z", "2026-11-30T17:25:01Z"),
+                new ActivityStore.Step("INSPECT", "List breakpoints", "FAILED",
+                        List.of("Error: Unable to determine the target project", ReportFormat.TECHNICAL_DETAILS,
+                                "Tool: xdebug_list_breakpoints", "Called through: execute_tool (IntelliJ IDEA's router mode)",
+                                "Server: idea", "Source: agent hook, reported by the agent"), 20,
+                        "2026-11-30T17:25:02Z", "2026-11-30T17:25:02Z")), false);
+        Page live = liveView(problems, inv);
+        try {
+            String bar = (String) live.evaluate("() => document.querySelector('.nowbar').innerText");
+            assertTrue(bar.contains("ROUTER MODE") && bar.contains("1 REFUSED"), bar);
+            String lines = (String) live.evaluate("() => recordedLines()");
+            assertTrue(lines.contains("router mode") && lines.contains("2 calls through execute_tool (router), 0 direct")
+                    && lines.contains("1 \u00d7 missing projectPath"), lines);
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
+
+    @Test
     @DisplayName("BR-24 (REC-114): PowerShell is a command like Bash; the agent's other own tools (Read, ...) are work outside the debugger, not MCP messages in the call log")
     void agentOwnToolsAreNotMcpMessages() {
         List<String> problems = new ArrayList<>();

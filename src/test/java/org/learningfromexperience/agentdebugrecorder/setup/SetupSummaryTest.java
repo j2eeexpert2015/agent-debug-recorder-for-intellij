@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The "Set Up will:" summary of the Set Up dialog (REC-130): SET-29 to SET-31 in docs/testing/testing.md. */
@@ -56,5 +57,21 @@ class SetupSummaryTest {
         assertEquals(SetupCheck.Level.WARN, SetupSummary.skill(true, DebugSkill.Found.OURS_EDITED, edited).level());
         assertEquals(SetupCheck.Level.WARN, SetupSummary.skill(true, null, edited).level());
         assertEquals(SetupCheck.Level.OK, SetupSummary.token(GitExclude.Exclude.NO_REPOSITORY).level());
+    }
+
+    @Test
+    @DisplayName("SET-32: nothing to change only when the settings file, the skill and .git/info/exclude all stay as they are")
+    void nothingToChange() {
+        ClaudeHookSettings.Plan same = new ClaudeHookSettings.Plan(ClaudeHookSettings.State.CONFIGURED, null, List.of("Already set up: nothing to change."), null);
+        ClaudeHookSettings.Plan write = new ClaudeHookSettings.Plan(ClaudeHookSettings.State.NEEDS_UPDATE, "{}", List.of("Update the hooks"), null);
+        ClaudeHookSettings.Plan broken = new ClaudeHookSettings.Plan(ClaudeHookSettings.State.INVALID, null, List.of(), "not JSON");
+        DebugSkill.Plan remove = new DebugSkill.Plan(null, true, "Remove the debugging skill");
+        assertTrue(SetupSummary.nothingToChange(same, UP_TO_DATE, GitExclude.Exclude.ALREADY_LISTED));
+        assertTrue(SetupSummary.nothingToChange(same, UP_TO_DATE, GitExclude.Exclude.NO_REPOSITORY));
+        assertFalse(SetupSummary.nothingToChange(write, UP_TO_DATE, GitExclude.Exclude.ALREADY_LISTED), "hooks written");
+        assertFalse(SetupSummary.nothingToChange(same, OLDER, GitExclude.Exclude.ALREADY_LISTED), "skill written");
+        assertFalse(SetupSummary.nothingToChange(same, remove, GitExclude.Exclude.ALREADY_LISTED), "skill removed");
+        assertFalse(SetupSummary.nothingToChange(same, UP_TO_DATE, GitExclude.Exclude.WILL_ADD), ".git/info/exclude written");
+        assertFalse(SetupSummary.nothingToChange(broken, UP_TO_DATE, GitExclude.Exclude.ALREADY_LISTED), "a problem is not 'nothing'");
     }
 }

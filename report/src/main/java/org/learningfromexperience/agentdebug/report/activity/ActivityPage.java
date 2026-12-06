@@ -1410,6 +1410,8 @@ public final class ActivityPage {
         if (e.contains("evaluation failed") || e.contains("compilation failed") || e.contains("cannot find symbol"))
             return "expression did not compile";
         if (e.contains("no run configuration")) return "no run configuration";
+        // fix3c (course-run finding 12): "Session ... is not suspended": the program was not paused (yet)
+        if (e.contains("not suspended")) return "not paused yet";
         return "other";
     }
 
