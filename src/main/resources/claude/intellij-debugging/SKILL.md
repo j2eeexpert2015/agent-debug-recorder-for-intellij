@@ -46,6 +46,12 @@ A program such as a web application can need minutes before it answers requests:
    application console shows.
 4. A time limit in the user's own request takes the place of {{READY_MINUTES}} minutes.
 
+## Starting a web application
+
+If a launch fails, read why before you go on. If the port is held by another process, say which process holds it and
+ask the user whether to stop it or to start the application on another port. If requests succeed but your breakpoints
+are never hit, check that the requests reach the application you started.
+
 ## Reading values at a pause
 
 If an expression does not compile because a method or field does not exist, look it up in the class's source and try
@@ -60,7 +66,8 @@ without naming endpoints, test classes or data.
    main class, test or input file) and the names, ids or values the description mentions, in the project's seed, demo
    or test data. If nothing in the project matches the description, say what you looked for and stop.
 2. If you need to send requests to the program, find the address it listens on (host and port) in its configuration
-   or its console first; do not guess it.
+   (for example `server.port` for Spring Boot, otherwise the framework's default) or its console first; do not guess
+   it.
 3. Start the program or test in debug mode and trigger the problem yourself, the way the user did.
 4. Say exactly what you sent or ran. If the description fits more than one way, use the one closest to the user's
    words and say which you chose, and carry on: do not stop to ask.

@@ -206,4 +206,19 @@ class DebugSkillTest {
                 && read < skill.indexOf("## When the user describes the problem in words"));
         assertTrue(skill.contains("look it up in the class's source and try\nonce more. If you report a different value instead, say what it stands for."));
     }
+
+    @Test
+    @DisplayName("U-79 (REC-147): a launch that fails is read; a port held by another process is reported and the user asked; requests that never hit a breakpoint are checked; the port is not assumed")
+    void portTakenAndWrongInstance() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int web = skill.indexOf("## Starting a web application");
+        assertTrue(skill.indexOf("## After the debug session has started") < web
+                && web < skill.indexOf("## Reading values at a pause"), "after the readiness rule, before reading values");
+        assertTrue(skill.contains("If a launch fails, read why before you go on."));
+        assertTrue(skill.contains("If the port is held by another process, say which process holds it and\nask the user whether to stop it or to start the application on another port."));
+        assertTrue(skill.contains("If requests succeed but your breakpoints\nare never hit, check that the requests reach the application you started."));
+        assertFalse(skill.contains("work with the application that is running"), "an instance not started by the debugger cannot be debugged");
+        assertTrue(skill.contains("(for example `server.port` for Spring Boot, otherwise the framework's default)"));
+        assertFalse(skill.contains("8080"), "no port number in the skill");
+    }
 }

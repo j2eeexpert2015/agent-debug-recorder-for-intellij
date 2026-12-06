@@ -17,7 +17,10 @@
   unless you ask it to keep them; what was there before stays. Before suggesting a fix it checks the fix's key
   expression at the pause and where else the broken code is reached; after changing code it builds before running
   again and reads the test results, not only the exit code; an expression that does not compile is looked up and tried
-  once more. Run Set Up Agent Recording again to update it.
+  once more. If a launch fails, the agent reads why; if the program's port is held by another process, it says which
+  one and asks you whether to stop it or use another port, instead of sending requests to an instance it did not
+  start; if requests succeed but its breakpoints are never hit, it checks where the requests go. Run Set Up Agent
+  Recording again to update it.
 - A pause in the Timeline lasts until the program is resumed, the agent stops the session or the program ends
   ("1:21 – 1:48", 27 s), not only the moment it was reported; the values checked there each show when they were read,
   and the box says how the pause ended.
