@@ -61,7 +61,9 @@ public final class SetupSummary {
     }
 
     static @NotNull Line skill(boolean install, @Nullable DebugSkill.Found found, @NotNull DebugSkill.Plan plan) {
-        if (!install) return new Line(SetupCheck.Level.INFO, "The debugging skill is not installed (your choice)");
+        if (!install) return new Line(SetupCheck.Level.INFO, found == null || found == DebugSkill.Found.NONE
+                ? "The debugging skill is not installed (your choice)"
+                : "The debugging skill is left as it is, not updated (your choice)");
         if (found == null) return new Line(SetupCheck.Level.WARN, plan.change());
         return switch (found) {
             case NONE -> new Line(SetupCheck.Level.INFO, plan.change());

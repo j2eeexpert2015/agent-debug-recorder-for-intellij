@@ -337,12 +337,15 @@ function fvFix(t){var segs=[],buf=[],code=null,lang='';String(t||'').split('\n')
     if(code)code.push(l);else buf.push(l);});
   if(code)buf=buf.concat(code);segs.push({text:buf.join('\n')});
   // One block holding both, marked by comment lines ("// before" … "// after"): split into a Before and an After block.
-  var MK=/^\s*(\/\/|#|--|\/\*)\s*(before|after)\b[^\n]*$/i;
+  // Comment lines before "// before" (such as "// OrderService.java") are shown above it as its caption; any code there keeps the block whole.
+  var MK=/^\s*(\/\/|#|--|\/\*)\s*(before|after)\b[^\n]*$/i,CM=/^\s*(\/\/+|#+|--|\/\*+|\*)\s?/;
   segs=[].concat.apply([],segs.map(function(sg){if(!sg.code)return [sg];
     var bi=-1,ai=-1;sg.code.forEach(function(l,i){var m=l.match(MK);if(m){if(/before/i.test(m[2])&&bi<0)bi=i;else if(/after/i.test(m[2])&&bi>=0&&ai<0)ai=i;}});
-    if(bi<0||ai<0||sg.code.slice(0,bi).some(function(l){return l.trim();}))return [sg];
+    var pre=bi<0?[]:sg.code.slice(0,bi).filter(function(l){return l.trim();});
+    if(bi<0||ai<0||pre.some(function(l){return !CM.test(l);}))return [sg];
+    var cap=pre.map(function(l){return l.replace(CM,'').replace(/\s*\*\/\s*$/,'').trim();}).filter(Boolean).join(' · ');
     var trim=function(a){while(a.length&&!a[a.length-1].trim())a.pop();while(a.length&&!a[0].trim())a.shift();return a;};
-    return [{text:'Before:'},{code:trim(sg.code.slice(bi+1,ai)),lang:sg.lang},{text:'After:'},{code:trim(sg.code.slice(ai+1)),lang:sg.lang}];}));
+    return (cap?[{text:cap}]:[]).concat([{text:'Before:'},{code:trim(sg.code.slice(bi+1,ai)),lang:sg.lang},{text:'After:'},{code:trim(sg.code.slice(ai+1)),lang:sg.lang}]);}));
   var role=function(i){var p=segs[i-1];if(!p||p.text==null)return '';var last=p.text.trim().split('\n').pop()||'';
     return /\bbefore\b/i.test(last)?'before':/\bafter\b/i.test(last)?'after':'';};
   segs.forEach(function(sg,i){if(sg.code)sg.role=role(i);});

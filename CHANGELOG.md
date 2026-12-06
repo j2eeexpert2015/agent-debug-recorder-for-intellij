@@ -12,10 +12,8 @@
 - Timeline: each pause lists the values the agent checked there (the code and the value as recorded; a text the agent
   built from parts is split by its own labels). In the live view, the place in a breakpoint, logpoint or pause row opens
   that line in the editor.
-
 - The debugging skill: when the request asks for a fix, the agent first sees the reported failure itself (or says it
   could not), so the results before and after the fix can be compared. Run Set Up Agent Recording again to update it.
-
 - The report shows the agent's code changes: Claude Code's Edit, Write and MultiEdit calls, and shell commands that
   changed files, as "code change" steps. Run Set Up Agent Recording again once to add the editing tools to the hooks.
 - Agent details say whether the agent reached IntelliJ's MCP server in router mode or direct mode, with the calls in each.
@@ -57,6 +55,8 @@
 ### Fixed
 
 - Open report disappeared from the live view once a recording ended (Stop Recording or a new conversation).
+- A suggested fix written as one block that starts with a comment naming the file (such as `// OrderService.java`)
+  before `// before` was shown as plain code; it is now shown as Before and After, with that comment above it.
 
 ## [0.4.6] - 2026-12-06
 

@@ -1321,6 +1321,39 @@ class ActivityBrowserTest {
     }
 
     @Test
+    @DisplayName("BR-34 (fix7): a fix block whose first lines are comments (\"// OrderService.java\") before \"// before\" is still shown as Before and After, the comments as its caption; code before \"// before\" keeps the block whole")
+    void fixBlockWithCaption() {
+        List<String> problems = new ArrayList<>();
+        String head = FIX_ANSWER.substring(0, FIX_ANSWER.indexOf("## Fix")) + "## Fix\n";
+        String tail = FIX_ANSWER.substring(FIX_ANSWER.indexOf("## How to check"));
+        String captioned = head + "```java\n// BatchPricingService.java, price()\n\n// before\ndouble rate = RATES.get(order.tier());\n"
+                + "// after\ndouble rate = RATES.get(order.tier().strip());\n```\n\n" + tail;
+        Page p = conclusion(problems, answered("RECORDED", List.of(), captioned, null));
+        try {
+            assertEquals(List.of("fvdel: double rate = RATES.get(order.tier());", "fvadd: double rate = RATES.get(order.tier().strip());"),
+                    p.evaluate("() => [...document.querySelectorAll('pre.fvdiff span.fvdel, pre.fvdiff span.fvadd')]"
+                            + ".map(e => e.className + ': ' + e.innerText.replace(/^[\\u2212+]/, '').trim())"),
+                    "comment lines before // before: still Before and After");
+            String text = (String) p.evaluate("() => document.body.innerText");
+            assertTrue(text.contains("BatchPricingService.java, price()") && !text.contains("// BatchPricingService.java"),
+                    "the comment is shown as the caption, without its comment mark: " + text);
+        } finally {
+            p.close();
+        }
+        String codeFirst = head + "```java\nint unchanged = 1;\n// before\ndouble rate = RATES.get(order.tier());\n"
+                + "// after\ndouble rate = RATES.get(order.tier().strip());\n```\n\n" + tail;
+        Page q = conclusion(problems, answered("RECORDED", List.of(), codeFirst, null));
+        try {
+            assertEquals(0, ((Number) q.evaluate("() => document.querySelectorAll('pre.fvdiff').length")).intValue(),
+                    "code before // before: the block is shown whole, as the agent wrote it");
+            assertTrue(((String) q.evaluate("() => document.body.innerText")).contains("int unchanged = 1;"), "the block is shown");
+        } finally {
+            q.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
     @DisplayName("BR-28 (REC-121): in the Timeline, a command that sends requests says \"sent\" with the method, the full URL, a background note and its recorded result; the read of a background request's output says whose answer it is; other commands, headers and Eclipse recordings as before")
     void requestsInTimeline() {
         List<String> problems = new ArrayList<>();

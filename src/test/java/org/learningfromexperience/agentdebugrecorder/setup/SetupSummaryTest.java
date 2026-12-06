@@ -52,7 +52,10 @@ class SetupSummaryTest {
                 DebugSkill.Found.OURS_EDITED, UP_TO_DATE, GitExclude.Exclude.CANNOT_ADD);
         assertEquals(List.of(SetupCheck.Level.BAD, SetupCheck.Level.INFO, SetupCheck.Level.WARN), levels(lines));
         assertEquals("The settings file can't be changed safely: not JSON", lines.get(0).text());
-        assertEquals("The debugging skill is not installed (your choice)", lines.get(1).text());
+        // fix4: unticked with a skill there, Set Up leaves it (Remove Agent Recording Setup removes it)
+        assertEquals("The debugging skill is left as it is, not updated (your choice)", lines.get(1).text());
+        assertEquals("The debugging skill is not installed (your choice)",
+                SetupSummary.skill(false, DebugSkill.Found.NONE, UP_TO_DATE).text());
         DebugSkill.Plan edited = new DebugSkill.Plan(null, false, "The debugging skill was edited by hand: left as it is");
         assertEquals(SetupCheck.Level.WARN, SetupSummary.skill(true, DebugSkill.Found.OURS_EDITED, edited).level());
         assertEquals(SetupCheck.Level.WARN, SetupSummary.skill(true, null, edited).level());

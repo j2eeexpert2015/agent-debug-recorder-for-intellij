@@ -218,7 +218,7 @@ final class ClaudeSetupDialog extends DialogWrapper {
         String text = file + "\n\n" + (plan.problem() != null ? plan.problem() : "\u2022 " + String.join("\n\u2022 ", all));
         changes.setText(text);
         // fix3b: as many rows as the text has lines (and one for a wrapped path), at most 9: no scroll bar for 3 lines
-        changes.setRows(Math.min(9, text.split("\n", -1).length + 1));
+        changes.setRows(Math.min(9, text.split("\n", -1).length + 2));   // fix4: one more for the box's padding (16:05)
         changes.setCaretPosition(0);
         setOKButtonText(AgentDebugRecorderBundle.message(nothing ? "setup.dialog.ok.nothing" : "setup.dialog.ok"));
         showExact(changesPane.isVisible(), false);
