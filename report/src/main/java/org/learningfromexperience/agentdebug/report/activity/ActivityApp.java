@@ -146,6 +146,20 @@ public final class ActivityApp {
         // The report file, for the end notice's Open and Copy path (activity-app-24); only live, never inside a report.
         if (live && inv.reportFile() != null) field(o, "reportPath", inv.reportFile());
         field(o, "droppedSteps", inv.droppedSteps());
+        // fix3c: REC-133 and REC-135 for the drawn report and the live view (before, only the no-script fallback and the
+        // Markdown had them): how the agent reached IntelliJ's MCP server and why calls were refused, from the recorded calls
+        ActivityPage.McpMode mcp = ActivityPage.mcpMode(inv.steps());
+        if (mcp != null) {
+            field(o, "mcpMode", mcp.mode());
+            field(o, "mcpFirstStep", mcp.firstStep());
+            field(o, "mcpRouter", mcp.router());
+            field(o, "mcpDirect", mcp.direct());
+        }
+        long refused = inv.steps().stream().filter(s -> "FAILED".equals(s.status())).count();
+        if (refused > 0) {
+            field(o, "refusedCount", refused);
+            field(o, "refusedCauses", ActivityPage.refusalSummary(inv.steps()));
+        }
         o.append("\"steps\":[");
         boolean first = true;
         for (ActivityStore.Step s : inv.steps()) {

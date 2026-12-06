@@ -138,7 +138,7 @@ var CHIPC={'STARTED':'#4f46e5','SETTING UP':'#0d9488','STARTING':'#0284c7','WAIT
 // "No agent activity" (an Esc interrupt sends nothing).
 var IDLE_UNKNOWN=120000;
 function msgOf(s){var m=s&&s.args&&s.args.Message;if(!m)return null;var c=/^from (agent \(|Claude, )/.test(m);
-  return {claude:c,you:!c,kind:m.replace(/^from (agent \([^)]*\)|Claude|you), /,''),permission:/permission/.test(m),failed:/failed/.test(m),prompt:/your prompt/.test(m)};}
+  return {claude:c,you:!c,kind:m.replace(/^from (agent \([^)]*\)|Claude|you), /,''),permission:/permission/.test(m),interim:/background task is still running/.test(m),failed:/failed/.test(m),prompt:/your prompt/.test(m)};}
 // The page never names the agent bare (Ayan, 2 Dec 2026): "agent (Claude)", so another agent reads "agent (its name)".
 // The name comes from the recording: its messages ("Message: from agent (Claude), ..."), else the agent's client.
 function agShort(){if(agShort.v!==undefined)return agShort.v;var n='';
@@ -161,13 +161,15 @@ function fresh(st,i){return i===st.seen.length-1&&st.idle<GLOW_MS;}
 // REC-114 (Ayan, 5 Dec 2026): PowerShell and Monitor commands too ("PowerShell: ...", "Monitor: ..."), and the agent's
 // other own tools (Read, Grep, Glob, LSP; the names Claude Code gives them, as in HookConfig.AGENT_TOOLS): its own work
 // outside the debugger, never an MCP message.
-var OWN_TOOLS=/^(Bash|PowerShell|Monitor|Read|Grep|Glob|LSP)$/;
+var OWN_TOOLS=/^(Bash|PowerShell|Monitor|Read|Grep|Glob|LSP|Edit|Write|MultiEdit|NotebookEdit)$/;
 function isShell(s){return /^(Shell|PowerShell|Monitor)(: | command$)/.test(s.title);}
 function isLocal(s){return !!s&&(isShell(s)||OWN_TOOLS.test(s.tool||''));}
 // REC-115 (Ayan, 5 Dec 2026): who did what, for IntelliJ recordings. A kind per step, shown as a coloured left bar and a
 // label (colour is never the only cue), and a title that names its source. Breakpoints in IntelliJ's red (Ayan, option A):
 // set, logpoint (doesn't pause; dashed), removed (pale). Only what was recorded. ActivityKinds.java does the same for the
 // Runtime sequence list; keep both alike.
+// REC-111: the agent's editing tools (Claude Code's and IntelliJ MCP's), as ActivityKinds.EDITING
+var AK_EDIT=/^(Edit|Write|MultiEdit|NotebookEdit|replace_text_in_file|create_new_file|apply_patch|rename_refactoring|reformat_file)$/;
 var AK_READ=/^(Read|Grep|Glob|LSP|read_file|search_text|search_file|search_in_files_by_text|find_files_by_name_keyword|get_file_text_by_path|list_directory_tree|get_file_problems)$/;
 function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.tool||'',src=String(s.args&&s.args.Source||'');
   if(/^When the agent/.test(t))return '';
@@ -175,11 +177,12 @@ function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.to
   if(/breakpoint/.test(tool)){if(/remove/.test(tool))return 'bpx';if(/list/.test(tool))return 'dbg';
     return (s.reader||[]).some(function(l){return /^\s*(suspendPolicy: NONE|logExpression: )/.test(l);})?'lp':'bp';}
   if(s.kind==='BREAKPOINT'&&/^Breakpoint /.test(t))return /^Breakpoint removed/.test(t)?'bpx':/\(doesn't pause\)/.test(t)?'lp':'bp';
+  if(AK_EDIT.test(tool)||(s.args&&s.args.Changed))return 'ed';
   if(isShell(s))return 'cmd';
   if(AK_READ.test(tool))return 'rd';
   if(/observed by/.test(src))return 'ob';
   return tool?'dbg':'';}
-function akLabel(k,s){return {dbg:/^xdebug_/.test(s.tool||'')?'debugger':'IntelliJ tool',bp:'\u25CF breakpoint',lp:'\u25CB logpoint',bpx:'\u25CF removed',ps:'pause',cmd:'command',rd:'code',ob:'IntelliJ'}[k]||'';}
+function akLabel(k,s){return {dbg:/^xdebug_/.test(s.tool||'')?'debugger':'IntelliJ tool',bp:'\u25CF breakpoint',lp:'\u25CB logpoint',bpx:'\u25CF removed',ps:'pause',cmd:'command',rd:'code',ob:'IntelliJ',ed:'code change'}[k]||'';}
 // REC-121 Fix and verify (Ayan, 5 Dec 19:11-21:18; reviewed with ChatGPT's review of 5 Dec): for IntelliJ recordings,
 // an answer written to the debugging skill's headings shows under three questions, Understand, Fix, Verify:
 // "Why did the bug happen?", "What should I change?", "How can I check that the change works?". Each block says where it
@@ -212,7 +215,7 @@ function fvCopy(id){var e=document.getElementById(id),t=e?e.textContent:'';if(!t
 // An argument as recorded: a multi-line one (a PowerShell script, a here-doc) goes on until the next argument or section.
 function fvArg(s,name){var r=s.reader||[],re=new RegExp('^\\s+'+name+': ([\\s\\S]*)$');
   for(var i=0;i<r.length;i++){var m=r[i].match(re);if(!m)continue;var v=[m[1]];
-    for(var j=i+1;j<r.length&&!/^  [A-Za-z_][\w-]*:(\s|$)/.test(r[j])&&!/^[A-Z][\w ]*:\s*$/.test(r[j]);j++)v.push(r[j]);
+    for(var j=i+1;j<r.length&&!/^  [A-Za-z_][\w-]*:(\s|$)/.test(r[j])&&!/^[A-Z][\w ]*:(\s|$)/.test(r[j]);j++)v.push(r[j]);   // "Result:", "Result: text", "Error: …" end it
     return v.join('\n');}
   return '';}
 function fvOut(s){var r=s.reader||[],i=r.findIndex(function(l){return /^\s+stdout:/.test(l);});if(i<0)return '';
@@ -334,12 +337,15 @@ function fvFix(t){var segs=[],buf=[],code=null,lang='';String(t||'').split('\n')
     if(code)code.push(l);else buf.push(l);});
   if(code)buf=buf.concat(code);segs.push({text:buf.join('\n')});
   // One block holding both, marked by comment lines ("// before" … "// after"): split into a Before and an After block.
-  var MK=/^\s*(\/\/|#|--|\/\*)\s*(before|after)\b[^\n]*$/i;
+  // Comment lines before "// before" (such as "// OrderService.java") are shown above it as its caption; any code there keeps the block whole.
+  var MK=/^\s*(\/\/|#|--|\/\*)\s*(before|after)\b[^\n]*$/i,CM=/^\s*(\/\/+|#+|--|\/\*+|\*)\s?/;
   segs=[].concat.apply([],segs.map(function(sg){if(!sg.code)return [sg];
     var bi=-1,ai=-1;sg.code.forEach(function(l,i){var m=l.match(MK);if(m){if(/before/i.test(m[2])&&bi<0)bi=i;else if(/after/i.test(m[2])&&bi>=0&&ai<0)ai=i;}});
-    if(bi<0||ai<0||sg.code.slice(0,bi).some(function(l){return l.trim();}))return [sg];
+    var pre=bi<0?[]:sg.code.slice(0,bi).filter(function(l){return l.trim();});
+    if(bi<0||ai<0||pre.some(function(l){return !CM.test(l);}))return [sg];
+    var cap=pre.map(function(l){return l.replace(CM,'').replace(/\s*\*\/\s*$/,'').trim();}).filter(Boolean).join(' · ');
     var trim=function(a){while(a.length&&!a[a.length-1].trim())a.pop();while(a.length&&!a[0].trim())a.shift();return a;};
-    return [{text:'Before:'},{code:trim(sg.code.slice(bi+1,ai)),lang:sg.lang},{text:'After:'},{code:trim(sg.code.slice(ai+1)),lang:sg.lang}];}));
+    return (cap?[{text:cap}]:[]).concat([{text:'Before:'},{code:trim(sg.code.slice(bi+1,ai)),lang:sg.lang},{text:'After:'},{code:trim(sg.code.slice(ai+1)),lang:sg.lang}]);}));
   var role=function(i){var p=segs[i-1];if(!p||p.text==null)return '';var last=p.text.trim().split('\n').pop()||'';
     return /\bbefore\b/i.test(last)?'before':/\bafter\b/i.test(last)?'after':'';};
   segs.forEach(function(sg,i){if(sg.code)sg.role=role(i);});
@@ -419,6 +425,7 @@ function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
   return '<div class="fv"><div class="fvnote"><b>Review before applying:</b> the proposed fix and regression test come from the '+A+'. This report does not check whether they are correct.</div>'
     +q(1,'Understand','Why did the bug happen?',u)+q(2,'Fix','What should I change?',f)+q(3,'Verify','How can I check that the change works?',v)+'</div>';}
 function dtitle(s){var t=s.title||'',k=akind(s),tool=s.tool||'',A=AgT();if(!k)return t;
+  if(k==='ed'){var ch=s.args&&s.args.Changed;return ch?A+' changed '+ch+' with a command: '+t.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,''):A+' changed code: '+t;}
   if(k==='cmd'){var c=t.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,'');return c?A+' ran: '+c:A+' ran a command';}
   if(tool==='Read')return A+' read: '+t.replace(/^Read /,'');
   if(tool==='Grep')return A+' searched: '+t.replace(/^Search for /,'');
@@ -459,6 +466,8 @@ function lifeOf(st){var L=st.seen;
     if(mg.you)return {c:'work',chip:'AGENT WORKING',live:1,what:AgT()+' received your message',why:'No tool call for '+dur(st.idle)+'.'};
     if(mg.failed)return {c:'done',chip:'TURN FAILED',what:'The turn of the '+agT()+' failed',why:text};
     if(mg.permission)return {c:'wait',chip:'NEEDS YOU',live:now?1:0,still:!now,what:AgT()+' is waiting for your permission',why:text};
+    // REC-132: an update while its own background task runs: the agent is waiting for that task, not for you
+    if(mg.interim)return {c:'work',chip:'WAITING FOR ITS TASK',live:1,what:AgT()+' is waiting for its background task',why:text};
     // One state, one name (Ayan, 2 Dec 14:08, v0.3-36): the live view says AGENT (CLAUDE) ANSWERED like the report written
     // at that answer, not YOUR TURN; it blinks while the answer is the newest thing, for 2 minutes at most.
     return {c:'done',chip:'AGENT ANSWERED',label:AgT().toUpperCase()+' ANSWERED',live:now?1:0,still:!now,what:AgT()+' answered at '+clk(s.start),why:isIJ()?'Reply in its terminal, or click Stop Recording to end the recording.':'Reply in its terminal, or end the investigation.'};}
@@ -470,10 +479,12 @@ function nowLine(st){
     // "agent answered", not finished: only Stop Recording (End Investigation before v0.3-40, Mark as Finished before
     // v0.3-38) or another conversation ends it, with a last step saying so ("Recording stopped (" since v0.3-40).
     if(isIJ()&&oc==='FINISHED'&&!D.steps.some(function(s){return /^(Investigation ended|Recording stopped) \(/.test(s.title);}))
-      return {c:'done',chip:'AGENT ANSWERED',label:AgT().toUpperCase()+' ANSWERED',what:'As of the answer of the '+agT()+' at '+clk(D.finish),why:'The report is written again if you reply to the '+agT()+' in the same conversation.'};
+      {var dt=debugTimes();   // fix3b: REC-131's "Debugged in ..." where the report shows it, the top bar
+      return {c:'done',chip:'AGENT ANSWERED',label:AgT().toUpperCase()+' ANSWERED',what:dt?debugLine(dt):'As of the answer of the '+agT()+' at '+clk(D.finish),why:'The report is written again if you reply to the '+agT()+' in the same conversation.'};}
     if(oc==='STOPPED')return {c:'done',chip:'STOPPED',what:'Stopped in Eclipse and cleaned up',why:'The agent\'s breakpoints were removed and its launch stopped.'};
     if(oc&&oc!=='FINISHED')return {c:'done',chip:'ENDED',what:'Ended without the agent finishing it',why:(D.cleanup[0]||(isIJ()?String(D.conclusion||''):'Cleaned up automatically.'))};
-    return {c:'done',chip:'FINISHED',what:'',why:''};}   // the badge says it all; the Conclusion has the result
+    {var dt2=isIJ()?debugTimes():null;   // fix3b: after Stop Recording, the debugging and the recording (REC-131)
+    return {c:'done',chip:'FINISHED',what:dt2?debugLine(dt2):'',why:''};}}   // the badge says it all; the Conclusion has the result
   if(isIJ()){var lnow=launchNow(st);if(lnow)return lnow;}
   var c=st.cur;
   if(c){
@@ -605,7 +616,9 @@ function card(st){
     if(w.start>st.T)return;
     if(!st.done(w)){h+='<div class="conn live" id="w'+i+'"><span class="spin"></span><b>Program running</b> &#183; waiting for '+(i?'the next':'the first')+' pause &#183; '+dur(st.T-w.start)+'</div>';curKey='w'+i;return;}
     // A wait that ended without a pause (the agent's timeout ran out, or the program ended): one line, no block.
-    if(!w.cls){h+='<div class="conn">'+(w.ended?'&#9632; <b>Program ended</b>':'Waited <b>'+dur(w.ms)+'</b> &#183; no breakpoint reached (the program was still running)')+'</div>';
+    // fix3b (Ayan, 6 Dec 12:11, option A): in IntelliJ the program's end is its own row ("IntelliJ: Program ended: ..."),
+    // so no "Program ended" line here, which read as if everything had ended while the agent still worked
+    if(!w.cls){if(!(w.ended&&isIJ()))h+='<div class="conn">'+(w.ended?'&#9632; <b>Program ended</b>':'Waited <b>'+dur(w.ms)+'</b> &#183; no breakpoint reached (the program was still running)')+'</div>';
       var k2=S.indexOf(w)+1;while(k2<S.length&&S[k2].kind==='INSPECT')k2++;var r2=S[k2];
       if(r2&&r2.kind==='STEP'&&r2.start<=st.T)h+='<div class="conn">'+(st.done(r2)?(r2.status==='FAILED'?'&#9888; <b>Resume refused</b>':'&#9654; <b>Resumed</b>'):'<span class="spin"></span><b>Resuming</b>')+(r2.args.purpose?' &#183; '+esc(r2.args.purpose)+' <span class="tag agent">AGENT</span>':'')+'</div>';
       return;}
@@ -690,10 +703,65 @@ function tlReq(st,s,ak){if(!isIJ())return null;
     var c=fvArg(src,'command'),q=fvReqs(c);if(!q.reqs.length)return null;var it2=fvCmdItem(st,src,c);if(it2.bgn!==s.n)return null;
     return AgT()+' read the answer to '+tlReqLine(q.reqs[0])+' '+fvStepLink(src.n)+tlChip(it2.out,it2.first);}
   return null;}
+// Values checked at a pause (REC-125, Ayan 6 Dec 02:14, mockup timeline-checked-at-pause-ShopFlowApplication-v8): the
+// expressions the agent evaluated while the program was paused, under that pause, the code on the left (package names
+// dropped) and the value as recorded on the right. One text the agent built from parts ("a + \" | tx=\" + b") is split
+// back into its parts when every label is found in the value, in order; otherwise it is shown whole. Those Evaluate rows
+// fold into their pause. IntelliJ recordings only.
+function tlShort(code){return String(code).replace(/\b(?:[a-z_][\w]*\.)+(?=[A-Z])/g,'');}
+function tlOperands(ex){var out=[],cur='',d=0,q=null,i,c;
+  for(i=0;i<ex.length;i++){c=ex[i];
+    if(q){cur+=c;if(c==='\\'&&i+1<ex.length){cur+=ex[++i];}else if(c===q)q=null;continue;}
+    if(c==='"'||c==="'"){q=c;cur+=c;continue;}
+    if(c==='('||c==='['||c==='{')d++;else if(c===')'||c===']'||c==='}')d--;
+    if(c==='+'&&d===0){out.push(cur.trim());cur='';continue;}
+    cur+=c;}
+  out.push(cur.trim());return out;}
+function tlParts(ex,val){var v=val;try{if(/^".*"$/.test(val))v=JSON.parse(val);}catch(z){}
+  var ops=tlOperands(ex),lit=function(o){return /^"(?:\\.|[^"\\])*"$/.test(o);},whole=[{code:tlShort(ex),label:'',value:v}];
+  if(ops.length<3||!ops.some(lit)||ops.filter(function(o){return !lit(o);}).length<2)return whole;
+  var pairs=[],pos=0,pend=null,label='';
+  for(var i=0;i<ops.length;i++){var o=ops[i];
+    if(lit(o)){var t;try{t=JSON.parse(o);}catch(z){return whole;}var at=v.indexOf(t,pos);if(at<0||(pend===null&&at!==pos&&pairs.length))return whole;
+      if(pend!==null){pairs.push({code:pend.code,label:pend.label,value:v.slice(pos,at)});pend=null;}
+      pos=at+t.length;label=t.replace(/^[\s|,;:]+/,'').replace(/[\s|,;:=]+$/,'');}
+    else{if(pend!==null)return whole;pend={code:tlShort(o),label:label};label='';}}
+  if(pend!==null)pairs.push({code:pend.code,label:pend.label,value:v.slice(pos)});
+  return pairs.length?pairs:whole;}
+// The result reads "<expression> = <value>", with the whole expression even when the argument was cut short: the first
+// " = " outside quotes and brackets ends the expression, which must start with the recorded argument.
+function tlEval(x){var ex=fvArg(x,'expression');if(!ex)return null;ex=ex.trim().replace(FV_CUT,'');
+  var r=(x.reader||[]),k=r.findIndex(function(l){return /^Result:/.test(l);});if(k<0)return null;
+  var res=r.slice(k).join('\n').replace(/^Result:\s*/,''),d=0,q=null,i,c;
+  for(i=0;i<res.length;i++){c=res[i];
+    if(q){if(c==='\\')i++;else if(c===q)q=null;continue;}
+    if(c==='"'||c==="'"){q=c;continue;}
+    if(c==='('||c==='['||c==='{')d++;else if(c===')'||c===']'||c==='}')d--;
+    else if(d===0&&res.substr(i,3)===' = '){var full=res.slice(0,i);if(full.indexOf(ex)!==0)return null;return tlParts(full,res.slice(i+3).trim());}}
+  return null;}
+function tlChecks(st){if(st.__chk)return st.__chk;var by={},fold={},L=st.seen;
+  if(isIJ())L.forEach(function(s,i){if(!(s.kind==='STOP'&&/^Paused/.test(s.title)))return;
+    for(var j=i+1;j<L.length;j++){var x=L[j];if(x.kind==='STOP'||x.kind==='STEP'||x.kind==='LAUNCH')break;
+      if(x.tool==='xdebug_evaluate_expression'&&st.done(x)&&x.status==='OK'){var e=tlEval(x);if(e){(by[s.n]=by[s.n]||[]).push(e);fold[x.n]=true;}}}});
+  return st.__chk={by:by,fold:fold};}
+function tlChecksBox(list){var all=[].concat.apply([],list),n=all.length;
+  return '<div class="tlchk"><div class="tlchh">Checked while paused here <span class="tag obs">OBSERVED</span></div><table>'
+    +all.map(function(p){return '<tr><td class="cx">'+esc(p.code)+(p.label&&p.label!==p.code?' <span class="cl">'+esc(p.label)+'</span>':'')+'</td><td class="cv">'+esc(p.value)+'</td></tr>';}).join('')+'</table></div>';}
+// Timeline rows with a code place open it in the editor (REC-126, Ayan 6 Dec 02:03-02:06): breakpoints and logpoints
+// by File.java:line, pauses by class and line. Live view only; the saved report keeps the text.
+function tlOpen(e,f,n){if(e){e.preventDefault();e.stopPropagation();}return adCall('openSource',f,n);}
+function tlTitle(s,ak){var t=esc(dtitle(s));if(!(isIJ()&&M&&M.live))return t;
+  if(ak==='ps'&&s.cls&&s.line){var lab=s.cls+'.'+s.method+':'+s.line,i=t.indexOf(esc(lab));
+    return i<0?t:t.slice(0,i)+srcLink(s.cls,s.line,lab)+t.slice(i+esc(lab).length);}
+  if(ak==='bp'||ak==='lp'||ak==='bpx')return t.replace(FV_REF,function(m,pre,f,n){var b=f.split('/').pop();
+    return pre+'<a href="#" class="srcl" title="Open in the editor" onclick="return tlOpen(event,\''+esc(b).replace(/'/g,'')+'\',\''+n+'\')">'+esc(f)+':'+n+'</a>';});
+  return t;}
 function callRow(st,s,k,L,cur,live){
     var mg=msgOf(s);if(mg)return msgRow(st,s,k,L,cur,live,mg);
-    var ak=akind(s),rq=tlReq(st,s,ak);
-    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||esc(dtitle(s)))+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}
+    var chk=tlChecks(st);if(chk.fold[s.n])return '';   // shown under its pause
+    var ak=akind(s),rq=tlReq(st,s,ak),pc=chk.by[s.n];
+    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')
+      +(pc?' <span class="rqn">&#183; '+[].concat.apply([],pc).length+' value'+([].concat.apply([],pc).length>1?'s':'')+' checked</span>'+tlChecksBox(pc):'')+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}
 // A session that started after the agent's launch call failed: the recorder's line under the step ("Started 223 s after
 // the launch call from the agent (Claude) timed out."; before v0.3-34 "... after Claude's launch call for it ..."), shown in the Timeline (Ayan, 1 Dec 23:07). What was observed, no conclusion.
 function lateLine(s){var l=(s.reader||[]).filter(function(x){return /^Started (\d+ s after|while) (Claude's launch call|the launch call from the agent)/.test(x);})[0];
@@ -716,9 +784,9 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){try
 window.addEventListener('resize',function(){try{msgFit();}catch(x){}});
 function msgRow(st,s,k,L,cur,live,mg){var glow=(live||RPL.on)&&k===L.length-1&&!st.fin&&(RPL.on||st.idle<GLOW_MS),text=(s.reader||[]).join('\n'),
   long=msgLong(text),open=!!msgAll[s.n];
-  var tag=mg.claude?esc(AgT())+' &#8594; you':'You &#8594; '+esc(agT()),sub=mg.claude?(mg.permission?'needs your permission':mg.failed?'turn failed':'your turn'):(mg.prompt?'prompt':'reply');
+  var tag=mg.claude?esc(AgT())+' &#8594; you':'You &#8594; '+esc(agT()),sub=mg.claude?(mg.permission?'needs your permission':mg.interim?'update, its background task still runs':mg.failed?'turn failed':'your turn'):(mg.prompt?'prompt':'reply');
   return '<tr class="cv '+(mg.claude?'c':'y')+(glow?' glow':'')+(k===cur?' cur':'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td>'
-    +'<td><div class="cvh">'+tag+'<span class="wt">&#183; '+sub+'</span>'+(glow?'<span class="gdot"></span><span class="wt">'+(mg.claude?'waiting for you':'just received')+'</span>':'')+'</div><div class="msg'+(long&&!open?' clip':'')+'"><div class="mt'+(mg.claude?' md':'')+'">'+(mg.claude?md(text):esc(text))+'</div></div>'
+    +'<td><div class="cvh">'+tag+'<span class="wt">&#183; '+sub+'</span>'+(glow?'<span class="gdot"></span><span class="wt">'+(mg.claude?(mg.interim?'waiting for its background task':'waiting for you'):'just received')+'</span>':'')+'</div><div class="msg'+(long&&!open?' clip':'')+'"><div class="mt'+(mg.claude?' md':'')+'">'+(mg.claude?md(text):esc(text))+'</div></div>'
     +(long?'<button class="mm" onclick="event.stopPropagation();return msgToggle('+s.n+')">'+(open?'show less &#9652;':'show all &#9662;')+'</button>':'')+'</td>'
     +'<td class="t">'+clk(s.start)+'</td><td class="t"></td></tr>';}
 // ---------- 1 Dec 2026 (Ayan; mockup tool-calls-in-timeline-mockup.html): the tool calls inside the Timeline ----------
@@ -800,17 +868,29 @@ function calllog(st,det){var R=rows(st),h='<div class="logbox"><div class="logsc
 function agentName(){var c=String(D.agent.client||'').trim(),sp=c.indexOf(' '),id=sp>0?c.slice(0,sp):c;
   return {name:id.split(/[-_]/).filter(Boolean).map(function(w){return w.charAt(0).toUpperCase()+w.slice(1);}).join(' '),ver:sp>0?c.slice(sp+1):''};}
 function chip(k,label,v){return '<span class="ach '+k+'"><span class="k">'+label+'</span><span class="v">'+esc(v)+'</span></span>';}
+// fix3b (REC-131, mockup item 2): when it started, when the debugging finished and when the recording ended, under the prompt
+function timesLine(){var d=isIJ()?debugTimes():null;if(!d)return '';
+  return '<div class="dtimes" title="Recorded by '+(isIJ()?'the recorder':'Eclipse')+'">Started <b>'+esc(d.from)+'</b> &#183; Debugging finished <b>'+esc(d.to)+'</b>'+(d.recTo?' &#183; Recording ended <b>'+esc(d.recTo)+'</b>':'')+'</div>';}
 function headHTML(){var q=String(D.request||''),long=q.length>150||q.split('\n').length>2,a=agentName();
   return '<div class="prompt'+(promptAll?' all':'')+'"><div class="lbl">Prompt'+(D.model&&D.model.requestExact===false?' <span class="pn2">as passed on by the agent</span>':'')+'</div><div class="ptxt">'+esc(q)+'</div>'
-    +(long?'<button class="pm" onclick="promptAll=!promptAll;draw(window.__T);return false;">'+(promptAll?'show less &#9652;':'show all &#9662;')+'</button>':'')+'</div>'
+    +(long?'<button class="pm" onclick="promptAll=!promptAll;draw(window.__T);return false;">'+(promptAll?'show less &#9652;':'show all &#9662;')+'</button>':'')+timesLine()+'</div>'
     +agentDetails(a)
     +(M.dropped>0?'<span class="tag" style="color:var(--bad);margin-left:0">'+M.dropped+' EVENTS NOT RECORDED</span>':'')+'</div>';}
 // 1 Dec 11:03 (Ayan): the agent's facts (agent, model, skill, effort) in a section of their own, "Agent details", folded
 // by default; folded, its header still says them in one line.
+// fix3c (REC-133, REC-135, course-run findings 6, 8, 9): router or direct mode and refused calls by cause, from the
+// recorded calls (OBSERVED, no "reported by the agent" mark), as chips in the top bar and lines in Agent details
+function mcpTitle(){return 'IntelliJ MCP: '+M.mcpMode+', from the recorded calls: '+M.mcpRouter+' through execute_tool (router), '+M.mcpDirect+' direct; first call at step '+M.mcpFirstStep;}
+function mcpChips(){if(!M)return '';
+  return (M.mcpMode?'<span class="chip mcpm" title="'+esc(mcpTitle())+'">'+esc(M.mcpMode.toUpperCase())+'</span>':'')
+    +(M.refusedCount?'<span class="chip refc" title="'+esc('Refused, retried by the agent: '+(M.refusedCauses||''))+'">'+M.refusedCount+' REFUSED</span>':'');}
+function recordedLines(){if(!M)return '';
+  return (M.mcpMode?'<div class="arec"><span class="tag obs">OBSERVED</span> <b>IntelliJ MCP:</b> '+esc(M.mcpMode)+' &#183; '+M.mcpRouter+' call'+(M.mcpRouter===1?'':'s')+' through execute_tool (router), '+M.mcpDirect+' direct &#183; first at step '+M.mcpFirstStep+'</div>':'')
+    +(M.refusedCount?'<div class="arec"><span class="tag obs">OBSERVED</span> <b>Refused calls:</b> '+esc(M.refusedCauses||String(M.refusedCount))+'</div>':'');}
 function agentDetails(a){var v=[a.name?a.name+(a.ver?' '+a.ver:''):'',D.agent.model||'',D.agent.skill||'',D.agent.effort?'effort '+D.agent.effort:''].filter(function(x){return x;});
-  if(!v.length)return '';
+  var rec=recordedLines();if(!v.length&&!rec)return '';
   return '<section class="part agsec'+(agFolded?' folded':'')+'" id="ag" title="The agent reported these itself; '+(isIJ()?'the recorder':'Eclipse')+' cannot verify them"><div class="phd" onclick="agFolded=!agFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent details</b><span class="secsub">as the agent reported them</span>'+(agFolded?'<span class="p1sum">'+esc(v.join(' · '))+'</span>':'')+'</div>'
-    +'<div class="ainfo"><div class="arow">'+(a.name?chip('an','Agent',a.name+(a.ver?' '+a.ver:'')):'')+(D.agent.model?chip('md','Model',D.agent.model):'')+(D.agent.skill?chip('sk','Skill',D.agent.skill):'')+(D.agent.effort?chip('ef','Effort',D.agent.effort):'')+'</div></div></section>';}
+    +'<div class="ainfo"><div class="arow">'+(a.name?chip('an','Agent',a.name+(a.ver?' '+a.ver:'')):'')+(D.agent.model?chip('md','Model',D.agent.model):'')+(D.agent.skill?chip('sk','Skill',D.agent.skill):'')+(D.agent.effort?chip('ef','Effort',D.agent.effort):'')+'</div>'+rec+'</div></section>';}
 function setTab(t){rightTab=t;draw(window.__T||0);return false;}
 var RPL={on:false,i:-1,timer:null,scope:'all',speed:1400},hlKey=null,lastRowKey=null,animOn=true;
 function blockOf(k){var S=D.steps,s=S[k];if(!s)return null;
@@ -961,7 +1041,7 @@ function draw(T){
   var _ls=document.getElementById('logsc'),_lt=_ls?_ls.scrollTop:0,_lf=_ls?_ls.scrollTop+_ls.clientHeight>=_ls.scrollHeight-30:true;
   var st=state(T),n=nowLine(st);
   var tp=document.getElementById('top');if(!document.getElementById('nowh')){tp.innerHTML='<div id="nowh"></div><div id="scrub"></div>';}
-  document.getElementById('nowh').innerHTML='<div class="nowbar now '+n.c+(n.what?'':' bare')+'"'+(CHIPC[n.chip]?' style="--kc:'+CHIPC[n.chip]+'"':'')+'><span class="chip'+(n.live?' live':'')+'">'+((n.c!=='done'||n.live)&&!n.still?'<span class="ldot" style="--d:var(--onc)"></span>':'')+(RPL.on?'REPLAY &#183; ':'')+esc(n.label||n.chip)+'</span><span class="what" title="'+esc(n.what+' '+n.why)+'">'+esc(n.what)+(n.why?' <span class="why2">&#183; '+esc(n.why)+'</span>':'')+'</span><span class="tm">'+clk(Math.max(0,T))+'</span>'
+  document.getElementById('nowh').innerHTML='<div class="nowbar now '+n.c+(n.what?'':' bare')+'"'+(CHIPC[n.chip]?' style="--kc:'+CHIPC[n.chip]+'"':'')+'><span class="chip'+(n.live?' live':'')+'">'+((n.c!=='done'||n.live)&&!n.still?'<span class="ldot" style="--d:var(--onc)"></span>':'')+(RPL.on?'REPLAY &#183; ':'')+esc(n.label||n.chip)+'</span>'+mcpChips()+'<span class="what" title="'+esc(n.what+' '+n.why)+'">'+esc(n.what)+(n.why?' <span class="why2">&#183; '+esc(n.why)+'</span>':'')+'</span><span class="tm">'+clk(Math.max(0,T))+'</span>'
     +'<span class="tools">'+(st.fin||RPL.on||!M.live||isIJ()?'':'<button class="term" onclick="return stopInv()" title="Stops the agent\'s program, removes the agent\'s breakpoints and ends the investigation. Your own breakpoints and launches are left alone.">&#9632; Stop investigation &amp; clean up</button>')+'<span id="toast"></span>'+ijTools(st)+p1Controls(st)+(M.live&&D.finish!=null?(M.hasReport&&!isIJ()?'<button onclick="return adCall(\'openReport\')" title="Open the HTML report of this investigation">Open report</button>':'')+'<button onclick="return clearView()" title="Empty this view until the next investigation starts; the report and the history are not affected">Clear</button>':'')+(M.live?'<label><input type="checkbox" '+(follow?'checked':'')+' onchange="follow=this.checked"> Follow</label>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';
   if(n.rows)document.getElementById('nowh').insertAdjacentHTML('beforeend','<div class="lrows">'+n.rows.map(function(r){return '<span class="lk">'+esc(r[0])+'</span><span class="lv">'+esc(r[1])+'</span>';}).join('')+'</div>');
   var c=card(st),app=document.getElementById('app');
@@ -1093,18 +1173,37 @@ function cleanupText(){var out=[],ended=D.cleanup.some(function(c){return /^JVM 
 // REC-113 (Ayan, 5 Dec 2026): the time spent waiting for you, as in the report (ActivityPage.waitingForYou): from the
 // agent's message that ends its turn (answer, failed turn; not a permission request, which comes while its call is
 // open) through the debugger's and the recorder's own steps, until any other step (your reply, the agent's next call).
-function waitedForYou(){var L=D.steps||[],w=false,t=0;
-  L.forEach(function(s,k){if(w&&k>0&&L[k-1].end!=null){var g=s.start-L[k-1].end;if(g>0)t+=g;}
+function waitedForYou(upTo){var L=D.steps||[],w=false,t=0;
+  L.forEach(function(s,k){if(upTo!=null&&k>upTo)return;if(w&&k>0&&L[k-1].end!=null){var g=s.start-L[k-1].end;if(g>0)t+=g;}
     var mg=msgOf(s),src=String(s.args&&s.args.Source||'');
+    var pw=Number(s.args&&s.args.PermissionWaitMs)||0;if(pw>0)t+=pw;   // REC-134: a call's wait for your permission
     if(mg)w=mg.claude&&/waiting for you|turn failed$/.test(mg.kind);
     else if(!(/observed by/.test(src)||src==='Agent Debug Recorder'))w=false;});
   return t;}
+// REC-131: the first step saying the agent answered ("When the agent (Claude) answered: ..."), or -1
+// REC-132: a turn ended while the agent's background task ran ("... paused for its background task: ...") is not its
+// answer; the last of those counts only when there is no answer (as ActivityPage.firstAnswer)
+function firstAnswer(){var L=D.steps||[],b=-1;for(var k=0;k<L.length;k++){var t=L[k].title||'';if(/^When the .* answered: /.test(t))return k;
+  if(/^When the .* paused for its background task: /.test(t))b=k;}return b;}
+// fix3b (REC-131 in the drawn report, not only its no-script fallback): the debugging and the recording, with clock
+// times; null before an answer (and for Eclipse recordings). Same figures as ActivityPage.debugged.
+function hms(ms){return new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});}
+function debugTimes(){var fa=firstAnswer();if(fa<0||!M||!M.startedAt)return null;
+  var at=D.steps[fa].start,w=Math.min(waitedForYou(fa),at),ran=D.finish!=null&&M.finishedAt&&D.finish-at>=1000;
+  return {took:dur(Math.floor((at-w)/1000)*1000),from:hms(M.startedAt),to:hms(M.startedAt+at),toShort:new Date(M.startedAt+at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
+    rec:ran?dur(Math.floor(D.finish/1000)*1000):null,recTo:ran?hms(M.finishedAt):null};}
+function debugLine(d){return 'Debugged in '+d.took+' ('+d.from+' \u2192 '+d.to+(d.rec?'; recording ran '+d.rec:'')+')';}
 function endNotice(){if(!D||D.finish==null||!M||!M.live)return;var old=document.getElementById('endn');if(old)old.remove();
   var oc=D.outcome,a=an(),rc=a.rootCause||{},at=new Date(M.finishedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
     pauses=D.steps.filter(function(s){return s.kind==='STOP'&&s.cls;}).length,cl=cleanupText(),why=D.cleanup[0]||(isIJ()?String(D.conclusion||''):''),c,ic,title,sub,body,main;
   var ncalls=isIJ()?D.steps.filter(agentCall).length:D.steps.length;
   var waited=Math.min(waitedForYou(),D.finish),took=waited>=1000?D.finish-waited:D.finish;
-  var stats='<div class="stats"><div><b>'+dur(took)+'</b><span>took'+(waited>=1000?' &#183; recording '+dur(D.finish):'')+'</span></div><div><b>'+ncalls+'</b><span>tool call'+(ncalls===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
+  // REC-131 (Ayan, 6 Dec 2026): once the agent has answered, the debugging is from the start to its first answer (when
+  // the report is first written); the recording's length in brackets (as ActivityPage.debugged in the report)
+  var dt=debugTimes();if(dt)at=dt.toShort;   // fix3b: the agent finished at its answer, not when the recording ended
+  var fa=firstAnswer(),first=fa<0?'':(function(){var at=D.steps[fa].start,w=Math.min(waitedForYou(fa),at);
+    return '<div><b>'+dur(Math.floor((at-w)/1000)*1000)+'</b><span>debugging'+(D.finish-at>=1000?' (recording ran '+dur(Math.floor(D.finish/1000)*1000)+')':'')+'</span></div>';})();
+  var stats='<div class="stats">'+(first||'<div><b>'+dur(took)+'</b><span>took'+(waited>=1000?' &#183; recording '+dur(D.finish):'')+'</span></div>')+'<div><b>'+ncalls+'</b><span>tool call'+(ncalls===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
   var clean=cl.length?'<div class="cl"><div class="lbl">Cleaned up <span class="tag obs">OBSERVED</span></div><ul>'+cl.map(function(x){return '<li>'+esc(x.replace(/^Removed own breakpoint /,'breakpoint '))+'</li>';}).join('')+'</ul></div>':'';
   var rp=M.reportPath?String(M.reportPath):'',rn=rp.split(/[\/\\]/).pop();
   var rep=M.hasReport&&rp?'<div class="rep"><div class="f" title="'+esc(rp)+'">'+esc(rn)+'<small>HTML report of this investigation</small></div><button onclick="endClose();return adCall(\'openReport\')">Open</button><button onclick="return adCall(\'copyReportPath\')">Copy path</button></div>':'';

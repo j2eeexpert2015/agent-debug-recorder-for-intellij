@@ -4,6 +4,62 @@
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-06
+
+### Added
+
+- Check Agent Recording Setup (Claude Code): says whether this project's hooks, debugging skill and private token are
+  set up for this IntelliJ, and when Claude Code last reached the recorder, without changing anything. When something
+  can be updated, its button opens Set Up. The startup note also appears when only the debugging skill is out of date.
+- Timeline: each pause lists the values the agent checked there (the code and the value as recorded; a text the agent
+  built from parts is split by its own labels). In the live view, the place in a breakpoint, logpoint or pause row opens
+  that line in the editor.
+- The debugging skill: when the request asks for a fix, the agent first sees the reported failure itself (or says it
+  could not), so the results before and after the fix can be compared. Run Set Up Agent Recording again to update it.
+- The report shows the agent's code changes: Claude Code's Edit, Write and MultiEdit calls, and shell commands that
+  changed files, as "code change" steps. Run Set Up Agent Recording again once to add the editing tools to the hooks.
+- Agent details say whether the agent reached IntelliJ's MCP server in router mode or direct mode, with the calls in each.
+- The refused-calls count says why, grouped by cause (in its tooltip and in Agent details).
+
+### Changed
+
+- An answer the agent gives while its own background task still runs (for example a Monitor waiting for a test) is an
+  update: the debugging time goes on until its real answer, and the time after the update is no longer "Waiting for you".
+- The agent's permission request reads "Waiting for your permission"; when Claude Code reports how long the call itself
+  ran, the time you took to answer is shown in the call and left out of the debugging time.
+- Long command output in the report keeps its end as well as its start, where a build or test run says how it went
+  (Tests run, BUILD SUCCESS).
+- Set Up Agent Recording opens with a short summary: what it will do with the hooks, the debugging skill and the
+  private token, each with a tick when nothing is needed. The options stay shown; the exact list of changes is folded
+  (click to open; it stays open next time).
+- The report says how long the debugging took: "Debugged in 2 min 38 s (00:31:26 → 00:34:04; recording ran
+  5 min 48 s)", from the start to the agent's first answer, with the recording's whole length in brackets. Agent
+  details also show when the debugging finished and when the recording ended.
+- The report's top bar says "Debugged in …", and the prompt box when it started, when the debugging finished and when
+  the recording ended; the end window says the time of the agent's answer, not of Stop Recording.
+- Set Up Agent Recording, when everything is already in place: "Exact changes (none)" and "Set Up (nothing to change)";
+  the list of changes is as tall as its lines; the project folder is shown once.
+- Timeline: no "Program ended" line at the bottom while the agent still works; the program's end is its own row.
+- The report and the live view show router or direct mode and the refused calls in the top bar ("ROUTER MODE",
+  "5 REFUSED" with the causes as tooltip) and in Agent details, marked as recorded, not as reported by the agent.
+  Before, only the report's no-script version and the Markdown had them.
+- Refused calls "Session … is not suspended" are counted as "not paused yet".
+- Set Up's list of changes says "Add a hook for Notification (for permission_prompt|idle_prompt)", not "tools matching".
+- Set Up with "Install the debugging skill" unticked says the skill there is left as it is (not "not installed");
+  Remove Agent Recording Setup removes it.
+- The debugging skill: a problem described in words (no endpoint, test or data named) is reproduced from the project;
+  the root cause says what happened, step by step with the values read, and the value that proves it; the fix is one
+  change written as `// before` and `// after`. Run Set Up Agent Recording again to update it.
+- The debugging skill: the program's address is looked up, not guessed; the agent does not stop to ask when the
+  description fits more than one way; projectPath on every call, a real start target, router arguments as
+  `--name value`, tool names from IntelliJ's own list. Set Up says "newer text or changed settings" for an update.
+
+### Fixed
+
+- Open report disappeared from the live view once a recording ended (Stop Recording or a new conversation).
+- A suggested fix written as one block that starts with a comment naming the file (such as `// OrderService.java`)
+  before `// before` was shown as plain code; it is now shown as Before and After, with that comment above it.
+
 ## [0.4.6] - 2026-12-06
 
 ### Added
@@ -143,7 +199,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.6...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.7...HEAD
+[0.4.7]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.3...v0.4.4

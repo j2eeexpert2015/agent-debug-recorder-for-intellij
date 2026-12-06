@@ -119,7 +119,11 @@ public final class ClaudeSetupService {
     public static @NotNull DebugSkill.Plan skillPlan(@NotNull Preview preview, boolean install, @NotNull String skillText) {
         if (preview.skill() == null) return new DebugSkill.Plan(null, false, "The debugging skill's file can't be read: left as it is");
         if (preview.operation() == Operation.REMOVE) return DebugSkill.remove(preview.skillText());
-        if (!install) return new DebugSkill.Plan(null, false, "The debugging skill is not installed (your choice)");
+        // fix4 (Ayan's screenshot, 6 Dec 16:06): unticked, Set Up never removes a skill that is there (Remove does);
+        // it says so instead of "not installed", which was wrong when the file exists
+        if (!install) return new DebugSkill.Plan(null, false, DebugSkill.found(preview.skillText()) == DebugSkill.Found.NONE
+                ? "The debugging skill is not installed (your choice)"
+                : "The debugging skill is left as it is, not updated (your choice); Remove Agent Recording Setup removes it");
         return DebugSkill.configure(preview.skillText(), skillText);
     }
 
@@ -190,6 +194,42 @@ public final class ClaudeSetupService {
             return ClaudeHookSettings.inspect(snapshot.text(), HookConfig.groups(port, token, server));
         } catch (IOException e) {
             return ClaudeHookSettings.State.INVALID;
+        }
+    }
+
+    /**
+     * Check Agent Recording Setup (Claude Code): reads the hooks, the skill and git, changes nothing. Off the UI thread
+     * (git is asked whether it tracks the settings file). Null for a project without a folder.
+     */
+    public @Nullable SetupCheck.Result check(int port, @NotNull String token, boolean portChanged) {
+        Path root = root();
+        if (root == null) return null;
+        ClaudeHookSettings.State hooks = inspect(port, token);
+        ClaudeSetupState state = ClaudeSetupState.getInstance(project);
+        SetupCheck.Skill skill = skillState(root, state);
+        GitExclude.Exclude exclude;
+        try {
+            exclude = GitExclude.check(root);
+        } catch (IOException e) {
+            exclude = GitExclude.Exclude.CANNOT_ADD;
+        }
+        GitExclude.Tracked tracked = exclude == GitExclude.Exclude.NO_REPOSITORY ? GitExclude.Tracked.NOT_TRACKED : GitExclude.tracked(root);
+        return SetupCheck.evaluate(hooks, port, portChanged, skill, exclude, tracked, lastHook, Instant.now());
+    }
+
+    /** The debugging skill against the one Set Up would write now. Off the UI thread. */
+    public @NotNull SetupCheck.Skill skillState() {
+        Path root = root();
+        return root == null ? SetupCheck.Skill.MISSING : skillState(root, ClaudeSetupState.getInstance(project));
+    }
+
+    private static SetupCheck.Skill skillState(Path root, ClaudeSetupState state) {
+        try {
+            SettingsFile.Snapshot skill = SettingsFile.read(DebugSkill.file(root));
+            SetupCheck.Skill found = SetupCheck.skill(skill.text(), true, state.skillText(state.serverName()));
+            return found == SetupCheck.Skill.MISSING && !state.installSkill() ? SetupCheck.Skill.NOT_WANTED : found;
+        } catch (IOException e) {
+            return SetupCheck.skill(null, false, "");
         }
     }
 

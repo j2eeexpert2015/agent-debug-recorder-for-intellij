@@ -395,6 +395,8 @@ final class SequencePage {
         for (Stop st : m.stops()) if (!st.node().steps().isEmpty()) stopOfStep.put(st.node().steps().get(0), st.number() - 1);
         // REC-113: after the agent's answer the time until the next step was yours, not the agent's thinking.
         boolean[] yours = ActivityPage.waitingForYou(steps);
+        // REC-132: after the agent's update while its background task ran, the time was the task's
+        boolean[] task = ActivityPage.waitingForTask(steps);
         // REC-115: IntelliJ recordings name the source and colour each row by its kind (ActivityKinds); a gap says only
         // what is known: the agent was working, and from 10 s on that no call of it was recorded.
         boolean kinds = ActivityKinds.applies(inv);
@@ -412,6 +414,7 @@ final class SequencePage {
                 long gap = epoch(step.startedAt()) - ended;
                 if (epoch(step.startedAt()) > 0 && ended > 0 && gap >= THINK_SHOWN_SECONDS * 1000L)
                     out.append(yours[k] ? "<div class=\"sqev think you\"><span class=\"t\"></span><span>&#8943; Waiting for you · "
+                                    : task[k] ? "<div class=\"sqev think\"><span class=\"t\"></span><span>&#8943; Waiting for the agent's background task · "
                                     : !kinds ? "<div class=\"sqev think\"><span class=\"t\"></span><span>&#8943; Agent thinking · "
                                     : "<div class=\"sqev think\"><span class=\"t\"></span><span>&#8943; " + html(agent)
                                             + (gap >= NO_CALL_SHOWN_SECONDS * 1000L ? " working, no recorded call · " : " working · "))
@@ -626,7 +629,7 @@ final class SequencePage {
             .sqev .akl{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:4px;margin-left:6px;font-style:normal;
               color:var(--akt,var(--akc));background:color-mix(in srgb,var(--akc) 14%,transparent)}
             .ak-dbg{--akc:#2563eb}.ak-bp,.ak-lp{--akc:#e55765}.ak-bpx{--akc:#f4a3ab;--akt:#b42335}.ak-cmd{--akc:#d97706;--akt:#92400e}
-            .ak-rd{--akc:#0d9488;--akt:#115e59}.ak-ob{--akc:#64748b}
+            .ak-rd{--akc:#0d9488;--akt:#115e59}.ak-ob{--akc:#64748b}.ak-ed{--akc:#a0522d;--akt:#7c2d12}
             .sqev.now{box-shadow:0 0 0 2px #06b6d4 inset,0 0 14px rgba(6,182,212,.4);animation:sq-row 1.6s ease-in-out infinite}
             .sqev.now:not(.stop):not(.wait){background:#ecfeff}
             .sqev.stop.now{box-shadow:0 0 0 2px var(--cc),0 0 16px var(--cc);animation:none}
@@ -666,7 +669,7 @@ final class SequencePage {
             body.dark .sqev.think.you{color:#93c5fd}
             body.dark .ak-dbg{--akc:#60a5fa}body.dark .ak-bp,body.dark .ak-lp{--akc:#f07b86}
             body.dark .ak-bpx{--akc:#8b4a52;--akt:#fda4af}body.dark .ak-cmd{--akc:#fbbf24;--akt:#fde68a}
-            body.dark .ak-rd{--akc:#2dd4bf;--akt:#99f6e4}body.dark .ak-ob{--akc:#94a3b8}
+            body.dark .ak-rd{--akc:#2dd4bf;--akt:#99f6e4}body.dark .ak-ob{--akc:#94a3b8}body.dark .ak-ed{--akc:#d2915a;--akt:#fed7aa}
             body.dark .sqev.now:not(.stop):not(.wait){background:rgba(34,211,238,.12)}
             """;
 

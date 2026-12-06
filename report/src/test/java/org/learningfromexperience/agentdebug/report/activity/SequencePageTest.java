@@ -240,4 +240,35 @@ class SequencePageTest {
         assertFalse(eclipse.contains(" ak ak-") || eclipse.contains("class=\"akl\""), "Eclipse recordings keep their look");
         assertTrue(eclipse.contains("Agent thinking"), eclipse);
     }
+
+    @Test @DisplayName("SQ-U9 REC-131: debugged from the start to the agent's first answer, the recording's length in brackets; no answer: as before")
+    void sqU9() {
+        // As in SQ-U7: started 0:00, the agent answered at 1:17, Stop Recording at 18:27.
+        List<ActivityStore.Step> run = new ArrayList<>(RUN);
+        run.add(message(true, "answer, waiting for you", "2026-11-28T00:01:17Z"));
+        run.add(step("OTHER", "When the agent (Claude) answered: program ended", "2026-11-28T00:01:17Z", "2026-11-28T00:01:17Z",
+                List.of(), OBSERVED));
+        run.add(step("OTHER", "Recording stopped (from recorder - Stop Recording)", "2026-11-28T00:18:27Z", "2026-11-28T00:18:27Z",
+                List.of("You clicked Stop Recording."), "Source: Agent Debug Recorder"));
+        java.time.ZoneId utc = java.time.ZoneId.of("UTC");
+        ActivityStore.Investigation stopped = new ActivityStore.Investigation("inv-sq", "RECORDED", "claude", "Why?", true,
+                "2026-11-28T00:00:00Z", run, 0, "FINISHED", "Found it.", List.of(), null, "2026-11-28T00:18:27Z",
+                ActivityStore.PROGRAM_ENDED, null, "2026-11-28T00:18:27Z", null, null, null, null);
+        ActivityPage.Debugged d = ActivityPage.debugged(stopped, utc);
+        assertEquals("1 min 17 s", d.took());
+        assertEquals("00:00:00 → 00:01:17; recording ran 18 min 27 s", d.span(" → "));
+        assertTrue(ActivityPage.markdown(stopped, utc).contains("debugged in 1 min 17 s (00:00:00 to 00:01:17; recording ran 18 min 27 s)"));
+        assertTrue(ActivityPage.markdown(stopped, utc).contains("**Debugging finished:** 00:01:17 · **Recording ended:** 00:18:27"));
+        String report = ActivityPage.report(stopped, 0, utc, "demo");
+        assertTrue(report.contains("Debugged in <span id=\"timer\">1 min 17 s</span> <span class=\"rec\">(00:00:00 &#8594; 00:01:17; recording ran 18 min 27 s)</span>"),
+                "the banner (the arrow written as &#8594;, like every character past ASCII in the report)");
+
+        // Written at the answer: nothing after it yet, so no recording length.
+        ActivityStore.Investigation atAnswer = new ActivityStore.Investigation("inv-sq", "RECORDED", "claude", "Why?", true,
+                "2026-11-28T00:00:00Z", run.subList(0, run.size() - 1), 0, "FINISHED", "Found it.", List.of(), null,
+                "2026-11-28T00:01:17Z", ActivityStore.PROGRAM_ENDED, null, "2026-11-28T00:01:17Z", null, null, null, null);
+        assertEquals("00:00:00 → 00:01:17", ActivityPage.debugged(atAnswer, utc).span(" → "));
+
+        assertEquals(null, ActivityPage.debugged(inv(RUN, true, null), utc), "no answer (and the Eclipse plugin's recordings): as before");
+    }
 }

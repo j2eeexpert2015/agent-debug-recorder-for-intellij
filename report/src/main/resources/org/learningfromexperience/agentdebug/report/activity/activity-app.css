@@ -550,10 +550,11 @@ table.c tr.ak.ak-lp>td:first-child{box-shadow:none;border-left:4px dashed var(--
 .akl{display:inline-block;font:600 var(--f-tag)/1.6 var(--sans);padding:0 5px;border-radius:4px;margin-left:4px;white-space:nowrap;
   color:var(--akt,var(--akc));background:color-mix(in srgb,var(--akc) 16%,transparent)}
 .ak-dbg{--akc:#60a5fa}.ak-bp,.ak-lp{--akc:#f07b86}.ak-bpx{--akc:#8b4a52;--akt:#fda4af}.ak-ps{--akc:var(--warn)}
-.ak-cmd{--akc:#fbbf24;--akt:#fde68a}.ak-rd{--akc:#2dd4bf;--akt:#99f6e4}.ak-ob{--akc:#94a3b8}
+.ak-cmd{--akc:#fbbf24;--akt:#fde68a}.ak-rd{--akc:#2dd4bf;--akt:#99f6e4}.ak-ob{--akc:#94a3b8}.ak-ed{--akc:#d2915a;--akt:#fed7aa}
 body.light .ak-dbg{--akc:#2563eb}body.light .ak-bp,body.light .ak-lp{--akc:#e55765;--akt:#b42335}
 body.light .ak-bpx{--akc:#f4a3ab;--akt:#b42335}body.light .ak-cmd{--akc:#d97706;--akt:#92400e}
 body.light .ak-rd{--akc:#0d9488;--akt:#115e59}body.light .ak-ob{--akc:#64748b;--akt:#475569}
+body.light .ak-ed{--akc:#a0522d;--akt:#7c2d12}
 #tcb tr.cur td{background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
 #tcb tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
 /* Conclusion closed: it glows so it catches the eye */
@@ -955,9 +956,20 @@ pre.fvdiff .fvdel .fvmk{color:var(--bad)}pre.fvdiff .fvadd .fvmk{color:var(--ok)
 ol.fvchk{margin:4px 0;padding-left:22px}ol.fvchk li{margin:0 0 8px}
 code.rq{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 4px;word-break:break-all}
 .rqn{color:var(--muted);font-size:var(--f-small)}
+.tlchk{margin:6px 0 4px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;background:var(--panel2)}
+.tlchh{font-size:var(--f-small);color:var(--muted);margin-bottom:3px}.tlchk table{border-collapse:collapse;width:100%;table-layout:fixed}
+.tlchk td{padding:2px 6px;border-top:1px solid var(--line);vertical-align:top;font-family:var(--mono);font-size:var(--f-small);word-break:break-word}
+table.c .tlchk td,#tcb table.c .tlchk td{width:auto!important;overflow-wrap:anywhere}table.c .tlchk td.cx,#tcb table.c .tlchk td.cx{width:55%!important}.tlchk td.cv{color:var(--obs)}.tlchk .cl{font-family:var(--sans);color:var(--muted)}
 .rqr{font-family:var(--mono);font-size:var(--f-small);border-radius:3px;padding:0 5px;border:1px solid var(--ok);color:var(--ok)}.rqr.bad{border-color:var(--bad);color:var(--bad)}
 .fvcopyrow{margin:4px 0 8px}
 a.fvstep{font:var(--f-small)/1 var(--mono);color:var(--accent);text-decoration:none}
 a.srcl{color:var(--accent);text-decoration:none;border-bottom:1px dashed var(--accent);font-family:var(--mono)}
 a.srcl:hover{border-bottom-style:solid}
 tr.fvflash td{background:color-mix(in srgb,var(--accent) 25%,transparent)!important;transition:background .3s}
+/* fix3b (REC-131): start, end of the debugging and of the recording, under the prompt */
+.dtimes{margin:4px 0 6px;font-size:var(--f-small);color:var(--muted)}
+.dtimes b{color:var(--text);font-weight:600;font-family:var(--mono)}
+/* fix3c (REC-133, REC-135): recorded facts next to the status chip and in Agent details */
+.nowbar .chip.mcpm{background:transparent!important;color:var(--muted)!important;border:1px solid var(--line2)}
+.nowbar .chip.refc{background:transparent!important;color:#d97706!important;border:1px solid #d97706}
+.arec{margin:4px 0 0;font-size:var(--f-small);color:var(--muted)}.arec b{color:var(--text)}

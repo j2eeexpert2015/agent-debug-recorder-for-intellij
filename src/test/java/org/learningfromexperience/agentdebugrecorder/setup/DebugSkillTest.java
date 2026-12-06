@@ -94,7 +94,7 @@ class DebugSkillTest {
         assertEquals(DebugSkill.Found.OURS, DebugSkill.found(older));
         assertEquals(now, DebugSkill.configure(older, now).newText());
         assertEquals("Update the debugging skill (written by an older Agent Debug Recorder)", DebugSkill.configure(older, now).change());
-        assertEquals("Update the debugging skill (new settings)", DebugSkill.configure(older, DebugSkill.render(5, false, "idea")).change());
+        assertEquals("Update the debugging skill (newer text or changed settings)", DebugSkill.configure(older, DebugSkill.render(5, false, "idea")).change());
         assertTrue(DebugSkill.remove(older).delete());
         assertEquals(DebugSkill.Found.OURS_EDITED, DebugSkill.found(older.replace("every 15 to 20 seconds", "every 30 seconds")));
     }
@@ -130,8 +130,10 @@ class DebugSkillTest {
         assertTrue(section > 0 && skill.indexOf("## After the debug session has started") < section, "after the debugging guidance");
         assertTrue(skill.contains("Finish the investigation first. This section only says how to write your final answer; it does not change how you\ndebug."),
                 "never at the cost of the investigation");
-        int cause = skill.indexOf("`## Root cause`"), fix = skill.indexOf("`## Fix`"), test = skill.indexOf("`## Test`"),
-                check = skill.indexOf("`## How to check`"), evidence = skill.indexOf("`## Evidence`");
+        // within the section: the fix rule before it names "## How to check" too (U-73)
+        int cause = skill.indexOf("`## Root cause`", section), fix = skill.indexOf("`## Fix`", section),
+                test = skill.indexOf("`## Test`", section), check = skill.indexOf("`## How to check`", section),
+                evidence = skill.indexOf("`## Evidence`", section);
         assertTrue(section < cause && cause < fix && fix < test && test < check && check < evidence, "the five headings, in this order");
         assertTrue(skill.contains("`File.java:line`"));
         assertTrue(skill.contains("Keep what you observed at runtime apart from what you infer."));
@@ -139,5 +141,41 @@ class DebugSkillTest {
         assertTrue(skill.contains("Say whether you\n  actually ran it."));
         assertTrue(skill.contains("Do not claim that a fix or test was\napplied, run or verified unless it was."));
         assertTrue(skill.contains("how to write the final answer"), "the description says when the skill applies");
+    }
+
+    @Test
+    @DisplayName("U-73 (REC-129): asked to fix, the agent first sees the reported failure itself, between the debugging guidance and the final answer")
+    void failureBeforeFix() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int fix = skill.indexOf("## When you are asked to fix the bug");
+        assertTrue(skill.indexOf("## After the debug session has started") < fix && fix < skill.indexOf("## Your final answer"));
+        assertTrue(skill.contains("Before you change any code, see the reported failure yourself"));
+        assertTrue(skill.contains("If you could not, say so under\n`## How to check`."));
+    }
+
+    @Test
+    @DisplayName("U-77 (REC-139): a problem described in words is reproduced from the project; the root cause tells what happened with the deciding value; the fix is one before/after decision")
+    void describedProblemAndAnswerShape() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int words = skill.indexOf("## When the user describes the problem in words");
+        assertTrue(skill.indexOf("## After the debug session has started") < words
+                && words < skill.indexOf("## When you are asked to fix the bug"), "with the debugging guidance, before the fix rule");
+        assertTrue(skill.contains("Say exactly what you sent or ran."));
+        assertTrue(skill.contains("**What happened**") && skill.contains("**Deciding value**"));
+        assertTrue(skill.contains("as one decision, not a choice"));
+        assertTrue(skill.contains("a line `// before`") && skill.contains("a line\n  `// after`"), "the shape the report draws as before and after");
+        assertTrue(skill.contains("how to reproduce a problem the user describes in words"), "the description says so");
+        // REC-140 (fix6, the three automated runs of 6 Dec): the port is looked up, not guessed; no stopping to ask;
+        // projectPath on every call, a real start target, router arguments, tool names from IntelliJ's own list
+        assertTrue(skill.contains("If you need to send requests to the program, find the address it listens on (host and port)"));
+        assertTrue(skill.contains("carry on: do not stop to ask"));
+        assertTrue(skill.contains("Pass `projectPath` (the project's folder) with every call to IntelliJ's tools"));
+        // fix6c: general wording (any program, not only the demo's web shop)
+        assertTrue(skill.contains("If the user names none, check the program's\n   console for its own \"started\" line"));
+        assertTrue(skill.contains("If nothing in the project matches the description, say what you looked for and stop."));
+        assertTrue(skill.contains("Start the program or test in debug mode"));
+        assertFalse(skill.contains("Ravi"), "no example from the demo project in the skill");
+        assertTrue(skill.contains("In router mode, give the arguments as\n  `--name value`."));
+        assertTrue(skill.contains("take the right one from the list in its error message"));
     }
 }

@@ -115,6 +115,12 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals(1, reports().size());
         assertTrue(Files.readString(reports().get(0)).contains("\"outcome\":\"FINISHED\""));
         assertFalse("capture is off by default", Files.exists(folder.resolve("capture")));
+        recorder.stopRecording();
+        recorder.awaitRecorded();
+        assertTrue("ended", current().finished());
+        String kept = current().reportFile();
+        assertTrue("after Stop Recording the live view still has the report (Open report): " + kept,
+                kept != null && kept.endsWith(reports().get(0).getFileName().toString()));
     }
 
     /** R-02: Test B of 1 Dec 2026, replayed: Claude's answer, the calls in order, error text and effort. */
@@ -245,6 +251,8 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals("FINISHED", closed.outcome());
         assertEquals("Send the request now.", closed.conclusion());
         assertTrue("no step says it ended", closed.steps().stream().noneMatch(s -> s.title().startsWith(Steps.ENDED_TITLE)));
+        assertTrue("the ended investigation keeps its report, for Open report: " + closed.reportFile(), closed.reportFile() != null
+                && closed.reportFile().endsWith(reports().get(0).getFileName().toString()));
         String report = Files.readString(reports().get(0));
         assertTrue("the report stays as written at Claude's answer", report.contains("Send the request now.")
                 && !report.contains(Steps.ENDED_TITLE) && !report.contains("done, I sent it"));
@@ -599,7 +607,10 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertTrue(closeByAnotherConversation().conclusion().contains("The turn ended with an API error: rate_limit."));
     }
 
-    /** R-18 (v0.3-16): Claude asking for permission is its message, once, and ends nothing. */
+    /**
+     * R-18 (v0.3-16): Claude asking for permission is its message, once, and ends nothing. REC-134: titled as a wait for
+     * you ("Waiting for your permission: ...").
+     */
     public void testPermissionNotificationIsClaudesMessage() throws Exception {
         agentStartsDebugging("App");
         String waiting = "{\"hook_event_name\":\"Notification\",\"notification_type\":\"permission_prompt\","
@@ -610,9 +621,9 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         recorder.awaitRecorded();
 
         assertFalse(current().finished());
-        assertEquals(1, current().steps().stream().filter(s -> s.title().equals("Agent (Claude): Claude needs your permission to use Bash")).count());
+        assertEquals(1, current().steps().stream().filter(s -> s.title().equals("Waiting for your permission: Claude needs your permission to use Bash")).count());
         assertTrue("waiting for your input is not recorded", current().steps().stream().noneMatch(s -> s.title().contains("waiting for your input")));
-        assertTrue(step(current(), "Agent (Claude): Claude needs").details().contains("Message: from agent (Claude), " + Steps.MESSAGE_PERMISSION));
+        assertTrue(step(current(), "Waiting for your permission: ").details().contains("Message: from agent (Claude), " + Steps.MESSAGE_PERMISSION));
     }
 
     /** R-19: debugging without a prompt is not recorded; a prompt then starts with the program's state. */
@@ -807,5 +818,45 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         recorder.awaitRecorded();
         assertFalse("the server's calls were recorded", current().steps().stream()
                 .anyMatch(s -> s.title().equals("No debugger calls from the agent were recorded")));
+    }
+
+    /**
+     * R-31 (REC-132, Ayan 6 Dec 2026, the second capstone run): an answer while the agent's Monitor still runs is an
+     * update, titled so; the debugging ends at the answer after the task ended.
+     */
+    public void testAnswerWhileBackgroundTaskRunsIsAnUpdate() throws Exception {
+        agentStartsDebugging("AshaTest");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Monitor\",\"tool_use_id\":\"m1\","
+                + "\"tool_input\":{\"command\":\"until grep -q BUILD test.log; do sleep 2; done\"},"
+                + "\"tool_response\":{\"taskId\":\"bf1\",\"timeoutMs\":120000}}");
+        stop("Nothing has hit the breakpoint yet. I'm waiting on the monitor.");
+        hook("{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"s1\",\"prompt\":\"<task-notification>\\n<task-id>bf1</task-id>\\n"
+                + "<status>completed</status>\\n<summary>Monitor stream ended</summary>\\n</task-notification>\"}");
+        stop("Root cause: the query keeps the oldest 40 orders.");
+        recorder.awaitRecorded();
+
+        ActivityStore.Step update = step(current(), "Agent (Claude): Nothing has hit");
+        assertTrue(update.details().contains("Message: from agent (Claude), " + Steps.MESSAGE_INTERIM));
+        step(current(), "When the agent (Claude) paused for its background task: ");
+        assertTrue(step(current(), "Agent (Claude): Root cause").details().contains("Message: from agent (Claude), " + Steps.MESSAGE_ANSWER));
+        step(current(), "When the agent (Claude) answered: ");
+    }
+
+    /** R-32 (REC-134): a call that waited for your permission says how long, from Claude Code's own run time of the call. */
+    public void testPermissionWaitInsideACall() throws Exception {
+        agentStartsDebugging("ShopFlowApplication");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_use_id\":\"w1\","
+                + "\"tool_input\":{\"command\":\"curl -s http://localhost:8081/api/demo/ready\"}}");
+        hook("{\"hook_event_name\":\"Notification\",\"notification_type\":\"permission_prompt\","
+                + "\"message\":\"Claude needs your permission to use Bash\"}");
+        Thread.sleep(1500);
+        hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_use_id\":\"w1\","
+                + "\"tool_input\":{\"command\":\"curl -s http://localhost:8081/api/demo/ready\"},"
+                + "\"tool_response\":{\"stdout\":\"READY\"},\"duration_ms\":20}");
+        recorder.awaitRecorded();
+
+        List<String> details = step(current(), "Shell: curl -s http://localhost:8081/api/demo/ready").details();
+        assertTrue(details.toString(), details.stream().anyMatch(l -> l.startsWith("Waited for your permission: ")));
+        assertTrue(details.toString(), details.stream().anyMatch(l -> l.startsWith(Steps.PERMISSION_WAIT)));
     }
 }

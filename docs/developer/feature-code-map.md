@@ -48,12 +48,13 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 
 | ID | Code and files | Settings | Tests | Design notes |
 |---|---|---|---|---|
-| B1 | `actions/SetUpClaudeCodeAction`, `setup/ClaudeSetupFlow` (background work, dialog), `setup/ClaudeSetupDialog` (with `ui/WrappedLabel`), `setup/ClaudeHookSettings` (merge rules), `setup/SettingsFile` (read, write in one step), `setup/StrictJson`, `hooks/HookConfig` (the wanted entries: events, matcher `^(mcp__idea__.*\|Bash)$`) | `ClaudeSetupState.serverName` | SET-01…SET-21 (`ClaudeHookSettingsTest`, `SettingsFileTest`, `StrictJsonTest`) | `docs/design/research/agent-setup.md` |
+| B1 | `actions/SetUpClaudeCodeAction`, `setup/ClaudeSetupFlow` (background work, dialog), `setup/ClaudeSetupDialog` (with `ui/WrappedLabel`; its summary from `setup/SetupSummary`, pure), `setup/ClaudeHookSettings` (merge rules), `setup/SettingsFile` (read, write in one step), `setup/StrictJson`, `hooks/HookConfig` (the wanted entries: events, matcher `^(mcp__idea__.*\|Bash)$`) | `ClaudeSetupState.serverName` | SET-01…SET-21 (`ClaudeHookSettingsTest`, `SettingsFileTest`, `StrictJsonTest`), SET-29…SET-31 (`SetupSummaryTest`) | `docs/design/research/agent-setup.md` |
 | B2 | `setup/GitExclude` | | SET-17 (`GitExcludeTest`) | same |
 | B3 | `setup/DebugSkill`, template `src/main/resources/claude/intellij-debugging/SKILL.md` | `installSkill`, `launchWaitMinutes`, `readyWaitMinutes`, `buildFirst` | U-47…U-49, U-53, U-67 (`DebugSkillTest`) | `docs/design/research/launch-timeout.md`, `router-mode.md` |
 | B4 | `actions/RemoveClaudeCodeSetupAction`, same `setup/*` | | SET-08 | |
 | B5 | `actions/CopyClaudeHookConfigAction`, `hooks/HookConfig` | | via B1's entries | |
-| B6 | `startup/RecorderStartupActivity`, `hooks/HookServer` (saved port taken) | | SET-24 | `docs/design/research/agent-lifecycle.md` |
+| B6 | `startup/RecorderStartupActivity` (hooks, and since REC-124 an older skill: `ClaudeSetupService.skillState`), `hooks/HookServer` (saved port taken) | | SET-24, SET-26 | `docs/design/research/agent-lifecycle.md` |
+| B8 | `actions/CheckClaudeSetupAction`, `setup/ClaudeSetupFlow.check`, `setup/ClaudeSetupService.check`, `setup/SetupCheck` (the verdict and lines, pure), `setup/SetupCheckDialog` | | SET-25…SET-28 | STATUS REC-124 |
 | B7 | `recording/SilenceHints` (when), `RecorderService.hintIfNothingFromAgent`, `hintIfNoDebuggerCalls`; `ClaudeSetupService.lastHook`, `inspect`; bundle keys `hint.*` | | U-69, R-30 | `claude/intellij-setup-review.md` (Project), point 3 |
 
 ### C. What is recorded
@@ -64,6 +65,7 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 | C2 | `recording/Steps` (titles, kinds of IntelliJ's MCP tools), `recording/ToolName`, `RecorderService` (PreToolUse opens, PostToolUse completes) | U-23…U-27, U-30, U-60, R-02 (`StepsTest`, `RecorderServiceTest`, fixture in `src/test/resources/fixtures`) | |
 | C3 | `recording/RouterCall` | U-56…U-59, R-28 | `docs/design/research/router-mode.md` |
 | C4, C4a | `hooks/HookConfig.AGENT_TOOLS` (matcher), `RecorderService` (tool hooks), `Steps.plainTitle` (Bash, PowerShell, Monitor, Read, Grep, Glob); report `activity-app.js` `isShell`, `isLocal` | U-51, U-68, SET-19, R-26; browser BR-14, BR-24 | |
+| C4b | `hooks/HookConfig.AGENT_TOOLS` (Edit, Write, MultiEdit, NotebookEdit), `Steps.plainTitle` (editing tools, `replace_text_in_file`), `Steps.changedByCommand` (Claude Code's note in a command's result, technical line `Changed:`); report `ActivityKinds.EDIT`, `activity-app.js` `AK_EDIT`, `akind` 'ed', `.ak-ed` | U-74, SET-19; CF-01 | `claude/recorder-findings-from-course-runs.md` (Project) |
 | C5 | `debugger/DebugSessionTracker`, `debugger/DebugSessionWatcher` (extension point), `java/JvmPauseWatcher`, `java/JavaFrameNamer`, `debugger/FrameNamer` | R-01, R-07…R-09, U-20…U-22, U-29 | `docs/design/research/pause-method-name.md` |
 | C6 | `java/JvmPauseWatcher` (stack, variables through JDI), `java/KnownValues` | J-01…J-03, U-31, U-34, U-35 | same |
 | C7 | `debugger/BreakpointTracker`, `RecorderService` (merge into the agent's call) | U-32, U-33, R-04, R-10, R-12; browser BR-05 | |
@@ -82,6 +84,8 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 | D5 | report: `IdeLook`, `activity-intellij.css` (IntelliJ-only styling, loaded after the shared CSS), `activity/fonts/` | | BR-12, `IdeLookTest` |
 | D8 | `AgentDebugRecorderIcons`, `ui/ToolWindowIcon`, `src/main/resources/icons/**`, `AgentDebugRecorderIconMappings.json`, `META-INF/pluginIcon*.svg`, the Tools menu group's `icon` in `plugin.xml` | | U-54, U-55, U-61, U-63…U-66 (`IconFilesTest`, `ToolWindowIconTest`); `docs/design/branding.md` |
 | D10 | `ui/LiveViewUpdates` (built once, background thread, `stale`), `ui/ActivityPanel.refresh` (hidden: nothing; hands over only), `SCRIPT_URL` (no `getURL()`) | | U-70 | |
+| D11 | report: `activity-app.js` `tlTitle`, `tlOpen`, `srcLink` (in `callRow`); `ui/ActivityPanel.action` ("openSource", "open") | | BR-30 | STATUS REC-126 |
+| D12 | `recording/RecorderService.close`, `leave` (the end event carries the report file) | | R-01, R-06 | STATUS REC-127 |
 
 ### E. HTML report
 
@@ -95,6 +99,12 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 | E6 | report: `ActivityPage.waitingForYou`, `took`; `SequencePage.timeline`, `model`; `activity-app.js` `waitedForYou` | SQ-U7, BR-23 |
 | E7 | report: `activity/ActivityKinds` (kind, title, label), `SequencePage.timeline` (rows, gap text, `NO_CALL_SHOWN_SECONDS`); `activity-app.js` `akind`, `dtitle`, `akLabel`, `callRow`, `rows` (gap rows); `activity-app.css` (`.ak-*`, `.akl`); `debugger/BreakpointTracker.describe` ("(doesn't pause)") | SQ-U8, AK-U1, BR-25 |
 | E8 | `src/main/resources/claude/intellij-debugging/SKILL.md` ("Your final answer"), `recording/CauseSource` (`firstRef`, `pick`/`pickIndex`, `allRefs`, `analysis`: lines at the root-cause place as `analysis.source`, the line at each place named as `analysis.refs`), `RecorderService.answered` (`answerAnalysis`), `ui/ActivityPanel.action` ("openSource", "copyText"), `ui/SourceOpener`; report: `activity-app.js` `fixVerify`, `fvParts`, `fvWithLines`, `fvFix`, `fvWhat`, `fvWords`, `fvReqs`, `fvBgAnswer`, `fvNamed`, `fvChecked`, `fvCmdItem`, `tlReq` (Timeline rows, `callRow`), `fvRepro`, `fvLinks`, `fvGo`, `fvCopy`; `activity-app.css` `.fv*`, `pre.fvdiff`, `.fvreq`, `.fvm*`, `.fvbody`, `a.srcl` | | U-71, U-72, BR-26, BR-27, BR-28 | `claude/fix-and-verify-design.md` (Project) |
+| E9 | report: `activity-app.js` `tlChecks`, `tlEval`, `tlParts`, `tlOperands`, `tlShort`, `tlChecksBox` (in `callRow`); `activity-app.css` `.tlchk` | | BR-29 | STATUS REC-125 |
+| E10 | report: `ActivityPage.debugged`, `Debugged`, `firstAnswer`, `finishTimes` (banner in `report`, `markdown`, Agent details in `head`); `activity-app.js` `firstAnswer`, `waitedForYou(upTo)`, `endNotice` | | SQ-U9, BR-31 | STATUS REC-131 |
+| E11 | `RecorderService` (`backgroundTasks`, `backgroundEnded`, `agentStopped`, `answered(at, interim)`), `Steps.backgroundTaskId`, `Steps.endedTaskId`, `Steps.MESSAGE_INTERIM`; report: `ActivityPage.firstAnswer`, `waitingForTask`, `SequencePage` (gap label); `activity-app.js` `firstAnswer`, `msgOf` (`interim`), `msgRow` | | U-75, R-31, CF-02 | STATUS REC-132 |
+| E12 | report: `ActivityPage.mcpMode`, `McpMode`, `banner`, `debuggedBy` (chip "IntelliJ MCP", line); plugin: `Steps.addRoutedLines` (the `Called through:` line it reads) | | CF-03 | STATUS REC-133 |
+| E13 | `RecorderService.agentLifecycle` (`permissionAskedAt`), `RecorderService.permissionWaitMs`, `Steps.permissionTitle`, `Steps.PERMISSION_WAIT`; report: `ActivityPage.permissionWaitMs` (in `took`, `debugged`), `activity-app.js` `waitedForYou` | | U-76, R-18, R-32, CF-04 | STATUS REC-134 |
+| E14 | report: `ActivityPage.refusalCause`, `refusalSummary`, `banner` (tooltip), `debuggedBy` | | CF-05 | STATUS REC-135 |
 
 ### F. Control
 

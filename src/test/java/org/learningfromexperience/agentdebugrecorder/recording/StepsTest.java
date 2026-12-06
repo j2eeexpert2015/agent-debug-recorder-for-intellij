@@ -413,9 +413,64 @@ class StepsTest {
             assertEquals(org.learningfromexperience.agentdebug.report.ReportEvent.StepKind.OTHER,
                     Steps.kind(own, java.util.Map.of("command", "start the app")), own + " is the agent's own work, not a debugger step");
 
-        // A command's long multi-line output is cut after about 3,000 characters, not kept whole.
-        java.util.List<String> lines = Steps.resultLines("{\"stdout\": \"" + "line\\n".repeat(2000) + "\"}");
-        assertTrue(lines.contains("    ... (more lines not shown)"), lines.toString().substring(0, 200));
+        // A command's long multi-line output is cut to about 3,000 characters, not kept whole; since REC-128 its start
+        // and its end are kept, with the number of lines left out between (a Maven run's summary is at its end).
+        java.util.List<String> lines = Steps.resultLines("{\"stdout\": \"[INFO] Building\\n" + "line\\n".repeat(2000)
+                + "[INFO] Tests run: 2, Failures: 0\\n[INFO] BUILD SUCCESS\"}");
         assertTrue(lines.size() < 1000, "cut: " + lines.size() + " lines");
+        assertEquals(java.util.List.of("Result:", "  stdout:", "    [INFO] Building"), lines.subList(0, 3));
+        assertEquals("    [INFO] BUILD SUCCESS", lines.get(lines.size() - 1));
+        assertTrue(lines.contains("    [INFO] Tests run: 2, Failures: 0"), "the end is kept");
+        assertTrue(lines.stream().anyMatch(l -> l.matches("    \\.\\.\\. \\(\\d+ lines not shown\\)")), "the gap is counted");
+        assertEquals(java.util.List.of("a", "b"), Steps.headAndTail(java.util.List.of("a", "b"), 3000), "short output whole");
+        String flat = Steps.resultLines("x".repeat(5000) + "END").get(0);
+        assertTrue(flat.endsWith("END") && flat.contains("characters not shown"), "plain text: start and end");
+    }
+
+    @Test
+    @DisplayName("U-74 (REC-111): titles for Claude Code's editing tools and IntelliJ's replace_text_in_file; a command's changed files")
+    void edits() {
+        assertEquals("Edit OrderRepository.java", Steps.toolTitle(ToolName.of("Edit"),
+                Map.of("file_path", "C:\\work\\shopflow\\OrderRepository.java", "old_string", "a", "new_string", "b")));
+        assertEquals("Edit Order.java (2 changes)", Steps.toolTitle(ToolName.of("MultiEdit"),
+                Map.of("file_path", "/w/Order.java", "edits", List.of(Map.of(), Map.of()))));
+        assertEquals("Write Notes.md", Steps.toolTitle(ToolName.of("Write"), Map.of("file_path", "/w/Notes.md", "content", "x")));
+        assertEquals("Edit analysis.ipynb", Steps.toolTitle(ToolName.of("NotebookEdit"), Map.of("notebook_path", "/w/analysis.ipynb")));
+        assertEquals("Change Order.java", Steps.toolTitle(ToolName.of("mcp__idea__replace_text_in_file"),
+                Map.of("pathInProject", "src/Order.java")));
+        assertEquals(StepKind.OTHER, Steps.kind("Edit", Map.of()), "an edit is the agent's own work, not a debugger step");
+        String result = "{\"stdout\":\"2 files changed\",\"staleReadFileStateHint\":\"[This command modified 1 file you've "
+                + "previously read: shopflow\\\\src\\\\orders\\\\OrderHistoryService.java. Call Read before editing.]\"}";
+        assertEquals(List.of("OrderHistoryService.java"), Steps.changedByCommand(result));
+        assertEquals(List.of(), Steps.changedByCommand("{\"stdout\":\"ok\"}"));
+        List<String> details = Steps.toolDetails(ToolName.of("Bash"), Map.of("command", "sed -i s/a/b/ x"), result, "Claude Code");
+        assertTrue(details.contains("Changed: OrderHistoryService.java"), details.toString());
+        assertTrue(details.stream().anyMatch(l -> l.startsWith("Changed files (Claude Code's note on the command): ")));
+    }
+
+    @Test
+    @DisplayName("U-75 (REC-132): background tasks: the ID a call leaves running, and the notification that ends it")
+    void backgroundTasks() {
+        assertEquals("bfecjdr27", Steps.backgroundTaskId("Monitor", Map.of("command", "until grep -q x log; do sleep 2; done"),
+                "{\"taskId\":\"bfecjdr27\",\"timeoutMs\":120000}"));
+        assertEquals("b4", Steps.backgroundTaskId("Bash", Map.of("command", "mvnw verify", "run_in_background", true),
+                Map.of("backgroundTaskId", "b4")));
+        assertEquals("Monitor", Steps.backgroundTaskId("Monitor", Map.of(), null), "no ID in the result: the tool");
+        assertNull(Steps.backgroundTaskId("Bash", Map.of("command", "ls"), "{\"stdout\":\"a\"}"), "not in the background");
+        assertEquals("b4", Steps.endedTaskId("<task-notification>\n<task-id>b4</task-id>\n<status>completed</status>\n"
+                + "<summary>Background command finished</summary>\n</task-notification>"));
+        assertEquals("", Steps.endedTaskId("<task-notification><summary>Monitor \"Wait for test finish\" stream ended</summary>"
+                + "</task-notification>"), "ended, no ID");
+        assertNull(Steps.endedTaskId("<task-notification><summary>Monitor event: \"Wait for test log\"</summary></task-notification>"),
+                "a Monitor's event line: the task goes on");
+        assertNull(Steps.endedTaskId("<task-notification><task-id>m1</task-id><status>running</status></task-notification>"));
+        assertNull(Steps.endedTaskId("done"), "an ordinary prompt");
+    }
+
+    @Test
+    @DisplayName("U-76 (REC-134): the permission request reads as a wait for you")
+    void permissionTitle() {
+        assertEquals("Waiting for your permission: Claude needs your permission to use Bash",
+                Steps.permissionTitle("Claude needs your permission\n to use Bash"));
     }
 }

@@ -55,6 +55,11 @@ does not claim a result it has not seen. Details: [CONTRIBUTING.md](../../CONTRI
 
 ## 6. Last delivery
 
+`agent-debug-recorder-course-run-findings.zip` (6 Dec 2026, on `work/setup-check-and-pause-values`): the recorder
+findings from the IntelliJ course runs (project doc `claude/recorder-findings-from-course-runs.md`, items 3 and 5 to 8):
+code changes (REC-111), background tasks (REC-132), router or direct mode (REC-133, start-time detection open),
+permission wait (REC-134), refused calls by cause (REC-135). Item 4 was REC-128. Tests U-74 to U-76, R-31, R-32,
+CF-01 to CF-05; R-18 and SET-19 updated. Before it:
 `agent-debug-recorder-dependabot-ci.zip` (4 Dec 2026): `build.yml` (`pull_request` for Dependabot branches),
 `dependabot.yml` (weekly, grouped, no JUnit major), CONTRIBUTING, STATUS (REC-110), this handoff. Before it:
 `agent-debug-recorder-menu-icon.zip`, merged as #15/#16.

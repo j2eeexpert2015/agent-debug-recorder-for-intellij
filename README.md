@@ -83,7 +83,8 @@ change merged into `main`, for trying a change early.
    **Auto-Configure** for Claude Code. This registers IntelliJ's server for all your projects (Claude Code's user
    level). Restart running Claude Code sessions afterwards.
 2. **Set up recording (once per project):** **Tools > Agent Debug Recorder > Set Up Agent Recording (Claude Code)…**
-   (also in the tool window's title bar). Check the dialog (below) and click **Set Up**.
+   (also in the tool window's title bar). Check the dialog (below) and click **Set Up**. To see later whether a project
+   is still set up, without changing anything: **Check Agent Recording Setup (Claude Code)…** in the same menu.
 3. Open the terminal in IntelliJ, start `claude` in the project folder. `/mcp` lists IntelliJ's server (usually `idea`).
 4. Describe the symptom and ask the agent (Claude) to debug it, for example:
 
@@ -96,6 +97,8 @@ IntelliJ shows *Debugging report written* with **Open report**.
 <details>
 <summary>What Set Up changes, and what it does not</summary>
 
+- The dialog starts with **Set Up will:**, three lines for the hooks, the skill and the private token (a tick when
+  nothing is needed), then the options. **Exact changes** lists every change, folded until you open it.
 - It writes the project's **personal** Claude Code settings, `.claude/settings.local.json`, after showing every change.
   It adds only its own hook entries; everything else in the file stays. Running it again changes nothing.
 - The entries hold a private token. The setup keeps the file out of git (`.git/info/exclude`); if git already tracks
@@ -174,6 +177,7 @@ Up Agent Recording (Claude Code)** once more in your projects.
 | Problem | What to do |
 |---|---|
 | Claude Code shows `ECONNREFUSED 127.0.0.1:<port>` for IntelliJ's tools | IntelliJ's MCP server is off or its port changed: Settings > Tools > MCP Server, enable it, **Auto-Configure** Claude Code again, restart Claude Code |
+| `/mcp` shows `idea ✗`, or IntelliJ reports a port mismatch (for example 64342 and 64343) | Two IntelliJ IDEA windows from different installations or sandboxes are running (for example your IntelliJ and a test IDE), each with its own MCP port, and Claude Code holds one address. Close the other IntelliJ, or **Auto-Configure** Claude Code again in the IntelliJ you use, then `/mcp` > Reconnect or start a new `claude` session |
 | Claude Code shows "hook failed" or "hook error" | The project's hooks point at an old recorder (after an IDE restart or update): run **Set Up Agent Recording (Claude Code)** again and restart Claude Code. With the plugin disabled: Remove the setup |
 | The agent works but nothing is recorded | Set Up done for this project? The agent (Claude) started in the project folder? Recording turned on (tool window)? A prompt is needed: debugging without one is not recorded |
 | Claude cannot run `curl` or other commands on Windows | Install Git for Windows; Claude Code needs it for its shell |

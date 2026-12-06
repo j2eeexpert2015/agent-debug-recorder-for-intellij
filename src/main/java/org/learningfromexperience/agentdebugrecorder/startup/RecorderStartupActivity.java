@@ -15,6 +15,7 @@ import org.learningfromexperience.agentdebugrecorder.hooks.HookServer;
 import org.learningfromexperience.agentdebugrecorder.setup.ClaudeHookSettings;
 import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupFlow;
 import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupService;
+import org.learningfromexperience.agentdebugrecorder.setup.SetupCheck;
 import org.learningfromexperience.agentdebugrecorder.ui.ToolWindowIcon;
 
 /**
@@ -36,14 +37,24 @@ public final class RecorderStartupActivity implements ProjectActivity {
         ApplicationManager.getApplication().invokeLater(() -> ToolWindowIcon.getInstance(project).start(), project.getDisposed());
         // A setup that points at an old port, or lacks hooks a newer version uses (v0.3-16: SessionEnd, StopFailure,
         // Notification), is offered an update; the file is never rewritten without asking.
-        if (server.running() && ClaudeSetupService.getInstance(project).inspect(server.port(), server.token())
-                == ClaudeHookSettings.State.NEEDS_UPDATE) {
-            String message = AgentDebugRecorderBundle.message(server.portChanged() ? "setup.port.changed" : "setup.hooks.outdated");
+        // REC-124: also when only the debugging skill is ours, unedited and older than the one Set Up writes now.
+        if (!server.running()) return Unit.INSTANCE;
+        ClaudeSetupService setup = ClaudeSetupService.getInstance(project);
+        ClaudeHookSettings.State hooks = setup.inspect(server.port(), server.token());
+        String message = null;
+        if (hooks == ClaudeHookSettings.State.NEEDS_UPDATE)
+            message = AgentDebugRecorderBundle.message(server.portChanged() ? "setup.port.changed" : "setup.hooks.outdated");
+        else if (hooks == ClaudeHookSettings.State.CONFIGURED && setup.skillState() == SetupCheck.Skill.OLDER)
+            message = AgentDebugRecorderBundle.message("setup.skill.outdated");
+        if (message != null) {
             NotificationGroupManager.getInstance().getNotificationGroup("Agent Debug Recorder")
                     .createNotification(message, NotificationType.WARNING)
                     .addAction(NotificationAction.createSimpleExpiring(
                             AgentDebugRecorderBundle.message("setup.port.changed.action"),
                             () -> ClaudeSetupFlow.configure(project)))
+                    .addAction(NotificationAction.createSimple(
+                            AgentDebugRecorderBundle.message("setup.check.action"),
+                            () -> ClaudeSetupFlow.check(project)))
                     .notify(project);
         }
         return Unit.INSTANCE;
