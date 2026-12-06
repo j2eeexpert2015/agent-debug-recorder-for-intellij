@@ -16,8 +16,17 @@
 - The debugging skill: when the request asks for a fix, the agent first sees the reported failure itself (or says it
   could not), so the results before and after the fix can be compared. Run Set Up Agent Recording again to update it.
 
+- The report shows the agent's code changes: Claude Code's Edit, Write and MultiEdit calls, and shell commands that
+  changed files, as "code change" steps. Run Set Up Agent Recording again once to add the editing tools to the hooks.
+- Agent details say whether the agent reached IntelliJ's MCP server in router mode or direct mode, with the calls in each.
+- The refused-calls count says why, grouped by cause (in its tooltip and in Agent details).
+
 ### Changed
 
+- An answer the agent gives while its own background task still runs (for example a Monitor waiting for a test) is an
+  update: the debugging time goes on until its real answer, and the time after the update is no longer "Waiting for you".
+- The agent's permission request reads "Waiting for your permission"; when Claude Code reports how long the call itself
+  ran, the time you took to answer is shown in the call and left out of the debugging time.
 - Long command output in the report keeps its end as well as its start, where a build or test run says how it went
   (Tests run, BUILD SUCCESS).
 - Set Up Agent Recording opens with a short summary: what it will do with the hooks, the debugging skill and the

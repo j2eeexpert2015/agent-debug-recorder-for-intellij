@@ -16,10 +16,13 @@ import org.learningfromexperience.agentdebug.report.format.ReportFormat;
 final class ActivityKinds {
 
     static final String DEBUGGER = "dbg", BREAKPOINT = "bp", LOGPOINT = "lp", REMOVED = "bpx", PAUSE = "ps",
-            COMMAND = "cmd", CODE = "rd", INTELLIJ = "ob";
+            COMMAND = "cmd", CODE = "rd", INTELLIJ = "ob", EDIT = "ed";
     private static final Pattern SHELL = Pattern.compile("^(Shell|PowerShell|Monitor)(: | command$)");
     private static final Pattern READING = Pattern.compile("^(Read|Grep|Glob|LSP|read_file|search_text|search_file"
             + "|search_in_files_by_text|find_files_by_name_keyword|get_file_text_by_path|list_directory_tree|get_file_problems)$");
+    /** REC-111: the agent's editing tools (Claude Code's and IntelliJ MCP's). */
+    private static final Pattern EDITING = Pattern.compile("^(Edit|Write|MultiEdit|NotebookEdit|replace_text_in_file"
+            + "|create_new_file|apply_patch|rename_refactoring|reformat_file)$");
     private static final Pattern NO_PAUSE = Pattern.compile("^\\s*(suspendPolicy: NONE|logExpression: .*)$");
 
     private ActivityKinds() {
@@ -49,6 +52,8 @@ final class ActivityKinds {
         }
         if ("BREAKPOINT".equals(step.kind()) && title.startsWith("Breakpoint "))
             return title.startsWith("Breakpoint removed") ? REMOVED : title.contains("(doesn't pause)") ? LOGPOINT : BREAKPOINT;
+        if (tool != null && EDITING.matcher(tool).matches()) return EDIT;
+        if (line(d.technical(), "Changed: ") != null) return EDIT;   // a command that changed files (REC-111)
         if (SHELL.matcher(title).find()) return COMMAND;
         if (tool != null && READING.matcher(tool).matches()) return CODE;
         if (source != null && source.contains("observed by")) return INTELLIJ;
@@ -61,6 +66,11 @@ final class ActivityKinds {
         String t = step.title() == null ? "" : step.title();
         String tool = line(ReportFormat.split(step.details()).technical(), "Tool: ");
         String k = kind(step);
+        if (EDIT.equals(k)) {
+            String changed = line(ReportFormat.split(step.details()).technical(), "Changed: ");
+            if (changed != null) return agent + " changed " + changed + " with a command: " + SHELL.matcher(t).replaceFirst("");
+            return agent + " changed code: " + t;
+        }
         if (COMMAND.equals(k)) {
             String command = SHELL.matcher(t).replaceFirst("");
             return command.isEmpty() ? agent + " ran a command" : agent + " ran: " + command;
@@ -86,6 +96,7 @@ final class ActivityKinds {
             case PAUSE -> "pause";
             case COMMAND -> "command";
             case CODE -> "code";
+            case EDIT -> "code change";
             case INTELLIJ -> "IntelliJ";
             default -> "";
         };

@@ -52,6 +52,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.concurrent.ConcurrentHashMap;
@@ -146,6 +147,13 @@ public final class RecorderService implements Disposable {
     /** What the agent's current turn answers, in words ("your follow-up \u201cdone\u201d"); null for the request. */
     private @Nullable String answering;
     private boolean agentFinished;
+    /**
+     * REC-132: the agent's own background tasks still running (Monitor, a shell command left running), by task ID as its
+     * result gave it. An answer while one runs is an update, not the end of the debugging.
+     */
+    private final Set<String> backgroundTasks = new LinkedHashSet<>();
+    /** REC-134: when the agent last asked for your permission while one of its calls was open; null otherwise. */
+    private @Nullable Instant permissionAskedAt;
     private @Nullable String lastBreakpointTitle;
     private int activeSessions;
     /** The program's state as the debugger last reported it, kept also between investigations: shown at their start
@@ -533,6 +541,7 @@ public final class RecorderService implements Disposable {
         if (background != null) {
             // Claude Code's own message, not the user's: it never opens a recording or becomes its request.
             if (openId == null || request == null) return;
+            backgroundEnded(Steps.endedTaskId(prompt));
             // Only a message that starts a turn (the agent had finished) heads the reply that follows; one that
             // arrives while the agent works on your prompt is a step, and the reply still answers your prompt.
             if (agentFinished) answering = "a background task finished";
@@ -616,6 +625,17 @@ public final class RecorderService implements Disposable {
             for (String o : observed) lines.add("  " + o);
             details.addAll(tech < 0 ? details.size() : tech, lines);
         }
+        long permissionWait = permissionWaitMs(begin, at, event.durationMs());
+        if (permissionWait >= 1000) {
+            int tech = details.indexOf(Steps.TECH);
+            details.add(tech < 0 ? details.size() : tech, "Waited for your permission: "
+                    + Steps.seconds(permissionWait) + " (from the request until the call ran)");
+            details.add(Steps.PERMISSION_WAIT + permissionWait);
+        }
+        if (!failed) {
+            String task = Steps.backgroundTaskId(name.tool(), input, event.toolResponse());
+            if (task != null) backgroundTasks.add(task);
+        }
         if (kind == StepKind.LAUNCH && failed) {
             lastFailedLaunch = new FailedLaunch(title, at, event.error());
             // What was measured when the call ended, not why (Ayan, 2 Dec 09:51): the timeout it asked for, how long it
@@ -638,12 +658,40 @@ public final class RecorderService implements Disposable {
         if (openId == null) return;
         closePending(at, "No reply before the agent finished its turn; the outcome is unknown.");
         agentFinished = true;
+        boolean interim = !backgroundTasks.isEmpty();
         if (lastMessage != null && !lastMessage.isBlank()) {
             replies.add(new String[]{answering, lastMessage});
-            message(true, lastMessage, Steps.MESSAGE_ANSWER, StepStatus.INFO, at);
+            message(true, lastMessage, interim ? Steps.MESSAGE_INTERIM : Steps.MESSAGE_ANSWER, StepStatus.INFO, at);
         }
         agentConclusion = RecordingLimits.conclusion(Steps.conclusion(replies));
-        answered(at);
+        answered(at, interim);
+    }
+
+    /**
+     * REC-132: one of the agent's background tasks ended (Claude Code's task notification): the one with that ID, or
+     * when the ID is unknown or not one we saw start, the oldest still running. {@code null}: not an end (a Monitor's
+     * event line).
+     */
+    private void backgroundEnded(@Nullable String taskId) {
+        if (taskId == null || backgroundTasks.isEmpty()) return;
+        if (!taskId.isEmpty() && backgroundTasks.remove(taskId)) return;
+        Iterator<String> oldest = backgroundTasks.iterator();
+        oldest.next();
+        oldest.remove();
+    }
+
+    /**
+     * REC-134: how long a call waited for your permission, when the agent asked for it while the call was open and
+     * Claude Code reported the call's own run time: from the request until the call started running. 0 when either is
+     * missing, so nothing is subtracted that was not measured.
+     */
+    private long permissionWaitMs(Instant begin, Instant end, long ranMs) {
+        Instant asked = permissionAskedAt;
+        if (asked == null || asked.isBefore(begin) || asked.isAfter(end)) return 0;
+        permissionAskedAt = null;
+        if (ranMs < 0) return 0;
+        long wait = Duration.between(asked, end).toMillis() - ranMs;
+        return Math.max(0, wait);
     }
 
     /**
@@ -669,8 +717,12 @@ public final class RecorderService implements Disposable {
         if (change == null || openId == null) return;
         if (change.kind() == AgentLifecycle.Kind.WAITING_FOR_PERMISSION) {
             lastEvent = at;
-            message(true, event.message() == null || event.message().isBlank() ? Steps.AGENT_TITLE + " needs your permission to continue."
-                    : event.message(), Steps.MESSAGE_PERMISSION, StepStatus.INFO, at);
+            if (!pending.isEmpty()) permissionAskedAt = at;
+            String text = event.message() == null || event.message().isBlank() ? Steps.AGENT_TITLE + " needs your permission to continue."
+                    : event.message();
+            // REC-134: a wait for you, titled so; still the agent's message (Message: from agent ..., asks for your permission)
+            step(StepKind.OTHER, Steps.permissionTitle(text), StepStatus.INFO,
+                    Steps.messageDetails(true, RecordingLimits.conclusion(text), Steps.MESSAGE_PERMISSION), at, at);
             return;
         }
         if (change.kind() != AgentLifecycle.Kind.TURN_FAILED) return;
@@ -682,17 +734,24 @@ public final class RecorderService implements Disposable {
         message(true, text, Steps.MESSAGE_FAILED, StepStatus.FAILED, at);
         agentFinished = true;
         agentConclusion = RecordingLimits.conclusion(Steps.conclusion(replies));
-        answered(at);
+        answered(at, false);
     }
 
-    /** After Claude's answer: the program's status as a step, then the report. */
-    private void answered(Instant at) {
+    /**
+     * After Claude's answer: the program's status as a step, then the report. An {@code interim} answer (REC-132: its
+     * background task still runs) is titled "When the agent (Claude) paused for its background task: ...", so the
+     * debugging time does not end there ("When the agent (Claude) answered: ..." marks that).
+     */
+    private void answered(Instant at, boolean interim) {
         if (!debugged) return;
         hintIfNoDebuggerCalls(at);
         List<String> lines = new ArrayList<>();
         if (activeSessions > 0 && programName != null) lines.add("The debug session is still on in IntelliJ IDEA: " + programName + ".");
         lines.add("The recording follows the answers of the " + Steps.AGENT + "; what IntelliJ does after this one is recorded only if you reply to it.");
-        step(StepKind.OTHER, "When the " + Steps.AGENT + " answered: " + programStatus(), StepStatus.INFO, Steps.observedDetails(lines), at, at);
+        if (interim) lines.add(0, "The " + Steps.AGENT + " ended its turn while its own background task was still running"
+                + " (" + String.join(", ", backgroundTasks) + "); this is an update, not its answer.");
+        step(StepKind.OTHER, "When the " + Steps.AGENT + (interim ? " paused for its background task: " : " answered: ")
+                + programStatus(), StepStatus.INFO, Steps.observedDetails(lines), at, at);
         answerAnalysis = CauseSource.analysis(project, agentConclusion);
         writeReport(ReportEvent.Outcome.FINISHED, agentConclusion, at);
     }
@@ -788,6 +847,8 @@ public final class RecorderService implements Disposable {
         answerAnalysis = null;
         replies.clear();
         answering = null;
+        backgroundTasks.clear();
+        permissionAskedAt = null;
         lastBreakpointTitle = null;
         pending.clear();
         observedDuring.clear();

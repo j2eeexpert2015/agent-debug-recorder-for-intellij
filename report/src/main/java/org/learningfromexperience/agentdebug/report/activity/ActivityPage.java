@@ -120,6 +120,7 @@ public final class ActivityPage {
             .dby .chip.model{--cb:#185FA5;--ck:#185FA5;--cv:#E6F1FB;--ct:#042C53}
             .dby .chip.skill{--cb:#0F6E56;--ck:#0F6E56;--cv:#E1F5EE;--ct:#04342C}
             .dby .chip.effort{--cb:#888780;--ck:#5F5E5A;--cv:#F1EFE8;--ct:#2C2C2A}
+            .dby .chip.mcp{--cb:#7C3AED;--ck:#6D28D9;--cv:#F3E8FF;--ct:#3B0764}
             .dby .said{color:#BA7517;font-weight:700}
             .dby-key{display:inline-block;background:#FAEEDA;border:1px solid #EF9F27;color:#633806;border-radius:6px;
             padding:1px 8px;font-size:11.5px;font-weight:600;margin-bottom:5px}
@@ -136,6 +137,7 @@ public final class ActivityPage {
             body.dark .dby .chip.agent{--cb:#7F77DD;--ck:#534AB7;--cv:#7F77DD;--ct:#fff}
             body.dark .dby .chip.model{--cb:#378ADD;--ck:#185FA5;--cv:#042C53;--ct:#B5D4F4}
             body.dark .dby .chip.skill{--cb:#1D9E75;--ck:#0F6E56;--cv:#04342C;--ct:#9FE1CB}
+            body.dark .dby .chip.mcp{--cb:#A78BFA;--ck:#6D28D9;--cv:#2E1065;--ct:#DDD6FE}
             body.dark .dby .chip.effort{--cb:#888780;--ck:#5F5E5A;--cv:#2C2C2A;--ct:#D3D1C7}
             body.dark .dby .chip .v.none{color:#B4B2A9;background:#2C2C2A}
             body.dark .dby .said{color:#EF9F27}
@@ -560,6 +562,9 @@ public final class ActivityPage {
         out.append(chip("model", "Model", model, "not stated"));
         out.append(chip("skill", "Skill", skill, "none reported"));
         out.append(chip("effort", "Effort", effort, "not stated"));
+        McpMode mcp = mcpMode(inv.steps());
+        if (mcp != null) out.append(chip("mcp", "IntelliJ MCP", mcp.mode().substring(0, 1).toUpperCase(java.util.Locale.ROOT)
+                + mcp.mode().substring(1), "not used"));
         out.append("</div>");
         if (model != null || effort != null || skill != null)
             out.append("<div class=\"dby-key\">").append(SAID)
@@ -571,6 +576,12 @@ public final class ActivityPage {
         if (inv.startedAt() != null)
             out.append("<div><b>Started:</b> ").append(html(dateTime(inv.startedAt(), zone))).append(finishTimes(inv, zone, true))
                     .append("</div>");
+        if (mcp != null)
+            out.append("<div><b>IntelliJ MCP:</b> ").append(html(mcp.line().substring("IntelliJ MCP: ".length())))
+                    .append(" <span class=\"why\">observed in the recorded calls</span></div>");
+        String causes = refusalSummary(inv.steps());
+        if (!causes.isEmpty())
+            out.append("<div><b>Refused calls:</b> ").append(html(causes)).append("</div>");
         if (inv.id() != null && !inv.id().isBlank())
             out.append("<div><b>Investigation ID:</b> <code title=\"").append(html(inv.id())).append("\">")
                     .append(html(shortId(inv.id()))).append("</code> <span class=\"why\">identifies this investigation"
@@ -673,6 +684,10 @@ public final class ActivityPage {
         long refused = inv.steps().stream().filter(s -> "FAILED".equals(s.status())).count();
         String extra = refused == 0 ? "" : " · " + refused + (refused == 1 ? " tool call" : " tool calls")
                 + " refused, retried by the agent";
+        // REC-135: why, grouped, as the tooltip of the line; REC-133: how the agent reached IntelliJ's MCP server
+        String causes = refused == 0 ? "" : refusalSummary(inv.steps());
+        McpMode mcp = mcpMode(inv.steps());
+        if (mcp != null) extra += " · " + mcp.mode();
         String timer = inv.finished() ? "took <span id=\"timer\"></span>" : "<span id=\"timer\"></span>";
         StringBuilder out = new StringBuilder("<div class=\"banner ").append(cls)
                 .append("\">").append(inv.finished() ? "<span class=\"dot\"></span>" : "<span class=\"live\"></span>");
@@ -681,7 +696,8 @@ public final class ActivityPage {
                     : "Debugging").append("</span>");
         String what = waiting ? "Program running, waiting for " + (stopped(inv) ? "the next pause or the end"
                 : "the first breakpoint") : statusLine(inv);
-        out.append("<span class=\"what\">").append(links(html(what + extra))).append("</span>");
+        out.append("<span class=\"what\"").append(causes.isEmpty() ? "" : " title=\"Refused: " + html(causes) + "\"")
+                .append(">").append(links(html(what + extra))).append("</span>");
         String where = where(inv);
         if (where != null)
             out.append("<span class=\"where\" title=\"Where the program is: class, method and line\"><span class=\"wl\">")
@@ -1270,7 +1286,7 @@ public final class ActivityPage {
      */
     static String took(ActivityStore.Investigation inv, long start, long end, boolean wholeSeconds) {
         long total = end - start;
-        long waited = Math.min(Math.max(0, waitingForYouMs(inv.steps())), total);
+        long waited = Math.min(Math.max(0, waitingForYouMs(inv.steps()) + permissionWaitMs(inv.steps())), total);
         if (waited < 1000) return duration(wholeSeconds ? total / 1000 * 1000 : total);
         return duration((total - waited) / 1000 * 1000) + " · recording " + duration(total / 1000 * 1000);
     }
@@ -1294,13 +1310,129 @@ public final class ActivityPage {
         }
     }
 
-    /** REC-131: the first step saying the agent answered, or -1 (Eclipse recordings, or no answer yet). */
+    /**
+     * REC-131: the first step saying the agent answered, or -1 (Eclipse recordings, or no answer yet). REC-132: a turn
+     * that ended while the agent's background task still ran ("When the agent (Claude) paused for its background task:
+     * ...") is not its answer; only when there is no answer at all does the last of those count.
+     */
     static int firstAnswer(List<ActivityStore.Step> steps) {
+        int interim = -1;
         for (int k = 0; k < steps.size(); k++) {
             String title = steps.get(k).title();
-            if (title != null && title.startsWith("When the ") && title.contains(" answered: ")) return k;
+            if (title == null || !title.startsWith("When the ")) continue;
+            if (title.contains(" answered: ")) return k;
+            if (title.contains(" paused for its background task: ")) interim = k;
         }
-        return -1;
+        return interim;
+    }
+
+    /**
+     * REC-132: for each step, whether the time before it was the agent waiting for its own background task: after its
+     * update message ({@code Message: from agent (...), update, its background task is still running}) through the
+     * debugger's and the recorder's own steps, as {@link #waitingForYou}.
+     */
+    static boolean[] waitingForTask(List<ActivityStore.Step> steps) {
+        boolean[] before = new boolean[steps.size()];
+        boolean waiting = false;
+        for (int k = 0; k < steps.size(); k++) {
+            before[k] = waiting && k > 0;
+            List<String> details = steps.get(k).details();
+            List<String> tech = details == null ? List.of() : ReportFormat.split(details).technical();
+            String message = technical(tech, "Message: ");
+            String source = technical(tech, "Source: ");
+            if (message != null) waiting = !message.startsWith("from you") && message.contains("background task is still running");
+            else if (source == null || !(source.contains("observed by") || source.equals("Agent Debug Recorder")))
+                waiting = false;
+        }
+        return before;
+    }
+
+    /**
+     * REC-134: the time calls waited for your permission (technical line {@code PermissionWaitMs: N}, measured by the
+     * recorder from the request until the call ran), in milliseconds.
+     */
+    static long permissionWaitMs(List<ActivityStore.Step> steps) {
+        long total = 0;
+        for (ActivityStore.Step step : steps) {
+            if (step.details() == null) continue;
+            String wait = technical(ReportFormat.split(step.details()).technical(), "PermissionWaitMs: ");
+            if (wait == null) continue;
+            try {
+                total += Math.max(0, Long.parseLong(wait));
+            } catch (NumberFormatException ignored) {
+                // not ours
+            }
+        }
+        return total;
+    }
+
+    /**
+     * REC-133: how the agent reached IntelliJ IDEA's MCP server, from its recorded calls: "router mode" (every call
+     * through {@code execute_tool}, technical line {@code Called through: ...}), "direct mode", or both; null when it
+     * made no call to the server ({@code Server: } line).
+     */
+    static McpMode mcpMode(List<ActivityStore.Step> steps) {
+        int router = 0, direct = 0, first = -1;
+        for (int k = 0; k < steps.size(); k++) {
+            List<String> details = steps.get(k).details();
+            if (details == null) continue;
+            List<String> tech = ReportFormat.split(details).technical();
+            if (technical(tech, "Server: ") == null) continue;
+            if (first < 0) first = k;
+            if (technical(tech, "Called through: ") != null) router++;
+            else direct++;
+        }
+        if (first < 0) return null;
+        String mode = router > 0 && direct > 0 ? "router and direct mode" : router > 0 ? "router mode" : "direct mode";
+        return new McpMode(mode, first + 1, router, direct);
+    }
+
+    /** REC-133: the mode in words, the step of the first call to IntelliJ's server (1-based), calls per mode. */
+    record McpMode(String mode, int firstStep, int router, int direct) {
+        String line() {
+            return "IntelliJ MCP: " + mode + ", from the agent's calls (first at step " + firstStep + "): " + router
+                    + (router == 1 ? " call" : " calls") + " through execute_tool (router), " + direct + " direct";
+        }
+    }
+
+    /**
+     * REC-135: why a refused call was refused, in a few words, from its error text: the causes seen in the course runs
+     * (Ayan, 6 Dec 2026) and "other".
+     */
+    static String refusalCause(String error) {
+        String e = error == null ? "" : error.toLowerCase(java.util.Locale.ROOT);
+        if (e.contains("unable to determine the target project") || e.contains("projectpath")) return "missing projectPath";
+        if (e.contains("exit code")) return "command failed";   // a shell command's own failure, also its own timeout
+        if (e.contains("timed out") || e.contains("timeout")) return "timed out";
+        if (e.contains("not found. available tools") || (e.contains("tool '") && e.contains("not found"))) return "unknown tool";
+        if (e.contains("requires a value") || e.contains("invalid argument") || e.contains("pass either")
+                || e.contains("unknown parameter") || e.contains("missing required")) return "wrong arguments";
+        if (e.contains("evaluation failed") || e.contains("compilation failed") || e.contains("cannot find symbol"))
+            return "expression did not compile";
+        if (e.contains("no run configuration")) return "no run configuration";
+        return "other";
+    }
+
+    /** REC-135: "3 × missing projectPath · 2 × timed out · 1 × unknown tool", most frequent first; "" without refusals. */
+    static String refusalSummary(List<ActivityStore.Step> steps) {
+        Map<String, Integer> causes = new java.util.LinkedHashMap<>();
+        for (ActivityStore.Step step : steps) {
+            if (!"FAILED".equals(step.status())) continue;
+            String error = "";
+            if (step.details() != null) {
+                for (String line : ReportFormat.split(step.details()).reader())
+                    if (line != null && line.strip().startsWith("Error")) {
+                        error = line;
+                        break;
+                    }
+                if (error.isEmpty()) error = String.join(" ", ReportFormat.split(step.details()).reader());
+            }
+            causes.merge(refusalCause(error), 1, Integer::sum);
+        }
+        return causes.entrySet().stream()
+                .sorted((a, b) -> b.getValue() - a.getValue())
+                .map(c -> c.getValue() + " \u00d7 " + c.getKey())
+                .collect(java.util.stream.Collectors.joining(" \u00b7 "));
     }
 
     /** REC-131: the debugging and the recording (see {@link Debugged}), or null when the agent has not answered. */
@@ -1310,7 +1442,8 @@ public final class ActivityPage {
         if (k < 0) return null;
         long start = epoch(inv.startedAt()), answer = epoch(inv.steps().get(k).startedAt());
         if (start <= 0 || answer < start) return null;
-        long waited = Math.min(Math.max(0, waitingForYouMs(inv.steps().subList(0, k + 1))), answer - start);
+        long waited = Math.min(Math.max(0, waitingForYouMs(inv.steps().subList(0, k + 1))
+                + permissionWaitMs(inv.steps().subList(0, k + 1))), answer - start);
         long end = inv.finished() ? epoch(inv.finishedAt()) : 0;
         boolean ranOn = end - answer >= 1000;
         return new Debugged(duration((answer - start - waited) / 1000 * 1000), clock(inv.startedAt(), zone),

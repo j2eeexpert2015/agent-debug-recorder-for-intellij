@@ -35,10 +35,12 @@ public final class HookConfig {
      * Claude Code's own tools the recorder records besides IntelliJ's (names as in Claude Code's tools reference): the
      * shell tools {@code Bash} (v0.3-33) and {@code PowerShell} (Windows), {@code Monitor} (a command in the background),
      * and the code-reading tools {@code Read}, {@code Grep}, {@code Glob} and {@code LSP} (REC-114, Ayan 5 Dec 2026: the
-     * agent's readiness checks ran through PowerShell and the report showed only "Agent thinking"). Not the editing
-     * tools (Edit, Write, NotebookEdit: REC-111) nor web, subagent or bookkeeping tools.
+     * agent's readiness checks ran through PowerShell and the report showed only "Agent thinking"), and the editing
+     * tools {@code Edit}, {@code Write}, {@code MultiEdit} and {@code NotebookEdit} (REC-111, Ayan 6 Dec 2026: the
+     * capstone's fix was in the code but not in the report). Not web, subagent or bookkeeping tools.
      */
-    public static final List<String> AGENT_TOOLS = List.of("Bash", "PowerShell", "Monitor", "Read", "Grep", "Glob", "LSP");
+    public static final List<String> AGENT_TOOLS = List.of("Bash", "PowerShell", "Monitor", "Read", "Grep", "Glob", "LSP",
+            "Edit", "Write", "MultiEdit", "NotebookEdit");
     /** Only the notifications that say the agent waits for the user; Claude Code has many others. */
     public static final String NOTIFICATION_MATCHER = "permission_prompt|idle_prompt";
     private static final Set<String> TOOL_EVENTS = Set.of("PreToolUse", "PostToolUse", "PostToolUseFailure");

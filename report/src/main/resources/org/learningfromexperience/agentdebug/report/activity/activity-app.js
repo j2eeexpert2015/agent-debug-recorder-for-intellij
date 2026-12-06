@@ -138,7 +138,7 @@ var CHIPC={'STARTED':'#4f46e5','SETTING UP':'#0d9488','STARTING':'#0284c7','WAIT
 // "No agent activity" (an Esc interrupt sends nothing).
 var IDLE_UNKNOWN=120000;
 function msgOf(s){var m=s&&s.args&&s.args.Message;if(!m)return null;var c=/^from (agent \(|Claude, )/.test(m);
-  return {claude:c,you:!c,kind:m.replace(/^from (agent \([^)]*\)|Claude|you), /,''),permission:/permission/.test(m),failed:/failed/.test(m),prompt:/your prompt/.test(m)};}
+  return {claude:c,you:!c,kind:m.replace(/^from (agent \([^)]*\)|Claude|you), /,''),permission:/permission/.test(m),interim:/background task is still running/.test(m),failed:/failed/.test(m),prompt:/your prompt/.test(m)};}
 // The page never names the agent bare (Ayan, 2 Dec 2026): "agent (Claude)", so another agent reads "agent (its name)".
 // The name comes from the recording: its messages ("Message: from agent (Claude), ..."), else the agent's client.
 function agShort(){if(agShort.v!==undefined)return agShort.v;var n='';
@@ -161,13 +161,15 @@ function fresh(st,i){return i===st.seen.length-1&&st.idle<GLOW_MS;}
 // REC-114 (Ayan, 5 Dec 2026): PowerShell and Monitor commands too ("PowerShell: ...", "Monitor: ..."), and the agent's
 // other own tools (Read, Grep, Glob, LSP; the names Claude Code gives them, as in HookConfig.AGENT_TOOLS): its own work
 // outside the debugger, never an MCP message.
-var OWN_TOOLS=/^(Bash|PowerShell|Monitor|Read|Grep|Glob|LSP)$/;
+var OWN_TOOLS=/^(Bash|PowerShell|Monitor|Read|Grep|Glob|LSP|Edit|Write|MultiEdit|NotebookEdit)$/;
 function isShell(s){return /^(Shell|PowerShell|Monitor)(: | command$)/.test(s.title);}
 function isLocal(s){return !!s&&(isShell(s)||OWN_TOOLS.test(s.tool||''));}
 // REC-115 (Ayan, 5 Dec 2026): who did what, for IntelliJ recordings. A kind per step, shown as a coloured left bar and a
 // label (colour is never the only cue), and a title that names its source. Breakpoints in IntelliJ's red (Ayan, option A):
 // set, logpoint (doesn't pause; dashed), removed (pale). Only what was recorded. ActivityKinds.java does the same for the
 // Runtime sequence list; keep both alike.
+// REC-111: the agent's editing tools (Claude Code's and IntelliJ MCP's), as ActivityKinds.EDITING
+var AK_EDIT=/^(Edit|Write|MultiEdit|NotebookEdit|replace_text_in_file|create_new_file|apply_patch|rename_refactoring|reformat_file)$/;
 var AK_READ=/^(Read|Grep|Glob|LSP|read_file|search_text|search_file|search_in_files_by_text|find_files_by_name_keyword|get_file_text_by_path|list_directory_tree|get_file_problems)$/;
 function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.tool||'',src=String(s.args&&s.args.Source||'');
   if(/^When the agent/.test(t))return '';
@@ -175,11 +177,12 @@ function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.to
   if(/breakpoint/.test(tool)){if(/remove/.test(tool))return 'bpx';if(/list/.test(tool))return 'dbg';
     return (s.reader||[]).some(function(l){return /^\s*(suspendPolicy: NONE|logExpression: )/.test(l);})?'lp':'bp';}
   if(s.kind==='BREAKPOINT'&&/^Breakpoint /.test(t))return /^Breakpoint removed/.test(t)?'bpx':/\(doesn't pause\)/.test(t)?'lp':'bp';
+  if(AK_EDIT.test(tool)||(s.args&&s.args.Changed))return 'ed';
   if(isShell(s))return 'cmd';
   if(AK_READ.test(tool))return 'rd';
   if(/observed by/.test(src))return 'ob';
   return tool?'dbg':'';}
-function akLabel(k,s){return {dbg:/^xdebug_/.test(s.tool||'')?'debugger':'IntelliJ tool',bp:'\u25CF breakpoint',lp:'\u25CB logpoint',bpx:'\u25CF removed',ps:'pause',cmd:'command',rd:'code',ob:'IntelliJ'}[k]||'';}
+function akLabel(k,s){return {dbg:/^xdebug_/.test(s.tool||'')?'debugger':'IntelliJ tool',bp:'\u25CF breakpoint',lp:'\u25CB logpoint',bpx:'\u25CF removed',ps:'pause',cmd:'command',rd:'code',ob:'IntelliJ',ed:'code change'}[k]||'';}
 // REC-121 Fix and verify (Ayan, 5 Dec 19:11-21:18; reviewed with ChatGPT's review of 5 Dec): for IntelliJ recordings,
 // an answer written to the debugging skill's headings shows under three questions, Understand, Fix, Verify:
 // "Why did the bug happen?", "What should I change?", "How can I check that the change works?". Each block says where it
@@ -419,6 +422,7 @@ function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
   return '<div class="fv"><div class="fvnote"><b>Review before applying:</b> the proposed fix and regression test come from the '+A+'. This report does not check whether they are correct.</div>'
     +q(1,'Understand','Why did the bug happen?',u)+q(2,'Fix','What should I change?',f)+q(3,'Verify','How can I check that the change works?',v)+'</div>';}
 function dtitle(s){var t=s.title||'',k=akind(s),tool=s.tool||'',A=AgT();if(!k)return t;
+  if(k==='ed'){var ch=s.args&&s.args.Changed;return ch?A+' changed '+ch+' with a command: '+t.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,''):A+' changed code: '+t;}
   if(k==='cmd'){var c=t.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,'');return c?A+' ran: '+c:A+' ran a command';}
   if(tool==='Read')return A+' read: '+t.replace(/^Read /,'');
   if(tool==='Grep')return A+' searched: '+t.replace(/^Search for /,'');
@@ -459,6 +463,8 @@ function lifeOf(st){var L=st.seen;
     if(mg.you)return {c:'work',chip:'AGENT WORKING',live:1,what:AgT()+' received your message',why:'No tool call for '+dur(st.idle)+'.'};
     if(mg.failed)return {c:'done',chip:'TURN FAILED',what:'The turn of the '+agT()+' failed',why:text};
     if(mg.permission)return {c:'wait',chip:'NEEDS YOU',live:now?1:0,still:!now,what:AgT()+' is waiting for your permission',why:text};
+    // REC-132: an update while its own background task runs: the agent is waiting for that task, not for you
+    if(mg.interim)return {c:'work',chip:'WAITING FOR ITS TASK',live:1,what:AgT()+' is waiting for its background task',why:text};
     // One state, one name (Ayan, 2 Dec 14:08, v0.3-36): the live view says AGENT (CLAUDE) ANSWERED like the report written
     // at that answer, not YOUR TURN; it blinks while the answer is the newest thing, for 2 minutes at most.
     return {c:'done',chip:'AGENT ANSWERED',label:AgT().toUpperCase()+' ANSWERED',live:now?1:0,still:!now,what:AgT()+' answered at '+clk(s.start),why:isIJ()?'Reply in its terminal, or click Stop Recording to end the recording.':'Reply in its terminal, or end the investigation.'};}
@@ -771,9 +777,9 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){try
 window.addEventListener('resize',function(){try{msgFit();}catch(x){}});
 function msgRow(st,s,k,L,cur,live,mg){var glow=(live||RPL.on)&&k===L.length-1&&!st.fin&&(RPL.on||st.idle<GLOW_MS),text=(s.reader||[]).join('\n'),
   long=msgLong(text),open=!!msgAll[s.n];
-  var tag=mg.claude?esc(AgT())+' &#8594; you':'You &#8594; '+esc(agT()),sub=mg.claude?(mg.permission?'needs your permission':mg.failed?'turn failed':'your turn'):(mg.prompt?'prompt':'reply');
+  var tag=mg.claude?esc(AgT())+' &#8594; you':'You &#8594; '+esc(agT()),sub=mg.claude?(mg.permission?'needs your permission':mg.interim?'update, its background task still runs':mg.failed?'turn failed':'your turn'):(mg.prompt?'prompt':'reply');
   return '<tr class="cv '+(mg.claude?'c':'y')+(glow?' glow':'')+(k===cur?' cur':'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td>'
-    +'<td><div class="cvh">'+tag+'<span class="wt">&#183; '+sub+'</span>'+(glow?'<span class="gdot"></span><span class="wt">'+(mg.claude?'waiting for you':'just received')+'</span>':'')+'</div><div class="msg'+(long&&!open?' clip':'')+'"><div class="mt'+(mg.claude?' md':'')+'">'+(mg.claude?md(text):esc(text))+'</div></div>'
+    +'<td><div class="cvh">'+tag+'<span class="wt">&#183; '+sub+'</span>'+(glow?'<span class="gdot"></span><span class="wt">'+(mg.claude?(mg.interim?'waiting for its background task':'waiting for you'):'just received')+'</span>':'')+'</div><div class="msg'+(long&&!open?' clip':'')+'"><div class="mt'+(mg.claude?' md':'')+'">'+(mg.claude?md(text):esc(text))+'</div></div>'
     +(long?'<button class="mm" onclick="event.stopPropagation();return msgToggle('+s.n+')">'+(open?'show less &#9652;':'show all &#9662;')+'</button>':'')+'</td>'
     +'<td class="t">'+clk(s.start)+'</td><td class="t"></td></tr>';}
 // ---------- 1 Dec 2026 (Ayan; mockup tool-calls-in-timeline-mockup.html): the tool calls inside the Timeline ----------
@@ -1151,11 +1157,15 @@ function cleanupText(){var out=[],ended=D.cleanup.some(function(c){return /^JVM 
 function waitedForYou(upTo){var L=D.steps||[],w=false,t=0;
   L.forEach(function(s,k){if(upTo!=null&&k>upTo)return;if(w&&k>0&&L[k-1].end!=null){var g=s.start-L[k-1].end;if(g>0)t+=g;}
     var mg=msgOf(s),src=String(s.args&&s.args.Source||'');
+    var pw=Number(s.args&&s.args.PermissionWaitMs)||0;if(pw>0)t+=pw;   // REC-134: a call's wait for your permission
     if(mg)w=mg.claude&&/waiting for you|turn failed$/.test(mg.kind);
     else if(!(/observed by/.test(src)||src==='Agent Debug Recorder'))w=false;});
   return t;}
 // REC-131: the first step saying the agent answered ("When the agent (Claude) answered: ..."), or -1
-function firstAnswer(){var L=D.steps||[];for(var k=0;k<L.length;k++)if(/^When the .* answered: /.test(L[k].title||''))return k;return -1;}
+// REC-132: a turn ended while the agent's background task ran ("... paused for its background task: ...") is not its
+// answer; the last of those counts only when there is no answer (as ActivityPage.firstAnswer)
+function firstAnswer(){var L=D.steps||[],b=-1;for(var k=0;k<L.length;k++){var t=L[k].title||'';if(/^When the .* answered: /.test(t))return k;
+  if(/^When the .* paused for its background task: /.test(t))b=k;}return b;}
 function endNotice(){if(!D||D.finish==null||!M||!M.live)return;var old=document.getElementById('endn');if(old)old.remove();
   var oc=D.outcome,a=an(),rc=a.rootCause||{},at=new Date(M.finishedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
     pauses=D.steps.filter(function(s){return s.kind==='STOP'&&s.cls;}).length,cl=cleanupText(),why=D.cleanup[0]||(isIJ()?String(D.conclusion||''):''),c,ic,title,sub,body,main;

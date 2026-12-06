@@ -178,6 +178,52 @@ public final class Steps {
                 + (summary == null ? "" : ": " + cut(summary.strip(), 200));
     }
 
+    /**
+     * REC-132: the ID of the background task Claude Code's task notification says has ended: the {@code <task-id>}
+     * when it carries one, "" when it ended without one; null when the prompt is not a task notification or the task
+     * goes on (a Monitor's event line: status "running", or a summary that names an event, not the end).
+     */
+    public static @Nullable String endedTaskId(@Nullable String prompt) {
+        if (prompt == null || !prompt.strip().startsWith("<task-notification>")) return null;
+        String status = tag(prompt, "status");
+        String summary = tag(prompt, "summary");
+        String s = status == null ? "" : status.strip().toLowerCase(Locale.ROOT);
+        String w = summary == null ? "" : summary.toLowerCase(Locale.ROOT);
+        boolean ended = !s.isEmpty() ? !s.equals("running") && !s.equals("event")
+                : !w.contains("event") || w.contains("ended") || w.contains("completed") || w.contains("exited");
+        if (!ended) return null;
+        String id = tag(prompt, "task-id");
+        return id == null ? "" : id.strip();
+    }
+
+    /**
+     * REC-132: the task ID of a call that left something running in the background (Claude Code's {@code Monitor}, or a
+     * shell command with {@code run_in_background}), from its result ({@code taskId}, {@code backgroundTaskId},
+     * {@code shellId}); the tool's name when the result names none; null for any other call.
+     */
+    public static @Nullable String backgroundTaskId(@NotNull String tool, @NotNull Map<String, Object> input,
+                                                    @Nullable Object response) {
+        boolean background = "Monitor".equals(tool) || "true".equalsIgnoreCase(String.valueOf(input.get("run_in_background")));
+        if (!background) return null;
+        if (response != null) {
+            String text = responseText(response).strip();
+            Object parsed = text.startsWith("{") ? org.learningfromexperience.agentdebug.report.format.Json.parse(text) : null;
+            if (parsed instanceof Map<?, ?> fields)
+                for (String key : List.of("taskId", "backgroundTaskId", "task_id", "shellId", "bash_id")) {
+                    Object id = fields.get(key);
+                    if (id != null && !String.valueOf(id).isBlank()) return String.valueOf(id).strip();
+                }
+        }
+        return tool;
+    }
+
+    /** REC-134: "Waiting for your permission: ..." on one line, cut as a message title. */
+    public static @NotNull String permissionTitle(@NotNull String text) {
+        String line = text.strip().replaceAll("\\s+", " ");
+        if (line.length() > MESSAGE_TITLE_CHARS) line = line.substring(0, MESSAGE_TITLE_CHARS) + "\u2026";
+        return PERMISSION_TITLE + ": " + line;
+    }
+
     private static @Nullable String tag(String text, String name) {
         int a = text.indexOf("<" + name + ">");
         int b = text.indexOf("</" + name + ">");
@@ -300,6 +346,18 @@ public final class Steps {
     public static final String MESSAGE_REPLY = "your reply";
     public static final String MESSAGE_ANSWER = "answer, waiting for you";
     public static final String MESSAGE_PERMISSION = "asks for your permission";
+    /**
+     * REC-132: the agent ended its turn while a background task of its own (a Monitor, a shell command left running)
+     * was still going: an update, not its answer. The debugging time does not end here and the time after it is not
+     * "Waiting for you".
+     */
+    public static final String MESSAGE_INTERIM = "update, its background task is still running";
+    /** REC-134: the title of the agent's permission request, so it reads as a wait for you, not as the agent's words. */
+    public static final String PERMISSION_TITLE = "Waiting for your permission";
+    /** REC-134: technical line with the measured wait for your permission inside a tool call, in milliseconds. */
+    public static final String PERMISSION_WAIT = "PermissionWaitMs: ";
+    /** REC-111: technical line on a command that changed files, so the report shows it as a code change. */
+    public static final String CHANGED_CODE = "Changed: ";
     public static final String MESSAGE_FAILED = "turn failed";
     static final String MESSAGE_SOURCE = "Source: agent hook, sent by the " + AGENT;
     /** The last step of an investigation that is known to be over: "Investigation ended (SessionEnd - clear)" when
@@ -372,7 +430,7 @@ public final class Steps {
         return List.of(line + ".");
     }
 
-    private static String seconds(long ms) {
+    static String seconds(long ms) {
         long s = Math.round(ms / 1000.0);
         return s < 60 ? s + " s" : s / 60 + " min " + s % 60 + " s";
     }
@@ -467,6 +525,17 @@ public final class Steps {
                 yield command.isEmpty() ? null : "Monitor: " + cut(command, 90);
             }
             case "Read" -> file == null ? null : "Read " + file;
+            // REC-111: Claude Code's editing tools (file_path, or notebook_path for NotebookEdit)
+            case "Edit" -> file == null ? "Edit a file" : "Edit " + file;
+            case "MultiEdit" -> {
+                int edits = input.get("edits") instanceof List<?> l ? l.size() : 0;
+                yield (file == null ? "Edit a file" : "Edit " + file) + (edits > 1 ? " (" + edits + " changes)" : "");
+            }
+            case "Write" -> file == null ? "Write a file" : "Write " + file;
+            case "NotebookEdit" -> {
+                String notebook = baseName(string(input.get("notebook_path"), null));
+                yield notebook == null ? "Edit a notebook" : "Edit " + notebook;
+            }
             case "Grep" -> {
                 String pattern = string(input.get("pattern"), null);
                 String scope = string(input.get("glob"), baseName(string(input.get("path"), null)));
@@ -541,6 +610,10 @@ public final class Steps {
                 yield created == null ? "Create a file" : "Create " + created;
             }
             case "apply_patch" -> "Apply a patch";
+            case "replace_text_in_file" -> {
+                String changed = baseName(string(input.get("pathInProject"), null));
+                yield changed == null ? "Change a file" : "Change " + changed;
+            }
             case "execute_run_configuration" -> {
                 String config = string(input.get("configurationName"), null);
                 yield "Run " + (config != null ? config : where != null ? where : "a run configuration");
@@ -630,12 +703,37 @@ public final class Steps {
                 details.add("  " + argument.getKey() + ": " + Redaction.value(argument.getKey(), text(argument.getValue())));
         }
         if (response != null) details.addAll(resultLines(responseText(response)));
+        List<String> changed = response == null ? List.of() : changedByCommand(responseText(response));
+        if (!changed.isEmpty())
+            details.add("Changed files (Claude Code's note on the command): " + String.join(", ", changed));
         details.add(TECH);
         details.add("Tool: " + name.tool());
+        if (!changed.isEmpty()) details.add(CHANGED_CODE + String.join(", ", changed));
         if (name.server() != null) details.add("Server: " + name.server());
         details.add("Agent: " + agent);
         details.add("Source: agent hook, reported by the agent");
         return List.copyOf(details);
+    }
+
+    private static final Pattern MODIFIED = Pattern.compile(
+            "This command modified \\d+ files? you've previously read: (.+?)\\. Call Read");
+
+    /**
+     * REC-111: the files a shell command changed, as Claude Code notes them in the command's result
+     * ({@code staleReadFileStateHint: [This command modified 1 file you've previously read: src\...\Order.java. Call Read
+     * before editing.]}), file names only; empty when there is no such note. Claude Code notes only files the agent had
+     * read before, so a command can change others without a note.
+     */
+    static @NotNull List<String> changedByCommand(@Nullable String result) {
+        if (result == null) return List.of();
+        Matcher m = MODIFIED.matcher(result);
+        List<String> files = new ArrayList<>();
+        while (m.find())
+            for (String path : m.group(1).split(",\\s*")) {
+                String file = baseName(path.strip());
+                if (file != null && !file.isBlank() && !files.contains(file)) files.add(file);
+            }
+        return List.copyOf(files);
     }
 
     /**
