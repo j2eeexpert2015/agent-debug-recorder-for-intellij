@@ -9,6 +9,10 @@ The tools are named below as IntelliJ IDEA lists them directly (`mcp__{{SERVER}}
 mode they are not listed: call each one through `mcp__{{SERVER}}__execute_tool`, with the tool name and its parameters
 as the command, for example `xdebug_get_debugger_status`. The rules below are the same in both modes.
 
+Check this first. If neither the `xdebug_` tools nor `mcp__{{SERVER}}__execute_tool` are available, or your first call
+to them cannot reach IntelliJ IDEA, say at once that IntelliJ IDEA's MCP server is not reachable (IntelliJ IDEA must be
+open on this project with its MCP server on) and stop: do not debug, change or check the code in another way.
+
 ## Starting a debug session
 
 {{BUILD_FIRST}}- Start the debug session once, with `mcp__{{SERVER}}__xdebug_start_debugger_session`.

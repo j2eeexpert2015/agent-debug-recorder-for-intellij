@@ -266,4 +266,14 @@ class DebugSkillTest {
         assertFalse(skill.contains("ij_run"), "no IntelliJ internal file names");
         assertFalse(skill.contains("-1"), "no exit code other than 0 is relied on");
     }
+
+    @Test
+    @DisplayName("U-82 (REC-156): first, the agent checks that IntelliJ IDEA's tools are there; if not, it says so at once and stops")
+    void stopsWithoutIntelliJ() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int check = skill.indexOf("Check this first. If neither the `xdebug_` tools nor `mcp__idea__execute_tool` are available");
+        assertTrue(check > 0 && check < skill.indexOf("## Starting a debug session"), "before anything else is done");
+        assertTrue(skill.contains("say at once that IntelliJ IDEA's MCP server is not reachable"));
+        assertTrue(skill.contains("and stop: do not debug, change or check the code in another way."));
+    }
 }

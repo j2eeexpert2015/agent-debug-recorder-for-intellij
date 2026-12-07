@@ -1170,6 +1170,7 @@ public final class ActivityPage {
         }
         if (inv.conclusion() != null && !inv.conclusion().isBlank())
             out.append("\n## From the agent\n\n").append(inv.conclusion().strip()).append('\n');
+        out.append(ChangeValidation.markdown(inv));   // REC-154: the Overview and Changes & validation, in short
         out.append(ActivityKinds.codeChangesMarkdown(inv));
         if (inv.reportFile() != null) out.append("\nReport: ").append(inv.reportFile()).append('\n');
         return out.toString();

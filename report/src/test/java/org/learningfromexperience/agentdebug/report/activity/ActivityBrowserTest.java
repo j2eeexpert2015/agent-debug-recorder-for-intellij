@@ -2,6 +2,7 @@ package org.learningfromexperience.agentdebug.report.activity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.ZoneId;
@@ -295,8 +296,10 @@ class ActivityBrowserTest {
 
     /** Tabs in Ayan's order (1 Dec 2026), each with the one part of the page it shows. */
     /** The tabs of the Eclipse page taken over in v0.3-26 (Ayan, 1 Dec 21:35), and the parts each one shows. */
-    private static final String[][] TABS = {{"Timeline", "#dbg"}, {"Communication and call log", "#ad .p1l,#ad .p1r"},
-            {"Runtime sequence", "#rs"}, {"Prompt", "#hd .prompt"}, {"Conclusion", "#cc"}, {"Agent details", "#ag"}};
+    // REC-157: in IntelliJ recordings Agent details is shown in the Overview, not as a tab of its own
+    private static final String[][] TABS = {{"Overview", "#ov,#ag"}, {"Timeline", "#dbg"},
+            {"Communication and call log", "#ad .p1l,#ad .p1r"},
+            {"Runtime sequence", "#rs"}, {"Prompt", "#hd .prompt"}, {"Conclusion", "#cc"}};
     /** The One page | Tabs switch, and a tab by its name (the page's buttons have no IDs of their own). */
     private static final String ONE_PAGE = "#avbar .avsw button:has-text('One page')";
 
@@ -317,13 +320,13 @@ class ActivityBrowserTest {
             try {
                 page.setContent(report);
                 assertTabBar(page, report, problems, "tabs " + at);
-                assertEquals(List.of("Timeline", "Communication and call log", "Runtime sequence", "Prompt", "Conclusion",
-                                "Agent details"),
+                // REC-154: Overview first; Changes & validation only when the agent changed code (not in this recording)
+                assertEquals(List.of("Overview", "Timeline", "Communication and call log", "Runtime sequence", "Prompt", "Conclusion"),
                         page.evaluate("() => Array.from(document.querySelectorAll('#avbar .avt')).map(b => b.firstChild.textContent)"),
                         at + ": the tabs, in order, shown by default for a recording");
                 for (String[] tab : TABS) {
                     page.click(tab(tab[0]));
-                    String shown = (String) page.evaluate("() => ['#ad .p1l','#dbg','#ad .p1r','#rs','#cc','#hd .prompt','#ag']"
+                    String shown = (String) page.evaluate("() => ['#ov','#ad .p1l','#dbg','#ad .p1r','#rs','#cc','#hd .prompt','#ag']"
                             + ".filter(s => {const e=document.querySelector(s);return e&&e.offsetParent!==null&&e.offsetHeight>0;}).join(',')");
                     assertEquals(tab[1], shown, at + ": tab " + tab[0] + " shows its own part only");
                     @SuppressWarnings("unchecked")
@@ -1474,7 +1477,8 @@ class ActivityBrowserTest {
         ActivityStore.Investigation inv = answered("RECORDED", List.of(edit), FIX_ANSWER, null);
         Page page = conclusion(problems, inv);
         try {
-            assertEquals("\u270e 1 FILE CHANGED", page.evaluate("() => document.querySelector('.nowbar .chip.edc').textContent"));
+            // REC-154: the chip also says the result; nothing was checked after this change
+            assertEquals("\u270e 1 FILE CHANGED \u00b7 NOT VALIDATED", page.evaluate("() => document.querySelector('.nowbar .chip.edc').textContent"));
             // textContent: the heading is drawn in capitals (CSS), innerText would read it so
             String block = (String) page.evaluate("() => document.getElementById('fvcode').textContent");
             assertTrue(block.contains("Code changed during this investigation") && block.contains("OBSERVED"), block);
@@ -1502,6 +1506,113 @@ class ActivityBrowserTest {
             none.close();
         }
         assertFalse(ActivityPage.markdown(answered("RECORDED", List.of(), FIX_ANSWER, null), ZONE).contains("Code changed"));
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    /** REC-154: a fix as the skill asks for it: the regression test first (failing), the change, a build, the test again. */
+    private static List<ActivityStore.Step> fixSteps(boolean passesAfter) {
+        String obs = "Source: IntelliJ IDEA test results (its Run window's test tree), observed by Agent Debug Recorder";
+        return List.of(
+                new ActivityStore.Step("OTHER", "Write OrderTest.java", "OK", List.of("Arguments:",
+                        "  file_path: C:\\demo\\src\\test\\java\\OrderTest.java", "  content:", "    class OrderTest {", "    }",
+                        "Result:", "  filePath: C:\\demo\\src\\test\\java\\OrderTest.java", "  type: create", "  originalFile: null",
+                        ReportFormat.TECHNICAL_DETAILS, "Tool: Write"), 30, "2026-11-30T17:25:10Z", "2026-11-30T17:25:10Z"),
+                new ActivityStore.Step("OTHER", "IntelliJ test run: OrderTest (0 passed, 1 failed)", "INFO", List.of(
+                        "0 passed, 1 failed. Took 1.0 s.", "Failed: OrderTest.rate: expected 0.05", ReportFormat.TECHNICAL_DETAILS,
+                        "Tests: passed=0 failed=1 skipped=0 stopped=false", obs), 1000, "2026-11-30T17:25:15Z", "2026-11-30T17:25:16Z"),
+                new ActivityStore.Step("OTHER", "Edit BatchPricingService.java", "OK", List.of("Arguments:",
+                        "  file_path: C:\\demo\\src\\main\\java\\BatchPricingService.java", "  old_string: RATES.get(order.tier())",
+                        "  new_string: RATES.get(order.tier().strip())", "  replace_all: false", "Result:",
+                        "  filePath: C:\\demo\\src\\main\\java\\BatchPricingService.java", "  originalFile:", "    package demo;", "    ",
+                        "    class BatchPricingService {", "        double price(Order order) {",
+                        "            double rate = RATES.get(order.tier());", "        }", "    }",
+                        ReportFormat.TECHNICAL_DETAILS, "Tool: Edit"), 40, "2026-11-30T17:25:30Z", "2026-11-30T17:25:30Z"),
+                new ActivityStore.Step("OTHER", "Project build", "OK", List.of("Build finished without errors. Took 1 s.",
+                        ReportFormat.TECHNICAL_DETAILS, "Source: IntelliJ IDEA run and build events, observed by Agent Debug Recorder"),
+                        1000, "2026-11-30T17:25:35Z", "2026-11-30T17:25:36Z"),
+                new ActivityStore.Step("OTHER", "IntelliJ test run: OrderTest (" + (passesAfter ? "1 passed, 0 failed" : "0 passed, 1 failed") + ")",
+                        passesAfter ? "OK" : "INFO", List.of(passesAfter ? "1 passed, 0 failed. Took 1.0 s." : "0 passed, 1 failed. Took 1.0 s.",
+                        ReportFormat.TECHNICAL_DETAILS, "Tests: passed=" + (passesAfter ? "1 failed=0" : "0 failed=1") + " skipped=0 stopped=false", obs),
+                        1000, "2026-11-30T17:25:40Z", "2026-11-30T17:25:41Z"));
+    }
+
+    @Test
+    @DisplayName("BR-37 (REC-154): Overview tab: Reproduce, Find the cause, Change the code, Validate, Result from the recording; the regression test written first reproduces, the code change is the change; PASSED from the test run after it")
+    void overviewTab() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Investigation inv = answered("RECORDED", fixSteps(true), FIX_ANSWER, null);
+        Page page = conclusion(problems, inv);
+        try {
+            assertEquals(List.of("Overview", "Timeline", "Communication and call log", "Runtime sequence", "Prompt", "Conclusion",
+                    "Changes & validation"), page.evaluate("() => [...document.querySelectorAll('#avbar .avt')].map(b => b.childNodes[0].textContent)"));
+            assertEquals("\u270e 2 FILES CHANGED \u00b7 PASSED", page.evaluate("() => document.querySelector('.nowbar .chip.edc').textContent"));
+            page.click(tab("Overview"));
+            assertTrue(((String) page.evaluate("() => document.querySelector('#ov .cvres').innerText")).startsWith("PASSED"));
+            assertEquals(List.of("ok", "ok", "ok", "ok", "ok"), page.evaluate("() => [...document.querySelectorAll('#ov .cvstg')].map(e => e.className.replace('cvstg ', ''))"),
+                    "every stage done: the failing test before the change, the pause, the change, the test after it, the result");
+            String text = (String) page.evaluate("() => document.getElementById('ov').innerText");
+            assertTrue(text.contains("OrderTest \u00b7 0 passed, 1 failed #5") && text.contains("OrderTest.java TEST")
+                    && text.contains("BatchPricingService.java CODE") && text.contains("Built after the change #7")
+                    && text.contains("Paused at BatchPricingService.price:11"), text);
+            assertEquals(Boolean.TRUE, page.evaluate("() => getComputedStyle(document.getElementById('dbg')).display === 'none'"),
+                    "only the Overview is shown on its tab");
+            // Replayed to the build after the change: the Validate stage is the one going on, the result not decided yet
+            page.evaluate("() => { var s = D.steps.filter(x => x.title === 'Project build')[0]; window.__T = s.start + 500; draw(window.__T); }");
+            assertEquals("4 \u00b7 Validatechecks after the change", page.evaluate("() => document.querySelector('#ov .cvstg.cur .cvt').innerText.replace(/\\n/g, '')"));
+            assertTrue(((String) page.evaluate("() => document.querySelector('.nowbar .chip.edc').textContent")).endsWith("CHECKING"));
+            assertNotNull(page.evaluate("() => document.querySelector('#ov .cvstg.cur .spin')"), "the step going on has a moving mark");
+        } finally {
+            page.close();
+        }
+        // Debugging only: the Overview says so; no Changes & validation tab
+        Page none = conclusion(problems, answered("RECORDED", List.of(), FIX_ANSWER, null));
+        try {
+            assertEquals(Boolean.FALSE, none.evaluate("() => [...document.querySelectorAll('#avbar .avt')].some(b => /Changes/.test(b.textContent))"));
+            none.click(tab("Overview"));
+            assertTrue(((String) none.evaluate("() => document.getElementById('ov').innerText")).contains("No code changed"));
+        } finally {
+            none.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-38 (REC-154): Changes & validation tab: the result, the checklist, one net change per file, the same check before and after, every check after the change; FAILED when the test still fails; the Markdown section")
+    void changesAndValidationTab() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Investigation inv = answered("RECORDED", fixSteps(true), FIX_ANSWER, null);
+        Page page = conclusion(problems, inv);
+        try {
+            page.click(tab("Changes & validation"));
+            assertEquals("PASSED", page.evaluate("() => document.querySelector('#cv .cvres b').innerText"));
+            String agent = (String) page.evaluate("() => document.querySelector('#cv .cvag').innerText");
+            assertTrue(agent.contains("Wait for GET /api/demo/ready") && agent.endsWith("AGENT"), "the agent's own words, marked: " + agent);
+            List<?> marks = (List<?>) page.evaluate("() => [...document.querySelectorAll('#cv .cvk')].map(e => e.className.replace('cvk ', '') + ' ' + e.innerText.slice(1))");
+            for (String expected : List.of("ok Problem reproduced before the change: OrderTest", "ok Cause seen in the debugger #3",
+                    "ok Built after the last change #7", "warn The program started before the change was not started again",
+                    "ok Tests after the last change: OrderTest", "todo No request sent after the change"))
+                assertTrue(marks.stream().anyMatch(m -> String.valueOf(m).startsWith(expected)), expected + " in " + marks);
+            assertEquals(List.of("cvdel:         double rate = RATES.get(order.tier());", "cvadd:         double rate = RATES.get(order.tier().strip());"),
+                    page.evaluate("() => [...document.querySelectorAll('#cv span.cvdel, #cv span.cvadd')].filter(e => /rate/.test(e.innerText))"
+                            + ".map(e => e.className + ': ' + e.innerText.replace(/^\\d*[\\u2212+]/, ''))"), "the net change, whole lines");
+            assertEquals(List.of("OrderTest", "0 passed, 1 failed #5", "1 passed, 0 failed #8", "differs"),
+                    page.evaluate("() => [...document.querySelectorAll('#cv table.cvtab')[0].rows[1].cells].map(c => c.innerText)"));
+            assertEquals(List.of("#7", "#8"), page.evaluate("() => [...document.querySelectorAll('#cv table.cvtab')[1].rows].slice(1).map(r => r.cells[0].innerText)"));
+        } finally {
+            page.close();
+        }
+        Page failed = conclusion(problems, answered("RECORDED", fixSteps(false), FIX_ANSWER, null));
+        try {
+            failed.click(tab("Changes & validation"));
+            assertEquals("FAILED", failed.evaluate("() => document.querySelector('#cv .cvres b').innerText"));
+            assertTrue(((String) failed.evaluate("() => document.querySelector('#cv .cvres').innerText")).contains("OrderTest still fails after the change"));
+        } finally {
+            failed.close();
+        }
+        String markdown = ActivityPage.markdown(inv, ZONE);
+        assertTrue(markdown.contains("## Changes and validation (recorded)") && markdown.contains("**Result:** PASSED")
+                && markdown.contains("  - OrderTest: 0 passed, 1 failed (step 5)")
+                && markdown.contains("`BatchPricingService.java` CODE, 1 edit (step 6)"), markdown);
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
 

@@ -857,11 +857,12 @@ table.c td:nth-child(5){width:5.8em;text-align:right;padding-right:6px}
 #avbar .avsw button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 body.av #app>.cl2{display:block!important}
 body.av .lcol,body.av .rcol{display:contents!important}
-body.av #hd,body.av #cc,body.av #dbg,body.av #rs,body.av #ad{display:none!important}
+body.av #hd,body.av #cc,body.av #dbg,body.av #rs,body.av #ad,body.av #ov,body.av #cv{display:none!important}
+body.av-ov #ov,body.av-cv #cv{display:block!important}
 body.av-cc #cc{display:block!important}
-body.av-pr #hd,body.av-ag #hd{display:block!important}
+body.av-pr #hd,body.av-ag #hd,body.av-ov #hd{display:block!important}
 body.av-pr #hd #ag{display:none!important}
-body.av-ag #hd .prompt{display:none!important}
+body.av-ag #hd .prompt,body.av-ov #hd .prompt{display:none!important}
 body.av-ag #ag .phd{pointer-events:none}body.av-ag #ag .phd .fold{display:none}
 body.av-cc #cc:empty::after{content:'The agent has not finished yet; its conclusion appears here.';display:block;padding:14px;color:var(--muted)}
 body.av-cc #cc:empty{display:block!important}
@@ -984,3 +985,37 @@ tr.fvflash td{background:color-mix(in srgb,var(--accent) 25%,transparent)!import
 .nowbar .chip.edc{background:#92400e!important;color:#fff!important;border:1px solid #92400e;cursor:pointer}
 .fvobs{opacity:.75;margin:4px 0 8px;font-size:13px}
 .fvcf{margin:10px 0 4px}
+
+/* REC-154 (fv-2b, mockups M8 v3 and M9 v2): Overview and Changes & validation */
+#ov:empty,#cv:empty{display:none}
+.cvbody{padding:10px 14px 14px}
+.cvres{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;border-radius:8px;padding:10px 14px;margin:0 0 14px;color:#fff}
+.cvres b{font-size:15px;letter-spacing:.02em}.cvres b small{font-weight:400;font-size:11px;opacity:.9}
+.cvres span{font-size:13px;opacity:.95}.cvres .cvag{flex-basis:100%}.cvres .tag.agent{color:#fff;border-color:#fff}
+.cvres.glow{animation:cvglow 1.6s ease-in-out infinite}
+.cvstg{display:grid;grid-template-columns:26px 1fr;gap:0 10px}
+.cvrail{display:flex;flex-direction:column;align-items:center}
+.cvm{font:700 12px/1 var(--sans);width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;flex:0 0 22px}
+.cvrl{flex:1;width:2px;background:var(--line2,#d0d7de);margin:2px 0}.cvstg:last-child .cvrl{display:none}
+.cvstg.ok .cvm{background:#15803d}.cvstg.warn .cvm{background:#b45309}.cvstg.bad .cvm{background:#b91c1c}
+.cvstg.todo .cvm{background:transparent;border:1.5px solid var(--muted);color:var(--muted)}.cvstg.todo .cvt{color:var(--muted)}
+/* the stage going on glows, the whole stage, not only its mark (Ayan, 7 Dec 16:56) */
+.cvstg.cur .cvm{background:#1d4ed8;animation:cvglow 1.6s ease-in-out infinite}
+.cvstg.cur .cvc{border-radius:8px;background:color-mix(in srgb,#1d4ed8 7%,transparent);animation:cvglow 1.6s ease-in-out infinite;padding-left:8px}
+@keyframes cvglow{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,#1d4ed8 45%,transparent)}50%{box-shadow:0 0 0 5px color-mix(in srgb,#1d4ed8 0%,transparent)}}
+@media (prefers-reduced-motion:reduce){.cvstg.cur .cvm,.cvstg.cur .cvc,.cvres.glow{animation:none}}
+.cvc{padding:1px 0 14px}.cvt{font-weight:600}.cvt small{font-weight:400;color:var(--muted);margin-left:8px}
+.cvc ul{margin:4px 0 0;padding-left:18px;font-size:var(--f-small,13px)}.cvc li{margin:2px 0;overflow-wrap:anywhere}
+.cvnow{color:var(--text)}.cvold{color:var(--muted);font-size:12px}.cvmore{font-size:12px;margin-top:4px}.cvmore a{color:var(--accent)}
+.cvh{font-size:14px;margin:16px 0 6px}
+.cvlist{list-style:none;padding:0;margin:0;font-size:var(--f-small,13px)}.cvk{margin:3px 0;overflow-wrap:anywhere}
+.cvkm{display:inline-block;width:18px;font-weight:700}.cvk.ok .cvkm{color:var(--ok)}.cvk.warn .cvkm{color:#d97706}.cvk.todo .cvkm{color:var(--muted)}
+.cvf{margin:8px 0 12px}.cvfh{font-size:13px;margin-bottom:3px}.cvtag{font:600 10px/1 var(--sans);padding:2px 5px;border-radius:3px;border:1px solid var(--muted);color:var(--muted)}
+.cvp{color:var(--ok);font-weight:600}.cvm2{color:var(--bad);font-weight:600}.cvnote{font-size:12px;color:var(--muted);margin:2px 0}
+pre.cvdiff{margin:0;padding:6px 0;border:1px solid var(--line2,#d0d7de);border-radius:6px;font:12px/1.45 var(--mono);overflow-x:auto}
+pre.cvdiff>span{display:block;padding:0 8px;white-space:pre}
+pre.cvdiff .cvdel{background:color-mix(in srgb,var(--bad) 12%,transparent)}pre.cvdiff .cvadd{background:color-mix(in srgb,var(--ok) 12%,transparent)}
+pre.cvdiff .cvln{display:inline-block;min-width:34px;color:var(--muted);text-align:right;margin-right:6px}
+pre.cvdiff .cvgap{color:var(--muted);text-align:center}
+table.cvtab{border-collapse:collapse;width:100%;font-size:var(--f-small,13px)}table.cvtab td,table.cvtab th{border:1px solid var(--line2,#d0d7de);padding:4px 7px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+table.cvtab th{background:var(--panel)}table.cvtab td:nth-child(-n+3),table.cvtab th:nth-child(-n+3){white-space:nowrap}.cvsame{color:var(--muted)}.cvdiffers{color:#d97706;font-weight:600}tr.cvoldr td{opacity:.7}

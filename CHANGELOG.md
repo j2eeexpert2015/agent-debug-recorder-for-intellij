@@ -11,6 +11,16 @@
   changes in an editor is left alone. Registry key `agent.debug.recorder.refresh.edited.files` turns it off.
 - Test runs in IntelliJ IDEA are steps of the recording: "IntelliJ test run: OrderServiceTest (2 passed, 1 failed)", with each
   failed test and its message.
+- An Overview tab, first in the row, updated live: what happened to the problem in five stages, Reproduce, Find the
+  cause, Change the code, Validate and Result, each with its step numbers; the stage going on glows. A debugging-only
+  run shows "No code changed". Agent details is shown in the Overview, under the stages, instead of as a tab of its
+  own.
+- A Changes & validation tab when the agent changed code: the result of the checks after the change (PASSED, FAILED,
+  MIXED, checked with no test result, not validated, changed again after the last check, checked the old program),
+  decided from the recorded test results, with the agent's own verdict beside it marked AGENT; how the change was
+  validated, step by step; one net change per file; the same check before and after the change; every check after
+  it. The "✎ N FILES CHANGED" chip shows the result and opens the tab. The Markdown report has the same in short.
+  Built from the recording: it costs the agent no tokens.
 
 ### Changed
 
@@ -20,8 +30,8 @@
   test (unless you ask), adds the regression test to the project, restarts a program it started before the change,
   and after the change reads the result and, if it can, the deciding value again, and runs the other ways into the
   broken code. Its answer says when the fix was applied and gives the result before and after. Every change to the
-  code is checked again before the agent finishes, or it says why it could not. Run Set Up Agent Recording again to
-  update it.
+  code is checked again before the agent finishes, or it says why it could not. If IntelliJ IDEA's tools are not
+  available, the agent says so at once and stops. Run Set Up Agent Recording again to update it.
 - The agent's code edits are kept whole in the recording (up to 20 000 characters, the file as it was up to 30 000),
   not cut after 300 characters.
 - The refused-calls chip says "N CALLS REFUSED" and opens a list: which step, why, what it means and what the agent did

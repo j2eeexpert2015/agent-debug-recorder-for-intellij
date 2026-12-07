@@ -68,7 +68,7 @@ function adUpdate(m){lastModel=m;noticeWatch(m);
   if(clearedId&&!m.none&&m.id===clearedId){M=m;D=null;draw(0);return;}   // cleared: wait for the next investigation
   clearedId=null;
   var newId=!M||M.id!==m.id;M=m;hostLinks();D=m.none?null:build(m);
-  if(newId){if(isIJ()){avChosen=false;avOn=false;avTab='tl';}avPos={};avBottom={};endClose();finOpen=true;userScrolled=false;lastKey=null;promptAll=false;openId=null;hlKey=null;RPL.on=false;RPL.i=-1;rplStop();lastRowKey=null;seenRows=0;prevSumKey='';var a=document.getElementById('app');if(a)a.innerHTML='';}
+  if(newId){if(typeof CV_NET!=='undefined')CV_NET={};if(isIJ()){avChosen=false;avOn=false;avTab='tl';}avPos={};avBottom={};endClose();finOpen=true;userScrolled=false;lastKey=null;promptAll=false;openId=null;hlKey=null;RPL.on=false;RPL.i=-1;rplStop();lastRowKey=null;seenRows=0;prevSumKey='';var a=document.getElementById('app');if(a)a.innerHTML='';}
   if(!RPL.on)draw(nowT());}
 
 function il(s){return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');}
@@ -419,9 +419,194 @@ function edBlock(st){var E=edEntries(st.seen);if(!E.length)return '';
 function edChip(T){if(!isIJ()||!D||!D.steps)return '';var files={};
   edEntries(D.steps.filter(function(s){return T==null||s.start<=T;})).forEach(function(e){files[e.file]=1;});
   var n=Object.keys(files).length;
-  return n?'<span class="chip edc" title="'+esc('The '+agT()+' changed code: '+Object.keys(files).join(', ')+'. Click: Conclusion')+'" onclick="return edGo()">&#9998; '+n+' FILE'+(n>1?'S':'')+' CHANGED</span>':'';}
-function edGo(){if(typeof avOn!=='undefined'&&avOn)avSet(null,'cc');
-  setTimeout(function(){var e=document.getElementById('fvcode');if(e)e.scrollIntoView({block:'start',behavior:'smooth'});else adToast('The code changes are listed in the Timeline');},80);return false;}
+  if(!n)return '';
+  // REC-154: the result of the checks after the change, as in the Changes & validation tab; a click opens that tab
+  var stT=state(T==null?Infinity:T),v=cvState(stT),r=v&&v.res;
+  if(r&&!stT.fin&&v.cur==='validate')r=['CHECKING','info','the '+agT()+' is checking the change'];
+  return '<span class="chip edc" title="'+esc('The '+agT()+' changed code: '+Object.keys(files).join(', ')+(r?'. '+r[0]+': '+r[2]:'')+'. Click: Changes & validation')+'" onclick="return edGo()">&#9998; '+n+' FILE'+(n>1?'S':'')+' CHANGED'+(r?' &#183; '+esc(r[0]):'')+'</span>';}
+function edGo(){if(typeof avOn!=='undefined'&&avOn)return avSet(null,'cv');
+  setTimeout(function(){var e=document.getElementById('cv');if(e&&e.innerHTML)e.scrollIntoView({block:'start',behavior:'smooth'});else adToast('The code changes are listed in the Timeline');},80);return false;}
+// REC-154 (fv-2b; Ayan 7 Dec 14:43-16:56, mockups M8 v3 and M9 v2): for IntelliJ recordings, what the agent did to the
+// problem, from the recording alone (no agent tokens), live: the Overview tab (Reproduce, Find the cause, Change the
+// code, Validate, Result; the stage going on glows) and the Changes & validation tab (the result, how the change was
+// validated, what changed as one net change per file, the reported problem before and after, every check after the
+// change). The result comes from the recorded test results; the agent's own verdict is shown beside it, marked AGENT.
+var CV_TEST_RUN=/^IntelliJ test run: (.*) \(([^()]*)\)$/,
+  CV_SHELL_TEST=/(^|[\s;&|(])(\.\/|\.\\)?(mvnw?|gradlew?)(\.cmd|\.bat)?\b[^|;&]*\b(test|verify|check)\b/,
+  CV_REQUEST=/(^|[\s;&|(])(curl|wget|http|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)(\.exe)?\s/i;
+function cvShellCmd(s){return String(edArg(s,'command')||s.title.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,''));}
+function cvIsTestTarget(s){var a=String(edArg(s,'configurationName')||edArg(s,'filePath')||s.title);
+  return /test/i.test(a.split(/[\\\/]/).pop())||/[\\\/]src[\\\/]test[\\\/]/.test(a);}
+// One check: {s, k: test|req|dbg|build|launch, name, ok (true/false/null), out (one line)}
+function cvCheck(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
+  if(s.end==null)return null;
+  if((m=t.match(CV_TEST_RUN))){var c=String(s.args.Tests||''),f=+(c.match(/failed=(\d+)/)||[0,0])[1],p=+(c.match(/passed=(\d+)/)||[0,0])[1];
+    return {s:s,k:'test',name:m[1],ok:s.status==='OK'&&f===0,out:m[2],passed:p,failed:f};}
+  if(tool==='execute_run_configuration'&&!ijTests&&cvIsTestTarget(s)){var x=edArg(s,'exitCode');
+    if(x==null)return null;   // refused, or no result: not a test result (a refused call is listed with the refused calls)
+    return {s:s,k:'test',name:String(edArg(s,'configurationName')||edArg(s,'filePath')||t).split(/[\\\/]/).pop().replace(/\.java$/,''),
+      ok:x!=null&&x.trim()==='0',out:x!=null?(x.trim()==='0'?'passed (exit code 0)':'failed (exit code '+x.trim()+')'):'refused'};}
+  if(isShell(s)){var cmd=cvShellCmd(s);
+    if(CV_SHELL_TEST.test(cmd))return {s:s,k:'test',name:cmd.slice(0,80),ok:s.status==='OK',out:s.status==='OK'?'passed':'failed'};
+    if(CV_REQUEST.test(cmd)){var u=cmd.match(/https?:\/\/[^\s'"`()|;&]+/),meth=(cmd.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1];
+      if(!meth)meth=/\s(-d|--data|--data-raw|-Body)\b/.test(cmd)?'POST':'GET';
+      var so=String(edArg(s,'stdout')||''),hs=so.match(/HTTP\/[\d.]+\s+(\d{3})/),
+        first=so.split('\n').map(function(l){return l.trim();}).filter(function(l){return l;})[0]||'';
+      var out=s.status!=='OK'?'failed':edArg(s,'backgroundTaskId')?'sent in the background':hs?'HTTP '+hs[1]:first?first.slice(0,60)+(first.length>60?'\u2026':''):'no output';
+      return {s:s,k:'req',name:u?meth.toUpperCase()+' '+u[0].replace(/^https?:\/\/(localhost|127\.0\.0\.1)/,''):cmd.slice(0,80),ok:s.status==='OK'?null:false,out:out};}
+    return null;}
+  if(akind(s)==='ps')return {s:s,k:'dbg',name:'Paused at '+(s.cls?s.cls+'.'+s.method+':'+s.line:t.replace(/^Paused at /,'')),ok:null,out:'paused'};
+  if(tool==='xdebug_evaluate_expression'){var e=String(edArg(s,'expression')||'').replace(/\s+/g,' '),rd=s.reader||[],ri=rd.findIndex(function(l){return /^Result:/.test(l);}),
+      r=ri<0?'':rd[ri].replace(/^Result:\s*/,'')||String(rd[ri+1]||'');
+    return {s:s,k:'dbg',name:'Value of '+e.slice(0,70),ok:s.status==='OK'?null:false,out:s.status==='OK'?r.trim().slice(0,100):'refused',expr:e};}
+  // IntelliJ's own build steps (the agent's build_project call is followed by one of them)
+  if(/^Project build/.test(t))return {s:s,k:'build',name:'Build',ok:s.status==='OK',out:String(s.reader&&s.reader[0]||'').replace(/^Build /,'').replace(/\.$/,'')};
+  if(s.kind==='LAUNCH'&&/^Debug session started/.test(t))return {s:s,k:'launch',name:t.replace(/^Debug session started:\s*/,''),ok:true,out:'started in the debugger'};
+  if((m=t.match(/^IntelliJ launch: (.*) \(Run\)/))&&!/tests?$/i.test(m[1])&&!cvIsTestTarget({title:m[1],reader:[]}))
+    return {s:s,k:'launch',name:m[1],ok:s.status==='OK',out:'started (Run)'};
+  return null;}
+// Net change of one file: the file before the first edit, every edit applied in order, then compared with it.
+var CV_CUT=/((\.\.\.|\u2026) \(\d+ more characters\)$|^\s*\.\.\. \(\d+ lines not shown\)$)/m;   // a text the recorder shortened
+function cvNet(steps){var text=null,isNew=false;
+  for(var i=0;i<steps.length;i++){var s=steps[i],tool=s.tool;
+    if(i===0){var o=edArg(s,'originalFile'),ty=edArg(s,'type');if(o==='null')o=null;
+      if(o!=null&&!CV_CUT.test(o))text=o;else if(tool==='Write'&&(ty==='create'||o==null)){text='';isNew=true;}else return null;}
+    if(tool==='Write'){var c=edArg(s,'content');if(c==null||CV_CUT.test(c))return null;text=c;continue;}
+    var eds=[];
+    if(tool==='Edit')eds=[{o:edArg(s,'old_string'),n:edArg(s,'new_string'),all:/true/.test(edArg(s,'replace_all')||'')}];
+    else if(tool==='MultiEdit'){try{eds=JSON.parse(edArg(s,'edits')).map(function(x){return {o:x.old_string,n:x.new_string,all:!!x.replace_all};});}catch(z){return null;}}
+    else return null;
+    for(var k=0;k<eds.length;k++){var d=eds[k];if(d.o==null||d.n==null||d.o===''||text.indexOf(d.o)<0)return null;
+      text=d.all?text.split(d.o).join(d.n):text.replace(d.o,function(){return d.n;});}}
+  return {before:isNew?[]:String(edArg(steps[0],'originalFile')||'').split('\n'),after:text.split('\n'),isNew:isNew};}
+function cvDiff(a,b){if(a.length*b.length>4e6)return null;var k=fvLcs(a,b),inA=k[0],inB=k[1],ops=[],i=0,j=0;
+  while(i<a.length||j<b.length){if(i<a.length&&!inA[i]){ops.push(['-',a[i],i+1]);i++;}else if(j<b.length&&!inB[j]){ops.push(['+',b[j],j+1]);j++;}
+    else{ops.push(['=',b[j],j+1]);i++;j++;}}
+  return ops;}
+function cvHunks(ops){var keep={},C=2;ops.forEach(function(o,i){if(o[0]!=='=')for(var d=-C;d<=C;d++)keep[i+d]=1;});
+  var h='',gap=false;ops.forEach(function(o,i){if(!keep[i]){gap=true;return;}
+    if(gap&&h)h+='<span class="cvgap">⋯</span>';gap=false;
+    h+='<span class="'+(o[0]==='-'?'cvdel':o[0]==='+'?'cvadd':'cvctx')+'"><span class="cvln">'+(o[0]==='-'?'':o[2])+'</span><span class="fvmk">'+(o[0]==='='?' ':o[0]==='-'?'−':'+')+'</span>'+(esc(o[1])||' ')+'</span>';});
+  return '<pre class="cvdiff">'+h+'</pre>';}
+function cvIsTestFile(p){return /[\\\/]src[\\\/]test[\\\/]/.test(p)||/(Test|Tests|IT)\.(java|kt)$/.test(p);}
+// The whole picture at the page's time: changes, checks, stages and the result.
+// Worked out once per change of the recording, not on every draw (the net change compares whole files)
+var CV_MEMO={k:null,v:null},CV_NET={};
+function cvState(st){if(!isIJ()||!D||!D.steps)return null;
+  var key=D.steps.length+'|'+st.seen.length+'|'+st.seen.filter(function(s){return st.done(s);}).length+'|'+!!st.fin+'|'+(st.seen.length?st.seen[st.seen.length-1].n:0);
+  if(CV_MEMO.k===key&&CV_MEMO.d===D)return CV_MEMO.v;var v=cvState0(st);CV_MEMO={k:key,d:D,v:v};return v;}
+function cvState0(st){
+  var L=st.seen,ijTests=D.steps.some(function(s){return CV_TEST_RUN.test(s.title||'');}),E=edEntries(L);
+  var checks=[];L.forEach(function(s){var c=cvCheck(s,ijTests);if(c)checks.push(c);});
+  // The change under validation is the change to the code; a test the agent writes is how it checks, so a test written
+  // and run before the code changes reproduces the problem. Only test files changed: once the agent has finished, those
+  // are the change; while it works, it may still be preparing the check.
+  var code=E.filter(function(e){return !cvIsTestFile(String(edArg(D.steps[e.n-1],'file_path')||e.file));}),CE=code.length?code:st.fin?E:[];
+  var first=CE.length?CE[0].n:Infinity,last=CE.length?CE[CE.length-1].n:Infinity;
+  var before=checks.filter(function(c){return c.s.n<first;}),after=checks.filter(function(c){return c.s.n>last;}),
+    sinceFirst=checks.filter(function(c){return c.s.n>first;});
+  var files=[],byFile={};E.forEach(function(e){var s=D.steps[e.n-1],p=String(edArg(s,'file_path')||e.file);
+    if(!byFile[p]){byFile[p]={path:p,file:e.file,entries:[],steps:[]};files.push(byFile[p]);}byFile[p].entries.push(e);byFile[p].steps.push(s);});
+  files.forEach(function(f){f.test=cvIsTestFile(f.path);var all=f.entries.every(function(e){return /^(Edit|MultiEdit|Write)$/.test(e.tool);});
+    var nk=f.path+'|'+f.entries.map(function(e){return e.n;}).join(',');
+    if(!(nk in CV_NET)){var net=all?cvNet(f.steps):null;CV_NET[nk]={net:net,ops:net?cvDiff(net.before,net.after):null};}
+    f.net=CV_NET[nk].net;f.ops=CV_NET[nk].ops;
+    f.add=f.ops?f.ops.filter(function(o){return o[0]==='+';}).length:0;f.del=f.ops?f.ops.filter(function(o){return o[0]==='-';}).length:0;});
+  var latest=function(list){var m={},o=[];list.forEach(function(c){m[c.name]=c;});Object.keys(m).forEach(function(k){o.push(m[k]);});return o;};
+  var testsAfter=latest(after.filter(function(c){return c.k==='test';})),
+    failedBefore=before.filter(function(c){return c.k==='test'&&!c.ok;}).map(function(c){return c.name;}),
+    launchedBefore=before.some(function(c){return c.k==='launch';}),launchedAfter=after.some(function(c){return c.k==='launch';}),
+    reqAfter=after.filter(function(c){return c.k==='req';}),dbgAfter=after.filter(function(c){return c.k==='dbg';}),
+    res=null;
+  if(CE.length){
+    if(!sinceFirst.some(function(c){return c.k!=='build';}))res=['NOT VALIDATED','bad','nothing was run or checked after the change'];
+    else if(!after.some(function(c){return c.k!=='build';}))res=['CHANGED AGAIN AFTER THE LAST CHECK','warn','the code changed after the last check, so nothing checked the final code'];
+    else if(testsAfter.length){var pass=testsAfter.filter(function(c){return c.ok;}),still=testsAfter.filter(function(c){return !c.ok&&failedBefore.indexOf(c.name)>=0;});
+      res=still.length||!pass.length?['FAILED','bad',still.length?still.map(function(c){return c.name;}).join(', ')+' still fails after the change':'every test run after the change failed']
+        :pass.length===testsAfter.length?['PASSED','ok','every test run after the last change passed']
+        :['MIXED','warn',pass.length+' of '+testsAfter.length+' tests passed in their latest run after the change; failed: '+testsAfter.filter(function(c){return !c.ok;}).map(function(c){return c.name;}).join(', ')];}
+    else if(launchedBefore&&!launchedAfter&&reqAfter.length)res=['CHECKED THE OLD PROGRAM','warn','requests went to the program started before the change; it was not started again'];
+    else res=['CHECKED WITH NO TEST RESULT','info','checked with '+(reqAfter.length?'requests':'')+(reqAfter.length&&dbgAfter.length?' and ':'')+(dbgAfter.length?'the debugger':'')+', no test was run'];}
+  // The stage going on (live only): the newest step that belongs to one
+  var cur=null;if(!st.fin){for(var i=L.length-1;i>=0&&!cur;i--){var s=L[i];
+    if(akind(s)==='ed')cur=s.n<first&&cvIsTestFile(String(edArg(s,'file_path')||''))?'repro':'change';else{var c=cvCheck(Object.assign({},s,{end:s.end==null?0:s.end}),ijTests);
+      if(c)cur=s.n>first?'validate':c.k==='dbg'?'cause':'repro';else if(/^xdebug_|breakpoint/.test(s.tool||''))cur=s.n>first?'validate':'cause';}}}
+  return {E:E,CE:CE,files:files,checks:checks,before:before,after:after,sinceFirst:sinceFirst,first:first,last:last,res:res,cur:cur,
+    testsAfter:testsAfter,failedBefore:failedBefore,launchedBefore:launchedBefore,launchedAfter:launchedAfter,reqAfter:reqAfter,dbgAfter:dbgAfter,
+    running:L.filter(function(s){return !st.done(s);}).pop()||null};}
+var CV_COL={ok:'#15803d',bad:'#b91c1c',warn:'#b45309',info:'#475569'};   // white text on each, light and dark
+function cvLinks(list){return list.map(function(c){return fvStepLink(c.s?c.s.n:c.n);}).join(' ');}
+function cvLine(c){return esc(c.name)+' &#183; <b>'+esc(c.out||'')+'</b> '+fvStepLink(c.s.n);}
+// The agent's own verdict: the first lines under its "How to check" heading, marked AGENT
+function cvAgent(){var t=String(D&&D.conclusion||''),m=t.match(/^#{1,3}\s*(how to (check|verify)|verif)[^\n]*\n([\s\S]*?)(?=\n#{1,3}\s|(?![\s\S]))/im);
+  if(!m)return '';var x=m[3].replace(/```[\s\S]*?```/g,' ').split('\n').filter(function(l){return !/^\s*\|/.test(l);}).join(' ')
+    .replace(/[*_`#>]/g,'').replace(/\s+/g,' ').trim();
+  return x?(x.length>220?x.slice(0,220)+'…':x):'';}
+function cvResBox(v,st){var r=v.res,ag=cvAgent();
+  if(!v.CE.length)return '<div class="cvres" style="background:'+CV_COL.info+'"><b>'+(st.fin?'No code changed':'No code changed yet')+'</b><span>'+(st.fin?'debugging only':'the result appears once the agent changes code and checks it')+'</span></div>';
+  if(!st.fin&&v.cur==='validate')return '<div class="cvres glow" style="background:#1d4ed8"><b>Validating…</b><span>so far: '+esc(r[0])+' &#183; '+esc(r[2])+'</span></div>';
+  return '<div class="cvres" style="background:'+CV_COL[r[1]]+'"><b>'+esc(r[0])+(st.fin?'':' <small>so far</small>')+'</b><span>'+esc(r[2])+'</span>'
+    +(ag?'<span class="cvag">The agent says: “'+esc(ag)+'” <span class="tag agent">AGENT</span></span>':'')+'</div>';}
+function cvStage(key,num,title,sub,mark,lines,v,st,extra){var cls=v.cur===key?'cur':mark;
+  var mk={ok:'✓',warn:'!',bad:'!',todo:'○',cur:'●'}[cls]||'○';
+  return '<div class="cvstg '+cls+'"><div class="cvrail"><span class="cvm">'+mk+'</span><span class="cvrl"></span></div><div class="cvc"><div class="cvt">'+num+' &#183; '+title
+    +(sub?'<small>'+sub+'</small>':'')+'</div>'+((lines=lines.filter(function(l){return l;})).length?'<ul>'+lines.map(function(l){return '<li>'+l+'</li>';}).join('')+'</ul>':'')+(extra||'')+'</div></div>';}
+function ovHTML(st){var v=cvState(st);if(!v)return '';var A=esc(agT()),run=v.running,
+    runLine=run&&!st.fin?'<span class="cvnow"><span class="spin"></span>'+esc(run.title)+' '+fvStepLink(run.n)+'</span>':'';
+  var rep=v.before.filter(function(c){return c.k==='test'||c.k==='req';}),
+    repMark=!rep.length?'todo':rep.some(function(c){return c.k==='req'||!c.ok;})?'ok':'warn';
+  var cause=v.before.filter(function(c){return c.k==='dbg';}),pauses=cause.filter(function(c){return /^Paused/.test(c.name);}),vals=cause.length-pauses.length;
+  var causeLines=pauses.slice(0,4).map(cvLine);if(vals)causeLines.push(vals+' value'+(vals>1?'s':'')+' read in the debugger');
+  if(!cause.length&&v.CE.length)causeLines.push('No debugger use in this recording before the change');
+  var chLines=v.files.map(function(f){return '<b>'+esc(f.file)+'</b> '+(f.test?'TEST':'CODE')+' &#183; '+(f.net&&f.net.isNew?'new file':f.entries.length+' edit'+(f.entries.length>1?'s':''))
+    +(f.ops?' &#183; +'+f.add+' −'+f.del:'')+' '+cvLinks(f.entries);});
+  var bAfter=v.after.filter(function(c){return c.k==='build';}),
+    valLines=(bAfter.length?['Built after the change '+cvLinks(bAfter)]:[]).concat(v.sinceFirst.filter(function(c){return c.k!=='build'&&(c.k!=='dbg'||/^Paused/.test(c.name));})
+      .map(function(c){return (c.s.n<v.last?'<span class="cvold">before the last change:</span> ':'')+cvLine(c);}));
+  var r=v.res,box=cvResBox(v,st),det='<div class="cvmore"><a href="#" onclick="return avSet(null,\'cv\')">Details: Changes &amp; validation ›</a></div>';
+  var stages=cvStage('repro',1,'Reproduce','the problem seen before any change',repMark,rep.slice(0,6).map(cvLine).concat(v.cur==='repro'?[runLine]:[]),v,st)
+    +cvStage('cause',2,'Find the cause','the debugger',cause.length?'ok':'todo',causeLines.concat(v.cur==='cause'?[runLine]:[]),v,st)
+    +cvStage('change',3,'Change the code','what the '+A+' changed',v.E.length?'ok':'todo',v.E.length?chLines.concat(v.cur==='change'?[runLine]:[]):['No code changed'],v,st,v.E.length?det:'')
+    +(v.CE.length?cvStage('validate',4,'Validate','checks after the change',r[1]==='ok'?'ok':r[1]==='info'?'warn':r[1],
+        (valLines.length?valLines:['Nothing checked after the change']).concat(v.cur==='validate'?[runLine]:[]),v,st,det)
+      +(st.fin||v.cur!=='validate'?cvStage('result',5,'Result: '+esc(r[0]),'from the recorded test results',r[1]==='info'?'warn':r[1],[esc(r[2])],v,st)
+        :cvStage('result',5,'Result','after the checks','todo',[],v,st))
+      :cvStage('validate',4,'Validate','nothing to validate','todo',[],v,st));
+  return '<div class="phd"><b>Overview</b><span class="secsub">what happened to the problem, step by step, from the recording</span></div><div class="cvbody">'+box+stages+'</div>';}
+function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,A=esc(agT());
+  var chk=function(m,text){return '<li class="cvk '+m+'"><span class="cvkm">'+{ok:'✓',warn:'!',todo:'○'}[m]+'</span>'+text+'</li>';};
+  var testsB=v.before.filter(function(c){return c.k==='test';}),reqB=v.before.filter(function(c){return c.k==='req';}),
+    pausesB=v.before.filter(function(c){return c.k==='dbg';}),builds=v.after.filter(function(c){return c.k==='build';}),
+    keys={};reqB.forEach(function(c){keys[c.name]=1;});var again=v.reqAfter.filter(function(c){return keys[c.name];});
+  var list='<ul class="cvlist">'
+    +chk(testsB.some(function(c){return !c.ok;})||reqB.length?'ok':'todo','Problem reproduced before the change'+(testsB.length||reqB.length?': '+testsB.concat(reqB).slice(0,4).map(cvLine).join(' &#183; '):''))
+    +chk(pausesB.length?'ok':'todo','Cause seen in the debugger'+(pausesB.length?' '+cvLinks(pausesB.slice(0,6)):': not in this recording'))
+    +chk(testsB.some(function(c){return !c.ok;})?'ok':'todo','A test failed before the change'+(testsB.filter(function(c){return !c.ok;}).length?': '+testsB.filter(function(c){return !c.ok;}).map(cvLine).join(' &#183; '):''))
+    +chk('ok','Code changed: '+v.files.map(function(f){return esc(f.file);}).join(', ')+' '+cvLinks(v.E))
+    +chk(builds.length?'ok':'todo','Built after the last change'+(builds.length?' '+cvLinks(builds):''))
+    +chk(v.launchedAfter?'ok':v.launchedBefore?'warn':'todo',v.launchedAfter?'Program started again after the change '+cvLinks(v.after.filter(function(c){return c.k==='launch';}))
+      :v.launchedBefore?'The program started before the change was not started again':'No program started (none needed for tests)')
+    +chk(v.testsAfter.length?(v.testsAfter.every(function(c){return c.ok;})?'ok':'warn'):'todo','Tests after the last change'+(v.testsAfter.length?': '+v.testsAfter.map(cvLine).join(' &#183; '):': none'))
+    +chk(again.length?'ok':v.reqAfter.length?'ok':'todo',again.length?'The reported problem checked again: '+again.map(cvLine).join(' &#183; '):v.reqAfter.length?'Requests after the change: '+v.reqAfter.slice(0,4).map(cvLine).join(' &#183; '):'No request sent after the change')
+    +chk(v.dbgAfter.length?'ok':'todo','Debugger after the change'+(v.dbgAfter.length?' '+cvLinks(v.dbgAfter.slice(0,6)):': not used'))+'</ul>';
+  var files=v.files.map(function(f){var h='<div class="cvf"><div class="cvfh"><code>'+esc(f.file)+'</code> <span class="cvtag">'+(f.test?'TEST':'CODE')+'</span> by the '+A
+      +' &#183; '+(f.net&&f.net.isNew?'new file':f.entries.length+' edit'+(f.entries.length>1?'s':''))+(f.ops?' &#183; <span class="cvp">+'+f.add+'</span> <span class="cvm2">−'+f.del+'</span>':'')+' '+cvLinks(f.entries)+'</div>';
+    if(f.ops)return h+'<div class="cvnote">One net change: the file before the first edit compared with it after the last</div>'+cvHunks(f.ops)+'</div>';
+    return h+'<div class="fvmiss">The net change could not be worked out from the recording (an edit was cut or made another way); each change is in the Conclusion.</div></div>';}).join('');
+  // the same check before the change and after the last one, side by side, not judged
+  var pairs=[],bm={},am={};v.before.forEach(function(c){if(c.k!=='build'&&c.k!=='launch')bm[c.k+'|'+c.name]=c;});
+  v.after.forEach(function(c){if(c.k!=='build'&&c.k!=='launch')am[c.k+'|'+c.name]=c;});
+  Object.keys(bm).forEach(function(k){if(am[k])pairs.push([bm[k],am[k]]);});
+  var ba=pairs.length?'<table class="cvtab"><tr><th>Check</th><th>Before the change</th><th>After the last change</th><th></th></tr>'+pairs.map(function(p){var same=p[0].out===p[1].out;
+      return '<tr><td>'+esc(p[0].name)+'</td><td>'+esc(p[0].out)+' '+fvStepLink(p[0].s.n)+'</td><td>'+esc(p[1].out)+' '+fvStepLink(p[1].s.n)+'</td><td class="'+(same?'cvsame':'cvdiffers')+'">'+(same?'same':'differs')+'</td></tr>';}).join('')+'</table>'
+    :'<div class="fvmiss">No check was made both before the change and after it in this recording.</div>';
+  var every=v.sinceFirst.length?'<table class="cvtab"><tr><th>Step</th><th>Time</th><th>Kind</th><th>Check</th><th>Outcome</th></tr>'+v.sinceFirst.map(function(c){
+      return '<tr'+(c.s.n<v.last?' class="cvoldr"':'')+'><td>'+fvStepLink(c.s.n)+'</td><td>'+clk(c.s.start)+'</td><td>'+{test:'TEST',req:'REQUEST',dbg:'DEBUGGER',build:'BUILD',launch:'START'}[c.k]
+        +'</td><td>'+esc(c.name)+(c.s.n<v.last?' <span class="cvold">before the last change</span>':'')+'</td><td>'+esc(c.out)+'</td></tr>';}).join('')+'</table>'
+    :'<div class="fvmiss">Nothing was checked after the change.</div>';
+  return '<div class="phd"><b>Changes &amp; validation</b><span class="secsub">what the '+A+' changed and how the change was checked, from the recording</span></div><div class="cvbody">'
+    +cvResBox(v,st)+'<h3 class="cvh">1 &#183; How the change was validated</h3>'+list+'<h3 class="cvh">2 &#183; What changed</h3>'+files
+    +'<h3 class="cvh">3 &#183; The reported problem, before and after</h3>'+ba+'<h3 class="cvh">4 &#183; Every check after the change</h3>'+every+'</div>';}
 function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
     miss='<div class="fvmiss">The '+A+' didn&#39;t give one.</div>',has=function(x){return x!=null&&x.trim()!=='';},
     AG='<span class="tag agent">AGENT</span>',OB='<span class="tag obs">OBSERVED</span>',
@@ -1106,10 +1291,11 @@ function draw(T){
   var rl=refList();if(rl)document.getElementById('nowh').insertAdjacentHTML('beforeend',rl);
   if(n.rows)document.getElementById('nowh').insertAdjacentHTML('beforeend','<div class="lrows">'+n.rows.map(function(r){return '<span class="lk">'+esc(r[0])+'</span><span class="lv">'+esc(r[1])+'</span>';}).join('')+'</div>');
   var c=card(st),app=document.getElementById('app');
-  if(!document.getElementById('hd')){app.innerHTML='<div class="cl2"><div class="lcol"><div id="hd"></div><section class="part" id="dbg"><div class="phd" title="Click to fold or open. Click a step for its details; its N calls button shows or hides its calls" onclick="tlFolded=!tlFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Timeline</b><span class="secsub">what the agent asked and what the program did, step by step</span><span class="secsub tln" id="tln"></span><span class="tog" id="tlm"></span></div><div id="p2b"></div></section></div><div class="rcol"><div id="cc"></div><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh" title="Click to fold or open" onclick="lgFolded=!lgFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Call log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="event.stopPropagation();lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section></div></div>';}
+  if(!document.getElementById('hd')){app.innerHTML='<div class="cl2"><div class="lcol"><section class="part" id="ov"></section><div id="hd"></div><section class="part" id="dbg"><div class="phd" title="Click to fold or open. Click a step for its details; its N calls button shows or hides its calls" onclick="tlFolded=!tlFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Timeline</b><span class="secsub">what the agent asked and what the program did, step by step</span><span class="secsub tln" id="tln"></span><span class="tog" id="tlm"></span></div><div id="p2b"></div></section></div><div class="rcol"><div id="cc"></div><section class="part" id="cv"></section><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh" title="Click to fold or open" onclick="lgFolded=!lgFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Call log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="event.stopPropagation();lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section></div></div>';}
   document.getElementById('hd').innerHTML=headHTML();
   // 1 Dec 11:07 (Ayan): left = prompt, Agent details, Timeline; right = the Conclusion on top once it is there
   document.getElementById('cc').innerHTML=c.fin||'';
+  var ovE=document.getElementById('ov'),cvE=document.getElementById('cv');if(ovE)ovE.innerHTML=ovHTML(st);if(cvE)cvE.innerHTML=cvHTML(st);
   // part 1
   var lg=calllog(st,c.det),R=rows(st);
   document.getElementById('ad').classList.toggle('folded',p1Folded);
@@ -1317,8 +1503,12 @@ setInterval(function(){if(M&&M.live&&D&&D.finish==null&&!RPL.on&&!document.hidde
 // for IntelliJ). "Tabs": one part of the page at a time, full width, like IntelliJ's Profiler; "One page": the page as
 // before. Nothing is drawn twice: the tabs only choose which of the page's parts is shown (CSS classes on the body),
 // and open that part if it was folded. The choice and the tab are remembered in this browser when it allows it.
-var AV_TABS=[['tl','Timeline'],['ad','Communication and call log'],['rs','Runtime sequence'],['pr','Prompt'],
-  ['cc','Conclusion'],['ag','Agent details']];
+var AV_TABS=[['ov','Overview'],['tl','Timeline'],['ad','Communication and call log'],['rs','Runtime sequence'],['pr','Prompt'],
+  ['cc','Conclusion'],['cv','Changes &amp; validation'],['ag','Agent details']];
+// REC-154: Overview only for IntelliJ recordings; Changes & validation only once the agent changed code. REC-157 (Ayan,
+// 7 Dec 17:10): in IntelliJ recordings Agent details is part of the Overview (under the stages), not a tab of its own.
+function avShown(t){if(t==='ov')return isIJ();if(t==='cv')return isIJ()&&!!(D&&D.steps&&edEntries(D.steps).length);
+  if(t==='ag')return !isIJ();return true;}
 var avOn=false,avTab='tl';  // One page is the default; Tabs is the second view
 // Agent Debug Recorder for IntelliJ (Ayan, 1 Dec 21:35; report/ORIGIN.md): a recording made by watching IntelliJ
 // (mode RECORDED) opens in Tabs until you choose a view yourself. avChosen: a view was chosen for this investigation.
@@ -1326,7 +1516,7 @@ var avOn=false,avTab='tl';  // One page is the default; Tabs is the second view
 // Timeline, so a new run never starts on an empty Conclusion. Until v0.3-35 the view and tab were kept in localStorage.
 var avChosen=false;
 function avOpen(){if(!avOn)return;
-  if(avTab==='rs')rsFolded=false;if(avTab==='ad'){p1Folded=false;lgFolded=false;}if(avTab==='ag')agFolded=false;
+  if(avTab==='rs')rsFolded=false;if(avTab==='ad'){p1Folded=false;lgFolded=false;}if(avTab==='ag'||avTab==='ov')agFolded=false;
   if(avTab==='pr')promptAll=true;if(avTab==='cc')finOpen=true;if(avTab==='tl')tlFolded=false;}
 // Each tab keeps its place while the page is open (v0.3-39a, Ayan 3 Dec 11:23: back on Timeline it started at the top).
 // Live with Follow on, Timeline comes back at the newest row if you left it at the bottom (or never scrolled it); a
@@ -1351,7 +1541,7 @@ function avBar(){var top=document.getElementById('top');if(!top)return;
   if(!b){b=document.createElement('nav');b.id='avbar';top.parentNode.insertBefore(b,top.nextSibling);}
   document.documentElement.style.setProperty('--avtop',top.offsetHeight+'px');
   var n={tl:D?D.steps.length:0};
-  b.innerHTML='<div class="avtabs">'+(avOn?AV_TABS.map(function(t){return '<button class="avt'+(t[0]===avTab?' on':'')
+  b.innerHTML='<div class="avtabs">'+(avOn?AV_TABS.filter(function(t){return avShown(t[0]);}).map(function(t){return '<button class="avt'+(t[0]===avTab?' on':'')
       +'" onclick="return avSet(null,\''+t[0]+'\')">'+t[1]+(n[t[0]]?'<span class="avn">'+n[t[0]]+'</span>':'')+'</button>';}).join('')
       :'<span class="avlbl">One page</span>')+'</div>'
     +'<div class="avsw" title="How the investigation is shown"><button class="'+(avOn?'':'on')+'" onclick="return avSet(\'page\')">One page</button>'
