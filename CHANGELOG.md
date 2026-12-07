@@ -52,14 +52,12 @@
 - Set Up has a "Keep the agent's context small" checkbox, off by default. Ticked, it turns off the claude.ai
   connectors, Claude Code's built-in skills and the user's other skills in this project only (three documented
   settings in `.claude/settings.local.json`), keeps `intellij-debugging` on, and keeps any skill ticked to keep. Only
-  what Set Up wrote is taken out again. Check Setup has an "Agent context" line for it. In the demo project these took
-  about 24k of the 52.7k tokens every model call carried before any work.
+  what Set Up wrote is taken out again. Check Setup has an "Agent context" line for it. Every model call then carries
+  fewer tokens (in our demo project, about 37k instead of 53k before any work).
 - Agent details says whether the agent loaded the debugging skill (`intellij-debugging`), another debugging skill
   instead, or none; the hooks now also match Claude Code's Skill tool, so Set Up offers to update the hooks.
 - Set Up's texts are shorter (intro, tokens hint, the two waits, the last line); Remove says it takes out what the
   recorder added.
-- The debugging skill no longer says not to pipe a test command: the agent then wrote the output to a file and read
-  the test reports in extra calls. It now says to keep the output short.
 - Timeline: a wait loop written as a list (`for i in 1 2 … 12`) gets its count, and requests after the loop are named
   ("…, then 2 more requests").
 - Check Agent Recording Setup (Claude Code) has a first line for IntelliJ IDEA's tools: whether Claude Code reaches
@@ -70,9 +68,9 @@
   ("Shell: wait until localhost:8081 answers (up to 20 checks)") instead of the first 90 characters of the command,
   which stays in the step's arguments.
 - The debugging skill: run tests in the shell with the build tool (its wrapper when the project has one), one command
-  that waits until the tests finish, nothing chained or piped after it, no `sleep` loop; through IntelliJ IDEA only
-  when the user asks. In a Haiku trial, test runs through IntelliJ IDEA returned before the tests finished, the agent
-  then read IntelliJ IDEA's run logs about 14 times, and the run cost five times as much as with Maven in the shell.
+  that waits until the tests finish, with its output kept short, and no `sleep` loop; through IntelliJ IDEA only when
+  the user asks (test runs through IntelliJ IDEA could return before the tests finished, and the agent then kept
+  reading IntelliJ IDEA's run logs, which cost several times as much).
 - Overview, Validate: the checks after a change are grouped (Build, Tests, Program and requests, Debugger), each with a
   mark for its outcome (✓ passed, ✗ failed, ! passes alone but fails in the whole suite, a spinner while it runs);
   repeated pauses on one line. An IntelliJ test run going on shows test by test: the test running now, each test that
@@ -99,7 +97,7 @@
   the test run reported them, and write temporary files to the system's temporary folder, not next to the project.
 - Refused calls: "project not recognized" instead of "missing projectPath" (IntelliJ also refuses a path it cannot
   match, for example one given in quotes).
-- The debugging skill, from the Sonnet and Haiku runs of 7 December: between readiness checks the agent pauses with
+- The debugging skill: between readiness checks the agent pauses with
   the shell's own `sleep` (or `Start-Sleep`), not with Python or another language that may not be installed; it is
   told the arguments of the tools it uses most (start debugging, set breakpoint, resume and step), and to correct a
   refused call from IntelliJ's error message; on a resume after which it expects no further pause it passes a short

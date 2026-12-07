@@ -97,12 +97,26 @@ final class ClaudeSetupDialog extends DialogWrapper {
         JBCheckBox ours = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.lean.ours", LeanContext.OURS), true);
         ours.setEnabled(false);
         leanPanel.add(ours);
+        String group = null;
         for (LeanContext.Skill skill : preview.skills()) {
+            if (!skill.where().equals(group)) {   // fix21-2: grouped as in the mockup (yours, claude.ai, this project)
+                group = skill.where();
+                JBLabel head = new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.lean.group." + group.replace(".", "")));
+                head.setComponentStyle(UIUtil.ComponentStyle.SMALL);
+                head.setForeground(UIUtil.getContextHelpForeground());
+                head.setBorder(JBUI.Borders.emptyTop(4));
+                leanPanel.add(head);
+            }
             JBCheckBox box = new JBCheckBox(skill.name(), kept.stream().anyMatch(k -> k.equalsIgnoreCase(skill.name())));
             box.addActionListener(e -> refresh());
             keepSkills.add(box);
             leanPanel.add(box);
         }
+        JBLabel builtInHead = new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.lean.group.builtin"));
+        builtInHead.setComponentStyle(UIUtil.ComponentStyle.SMALL);
+        builtInHead.setForeground(UIUtil.getContextHelpForeground());
+        builtInHead.setBorder(JBUI.Borders.emptyTop(4));
+        leanPanel.add(builtInHead);
         leanPanel.add(keepBuiltIn);
         lean.addActionListener(e -> {
             refresh();
@@ -144,6 +158,8 @@ final class ClaudeSetupDialog extends DialogWrapper {
         lastHookText = lastHook == null ? AgentDebugRecorderBundle.message("setup.dialog.last.hook.none")
                 : AgentDebugRecorderBundle.message("setup.dialog.last.hook.at", TIME.format(lastHook));
         changesPane.setVisible(PropertiesComponent.getInstance().getBoolean(EXACT_OPEN, false));
+        // fix21-2: Exact changes keeps its height when the dialog is tall (it showed as a thin line)
+        changesPane.setMinimumSize(new java.awt.Dimension(JBUI.scale(300), JBUI.scale(110)));
         refresh();
         init();
         initValidation();
@@ -163,7 +179,10 @@ final class ClaudeSetupDialog extends DialogWrapper {
         leanScroll.setBorder(JBUI.Borders.empty());
         leanScroll.setOpaque(false);
         leanScroll.getViewport().setOpaque(false);
-        leanScroll.setPreferredSize(new java.awt.Dimension(JBUI.scale(420), JBUI.scale(Math.min(220, 24 * (keepSkills.size() + 3)))));
+        // fix21-2 (Ayan's screenshot 01:55: the list had no height): a fixed height, about six rows, its own scroll bar
+        java.awt.Dimension listSize = new java.awt.Dimension(JBUI.scale(460), JBUI.scale(Math.min(150, 24 * (keepSkills.size() + 4))));
+        leanScroll.setPreferredSize(listSize);
+        leanScroll.setMinimumSize(listSize);
         leanScroll.setVisible(lean.isSelected());
         lean.addActionListener(e -> {
             leanScroll.setVisible(lean.isSelected());
@@ -178,7 +197,7 @@ final class ClaudeSetupDialog extends DialogWrapper {
         will.setBorder(JBUI.Borders.emptyTop(8));
         JBLabel then = wrapped(AgentDebugRecorderBundle.message("setup.dialog.then"), true);
         then.setBorder(JBUI.Borders.emptyTop(6));
-        return FormBuilder.createFormBuilder()
+        JPanel form = FormBuilder.createFormBuilder()
                 .addComponent(intro)
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.folder"),
                         new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.folder.value", preview.root().toString())))
@@ -205,6 +224,24 @@ final class ClaudeSetupDialog extends DialogWrapper {
                 .addComponent(changesPane)
                 .addComponent(then)
                 .getPanel();
+        // fix21-3 (Ayan's screenshot 02:04, a screen about 720 px high): the dialog was taller than the screen, so
+        // Exact changes and the Keep list were squeezed to a line. The whole form scrolls instead, at most 85% of
+        // the screen's height, and nothing in it is squeezed.
+        JBScrollPane scroll = new JBScrollPane(form, JBScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JBScrollPane.HORIZONTAL_SCROLLBAR_NEVER) {
+            @Override
+            public java.awt.Dimension getPreferredSize() {
+                java.awt.Dimension inner = form.getPreferredSize();
+                java.awt.GraphicsConfiguration gc = getGraphicsConfiguration();
+                int screen = gc != null ? gc.getBounds().height
+                        : java.awt.Toolkit.getDefaultToolkit().getScreenSize().height;
+                int max = (int) (screen * 0.85) - JBUI.scale(120);   // room for the title and the buttons
+                int width = inner.width + getVerticalScrollBar().getPreferredSize().width;
+                return new java.awt.Dimension(width, Math.min(inner.height, Math.max(JBUI.scale(300), max)));
+            }
+        };
+        scroll.setBorder(JBUI.Borders.empty());
+        scroll.getVerticalScrollBar().setUnitIncrement(JBUI.scale(16));
+        return scroll;
     }
 
     @Override

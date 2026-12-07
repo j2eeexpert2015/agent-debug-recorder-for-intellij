@@ -77,7 +77,7 @@ class LeanContextTest {
     }
 
     @Test
-    @DisplayName("SET-37: the skills found: the user's and the project's skill folders, the name from SKILL.md, ours and hidden folders left out")
+    @DisplayName("SET-37: the skills found: the user's skills, the claude.ai skills (synced/<account>/) and the project's, the name from SKILL.md, ours and hidden folders left out")
     void findsSkills(@TempDir Path dir) throws Exception {
         Path user = dir.resolve("user");
         Path project = dir.resolve("project");
@@ -87,8 +87,12 @@ class LeanContextTest {
         write(user.resolve("eclipse").resolve("SKILL.md"), "---\nname: \"eclipse-debugger\"\n---\n");
         write(project.resolve("intellij-debugging").resolve("SKILL.md"), "---\nname: intellij-debugging\n---\n");
         write(project.resolve("team").resolve("SKILL.md"), "---\nname: team-review\n---\n");
+        // fix21-2: claude.ai skills are in synced/<account>/<skill>/ (Ayan's machine, 8 Dec)
+        write(user.resolve("synced").resolve("a1_b2").resolve("course-video-script").resolve("SKILL.md"), "---\nname: course-video-script\n---\n");
+        write(user.resolve("synced").resolve("a1_b2").resolve("pptx").resolve("SKILL.md"), "---\nname: pptx\n---\n");
         assertEquals(List.of(new LeanContext.Skill("docx", "user"), new LeanContext.Skill("eclipse-debugger", "user"),
-                        new LeanContext.Skill("folder-name", "user"), new LeanContext.Skill("team-review", "project")),
+                        new LeanContext.Skill("folder-name", "user"), new LeanContext.Skill("course-video-script", "claude.ai"),
+                        new LeanContext.Skill("pptx", "claude.ai"), new LeanContext.Skill("team-review", "project")),
                 LeanContext.find(user, project));
         assertEquals(List.of(), LeanContext.find(dir.resolve("none"), dir.resolve("none2")));
     }

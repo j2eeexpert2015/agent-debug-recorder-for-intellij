@@ -1285,12 +1285,17 @@ function refList(){if(!refOpen||!M||!M.refusals||!M.refusals.length||!D||!D.step
     +M.refusals.map(function(f){var s=D.steps[f.n-1],nx=D.steps[f.n];
       return '<div class="refr">'+fvStepLink(f.n)+' <span class="reft">'+esc(s?s.title:'')+'</span> &#183; <b>'+esc(f.cause)+'</b>: '+esc(f.meaning)
         +(nx?' <span class="refn">Next: '+fvStepLink(nx.n)+' '+esc(nx.title)+'</span>':'')+'</div>';}).join('')+'</div>';}
-// REC-179 (Ayan 8 Dec 01:22): whether the agent loaded the debugging skill, from its Skill tool calls (OBSERVED):
-// intellij-debugging, another debugging skill instead, or none by the end of the run
+// REC-179 (Ayan 8 Dec 01:22): whether the agent loaded the debugging skill, from its Skill tool calls (OBSERVED).
+// fix21-4 (Ayan 02:07): IntelliJ's own ij-debugger skill (router mode) is fine next to ours, not "instead":
+// "intellij-debugging", "intellij-debugging · also ij-debugger", "Only ij-debugger: not the recorder's rules";
+// another IDE's debugging skill (eclipse-debugger) is "instead"; none by the end of the run is "Not loaded".
 function skillLine(){if(!isIJ()||!D||!D.steps)return '';
   var used=D.steps.filter(function(s){return s.tool==='Skill';}).map(function(s){return {n:s.n,name:String(fvArg(s,'skill')||s.title.replace(/^Load skill /,'')).trim()};});
-  var ours=used.filter(function(u){return /(^|:)intellij-debugging$/i.test(u.name);})[0],other=used.filter(function(u){return /debug/i.test(u.name);})[0],v;
-  if(ours)v='<span class="sko">&#10003;</span> intellij-debugging '+fvStepLink(ours.n);
+  var pick=function(re){return used.filter(function(u){return re.test(u.name);})[0];};
+  var ours=pick(/(^|:)intellij-debugging$/i),ij=pick(/(^|:)ij-debugger$/i),
+      other=used.filter(function(u){return /debug/i.test(u.name)&&!/(^|:)(intellij-debugging|ij-debugger)$/i.test(u.name);})[0],v;
+  if(ours)v='<span class="sko">&#10003;</span> intellij-debugging '+fvStepLink(ours.n)+(ij?' &#183; also ij-debugger '+fvStepLink(ij.n):'');
+  else if(ij)v='<span class="skw">!</span> Only ij-debugger: not the recorder&#39;s rules '+fvStepLink(ij.n);
   else if(other)v='<span class="skw">!</span> '+esc(other.name)+' instead '+fvStepLink(other.n);
   else if(D.finish!=null)v='<span class="skw">!</span> Not loaded';
   else return '';

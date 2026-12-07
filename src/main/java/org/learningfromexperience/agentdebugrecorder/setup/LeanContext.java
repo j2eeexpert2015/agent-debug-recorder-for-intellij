@@ -39,7 +39,10 @@ public final class LeanContext {
     /** How the dialog's Exact changes name these lines. */
     public static final String PREFIX = "Agent context (settings.local.json): ";
 
-    /** A skill found on this machine, and where: {@code user} (~/.claude/skills, claude.ai skills included) or {@code project}. */
+    /**
+     * A skill found on this machine, and where: {@code user} (~/.claude/skills), {@code claude.ai} (synced from the
+     * user's claude.ai account, in ~/.claude/skills/synced/&lt;account&gt;/; seen 8 Dec on Ayan's machine) or {@code project}.
+     */
     public record Skill(@NotNull String name, @NotNull String where) {
     }
 
@@ -84,6 +87,7 @@ public final class LeanContext {
     /** The skills Claude Code would load from the user's and the project's skill folders, without ours. Off the UI thread. */
     public static @NotNull List<Skill> find(@NotNull Path userSkills, @NotNull Path projectSkills) {
         List<Skill> found = new ArrayList<>();
+        List<Skill> synced = new ArrayList<>();
         Set<String> seen = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (Object[] place : new Object[][]{{userSkills, "user"}, {projectSkills, "project"}}) {
             Path dir = (Path) place[0];
@@ -92,7 +96,12 @@ public final class LeanContext {
             try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
                 for (Path entry : entries) {
                     String folder = entry.getFileName().toString();
-                    if (folder.startsWith(".") || !Files.isRegularFile(entry.resolve("SKILL.md"))) continue;   // .trash and the like
+                    if (folder.startsWith(".")) continue;   // .trash and the like
+                    if (place[1].equals("user") && folder.equals("synced") && !Files.isRegularFile(entry.resolve("SKILL.md"))) {
+                        synced.addAll(syncedSkills(entry, seen));
+                        continue;
+                    }
+                    if (!Files.isRegularFile(entry.resolve("SKILL.md"))) continue;
                     String name = name(entry.resolve("SKILL.md"), folder);
                     if (name.equalsIgnoreCase(OURS) || !seen.add(name)) continue;
                     here.add(new Skill(name, (String) place[1]));
@@ -102,8 +111,35 @@ public final class LeanContext {
             }
             here.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
             found.addAll(here);
+            if (!synced.isEmpty()) {
+                synced.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
+                found.addAll(synced);
+                synced.clear();
+            }
         }
         return List.copyOf(found);
+    }
+
+    /** The claude.ai skills in {@code synced/<account>/<skill>/SKILL.md}. */
+    private static List<Skill> syncedSkills(Path synced, Set<String> seen) {
+        List<Skill> skills = new ArrayList<>();
+        try (DirectoryStream<Path> accounts = Files.newDirectoryStream(synced)) {
+            for (Path account : accounts) {
+                if (!Files.isDirectory(account) || account.getFileName().toString().startsWith(".")) continue;
+                try (DirectoryStream<Path> entries = Files.newDirectoryStream(account)) {
+                    for (Path entry : entries) {
+                        String folder = entry.getFileName().toString();
+                        if (folder.startsWith(".") || !Files.isRegularFile(entry.resolve("SKILL.md"))) continue;
+                        String name = name(entry.resolve("SKILL.md"), folder);
+                        if (name.equalsIgnoreCase(OURS) || !seen.add(name)) continue;
+                        skills.add(new Skill(name, "claude.ai"));
+                    }
+                }
+            }
+        } catch (IOException e) {
+            // a folder that can't be listed adds nothing
+        }
+        return skills;
     }
 
     /** {@code ~/.claude/skills}, or {@code $CLAUDE_CONFIG_DIR/skills} when Claude Code's config folder is moved. */

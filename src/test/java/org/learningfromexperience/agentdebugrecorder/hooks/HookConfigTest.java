@@ -48,7 +48,7 @@ class HookConfigTest {
     }
 
     @Test
-    @DisplayName("SET-19: the matcher takes IntelliJ's MCP server's tools (decided 1 Dec 2026), Claude's shell tool (2 Dec 2026) and, since REC-114, PowerShell, Monitor, Read, Grep, Glob and LSP, and, since REC-111, Edit, Write, MultiEdit and NotebookEdit")
+    @DisplayName("SET-19: the matcher takes IntelliJ's MCP server's tools (decided 1 Dec 2026), Claude's shell tool (2 Dec 2026) and, since REC-114, PowerShell, Monitor, Read, Grep, Glob and LSP, and, since REC-111, Edit, Write, MultiEdit and NotebookEdit, and, since REC-179, Skill")
     void matcherTakesOnlyTheChosenServer() {
         Pattern matcher = Pattern.compile(HookConfig.toolMatcher("idea"));
         assertTrue(matcher.matcher("mcp__idea__xdebug_set_breakpoint").find());
@@ -61,7 +61,9 @@ class HookConfigTest {
         for (String edit : List.of("Edit", "Write", "MultiEdit", "NotebookEdit"))
             assertTrue(matcher.matcher(edit).find(), edit + " (REC-111: the agent's code changes)");
         assertFalse(matcher.matcher("Editor").find(), "only the editing tools themselves");
-        for (String not : List.of("WebFetch","WebSearch", "Agent", "Skill", "TaskCreate", "ReadMcpResourceTool"))
+        assertTrue(matcher.matcher("Skill").find(), "Skill (REC-179: whether the debugging skill was loaded)");
+        assertFalse(matcher.matcher("Skills").find(), "only the Skill tool itself");
+        for (String not : List.of("WebFetch","WebSearch", "Agent", "TaskCreate", "ReadMcpResourceTool"))
             assertFalse(matcher.matcher(not).find(), not + " is not recorded");
         assertFalse(matcher.matcher("BashOutput").find(), "only the shell tool itself");
         assertFalse(matcher.matcher("MyBash").find());
