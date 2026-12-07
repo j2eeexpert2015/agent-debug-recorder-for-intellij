@@ -161,7 +161,7 @@ function fresh(st,i){return i===st.seen.length-1&&st.idle<GLOW_MS;}
 // REC-114 (Ayan, 5 Dec 2026): PowerShell and Monitor commands too ("PowerShell: ...", "Monitor: ..."), and the agent's
 // other own tools (Read, Grep, Glob, LSP; the names Claude Code gives them, as in HookConfig.AGENT_TOOLS): its own work
 // outside the debugger, never an MCP message.
-var OWN_TOOLS=/^(Bash|PowerShell|Monitor|Read|Grep|Glob|LSP|Edit|Write|MultiEdit|NotebookEdit)$/;
+var OWN_TOOLS=/^(Bash|PowerShell|Monitor|Read|Grep|Glob|LSP|Edit|Write|MultiEdit|NotebookEdit|Skill)$/;   // REC-179: Skill
 function isShell(s){return /^(Shell|PowerShell|Monitor)(: | command$)/.test(s.title);}
 function isLocal(s){return !!s&&(isShell(s)||OWN_TOOLS.test(s.tool||''));}
 // REC-115 (Ayan, 5 Dec 2026): who did what, for IntelliJ recordings. A kind per step, shown as a coloured left bar and a
@@ -1285,8 +1285,18 @@ function refList(){if(!refOpen||!M||!M.refusals||!M.refusals.length||!D||!D.step
     +M.refusals.map(function(f){var s=D.steps[f.n-1],nx=D.steps[f.n];
       return '<div class="refr">'+fvStepLink(f.n)+' <span class="reft">'+esc(s?s.title:'')+'</span> &#183; <b>'+esc(f.cause)+'</b>: '+esc(f.meaning)
         +(nx?' <span class="refn">Next: '+fvStepLink(nx.n)+' '+esc(nx.title)+'</span>':'')+'</div>';}).join('')+'</div>';}
+// REC-179 (Ayan 8 Dec 01:22): whether the agent loaded the debugging skill, from its Skill tool calls (OBSERVED):
+// intellij-debugging, another debugging skill instead, or none by the end of the run
+function skillLine(){if(!isIJ()||!D||!D.steps)return '';
+  var used=D.steps.filter(function(s){return s.tool==='Skill';}).map(function(s){return {n:s.n,name:String(fvArg(s,'skill')||s.title.replace(/^Load skill /,'')).trim()};});
+  var ours=used.filter(function(u){return /(^|:)intellij-debugging$/i.test(u.name);})[0],other=used.filter(function(u){return /debug/i.test(u.name);})[0],v;
+  if(ours)v='<span class="sko">&#10003;</span> intellij-debugging '+fvStepLink(ours.n);
+  else if(other)v='<span class="skw">!</span> '+esc(other.name)+' instead '+fvStepLink(other.n);
+  else if(D.finish!=null)v='<span class="skw">!</span> Not loaded';
+  else return '';
+  return '<div class="arec"><span class="tag obs">OBSERVED</span> <b>Debugging skill:</b> '+v+'</div>';}
 function recordedLines(){if(!M)return '';
-  return (M.mcpMode?'<div class="arec"><span class="tag obs">OBSERVED</span> <b>IntelliJ MCP:</b> '+esc(M.mcpMode)+' &#183; '+M.mcpRouter+' call'+(M.mcpRouter===1?'':'s')+' through execute_tool (router), '+M.mcpDirect+' direct &#183; first at step '+M.mcpFirstStep+'</div>':'')
+  return skillLine()+(M.mcpMode?'<div class="arec"><span class="tag obs">OBSERVED</span> <b>IntelliJ MCP:</b> '+esc(M.mcpMode)+' &#183; '+M.mcpRouter+' call'+(M.mcpRouter===1?'':'s')+' through execute_tool (router), '+M.mcpDirect+' direct &#183; first at step '+M.mcpFirstStep+'</div>':'')
     +(M.refusedCount&&!(isIJ()&&M.usage&&M.usage.calls)?'<div class="arec"><span class="tag obs">OBSERVED</span> <b>Refused calls:</b> '+esc(M.refusedCauses||String(M.refusedCount))+'</div>':'');}
 function agentDetails(a){var v=[a.name?a.name+(a.ver?' '+a.ver:''):'',D.agent.model||'',D.agent.skill||'',D.agent.effort?'effort '+D.agent.effort:''].filter(function(x){return x;});
   // REC-162 (Ayan, 7 Dec 18:45): tokens and cost in the same box as the agent's details; the cost also in the folded line

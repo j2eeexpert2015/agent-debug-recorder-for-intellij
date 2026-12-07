@@ -985,7 +985,7 @@ tr.fvflash td{background:color-mix(in srgb,var(--accent) 25%,transparent)!import
 .refl{margin:4px 0 2px;padding:6px 12px;border:1px solid #d97706;border-radius:6px;font-size:var(--f-small);color:var(--text)}
 .refl .refh{font-weight:600;margin-bottom:4px}.refl .refs{font-weight:400;color:var(--muted);margin-left:6px}
 .refl .refr{margin:2px 0;overflow-wrap:anywhere}.refl .reft{font-family:var(--mono)}.refl .refn{color:var(--muted);margin-left:6px}
-.arec{margin:4px 0 0;font-size:var(--f-small);color:var(--muted)}.arec b{color:var(--text)}
+.arec{margin:4px 0 0;font-size:var(--f-small);color:var(--muted)}.arec b{color:var(--text)}.arec .sko{color:var(--ok);font-weight:700}.arec .skw{color:var(--warn);font-weight:700}
 /* REC-144: the time each value was read, and how long the pause lasted */
 .tlchk .cat{opacity:.6;font-family:var(--mono);white-space:nowrap}
 .tlchk .tlchw{font-weight:400;opacity:.75}

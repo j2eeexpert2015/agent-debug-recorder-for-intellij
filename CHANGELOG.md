@@ -49,6 +49,26 @@
 - Overview: the stages never go backwards. A regression test the agent writes and runs after the debugger found the
   cause, before the change, is shown under Change the code ("Wrote the regression test … first, to see it fail before
   the change"), not under Reproduce; Reproduce is done when the problem was seen in that test or reached in the debugger.
+- Set Up has a "Keep the agent's context small" checkbox, off by default. Ticked, it turns off the claude.ai
+  connectors, Claude Code's built-in skills and the user's other skills in this project only (three documented
+  settings in `.claude/settings.local.json`), keeps `intellij-debugging` on, and keeps any skill ticked to keep. Only
+  what Set Up wrote is taken out again. Check Setup has an "Agent context" line for it. In the demo project these took
+  about 24k of the 52.7k tokens every model call carried before any work.
+- Agent details says whether the agent loaded the debugging skill (`intellij-debugging`), another debugging skill
+  instead, or none; the hooks now also match Claude Code's Skill tool, so Set Up offers to update the hooks.
+- Set Up's texts are shorter (intro, tokens hint, the two waits, the last line); Remove says it takes out what the
+  recorder added.
+- The debugging skill no longer says not to pipe a test command: the agent then wrote the output to a file and read
+  the test reports in extra calls. It now says to keep the output short.
+- Timeline: a wait loop written as a list (`for i in 1 2 … 12`) gets its count, and requests after the loop are named
+  ("…, then 2 more requests").
+- Check Agent Recording Setup (Claude Code) has a first line for IntelliJ IDEA's tools: whether Claude Code reaches
+  IntelliJ IDEA's MCP server from this project (it runs `claude mcp get` for that one server; connected, unreachable
+  with Claude Code's reason, no such server, sign-in or approval needed). Unreachable or missing is a problem with its
+  own verdict, "The agent can't use IntelliJ IDEA's tools in this project".
+- Timeline: a loop that asks a web address until it answers, with a pause between tries, is titled by what it does
+  ("Shell: wait until localhost:8081 answers (up to 20 checks)") instead of the first 90 characters of the command,
+  which stays in the step's arguments.
 - The debugging skill: run tests in the shell with the build tool (its wrapper when the project has one), one command
   that waits until the tests finish, nothing chained or piped after it, no `sleep` loop; through IntelliJ IDEA only
   when the user asks. In a Haiku trial, test runs through IntelliJ IDEA returned before the tests finished, the agent

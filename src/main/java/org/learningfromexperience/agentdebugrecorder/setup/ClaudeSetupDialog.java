@@ -70,6 +70,12 @@ final class ClaudeSetupDialog extends DialogWrapper {
     private final JBCheckBox showTokens = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.tokens"));
     private final @Nullable TelemetrySettings.State telemetry;
     private JBLabel intro;
+    /** REC-179: "Keep the agent's context small", its skill list and what Set Up wrote before. */
+    private final JBCheckBox lean = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.lean"));
+    private final JBCheckBox keepBuiltIn = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.lean.builtin"));
+    private final List<JBCheckBox> keepSkills = new ArrayList<>();
+    private final JPanel leanPanel = new JPanel();
+    private final LeanContext.Prior prior;
 
     ClaudeSetupDialog(@NotNull Project project, @NotNull ClaudeSetupService.Preview preview, @NotNull String serverName,
                       @Nullable Instant lastHook, @Nullable TelemetrySettings.State telemetry) {
@@ -81,6 +87,28 @@ final class ClaudeSetupDialog extends DialogWrapper {
         showTokens.setEnabled(available);
         showTokens.addActionListener(e -> refresh());
         ClaudeSetupState saved = ClaudeSetupState.getInstance(project);
+        this.prior = saved.leanPrior();
+        lean.setSelected(saved.leanContext());
+        keepBuiltIn.setSelected(saved.leanKeepBuiltIn());
+        List<String> kept = saved.leanKept();
+        leanPanel.setLayout(new BoxLayout(leanPanel, BoxLayout.Y_AXIS));
+        leanPanel.setOpaque(false);
+        leanPanel.setBorder(JBUI.Borders.emptyLeft(24));
+        JBCheckBox ours = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.lean.ours", LeanContext.OURS), true);
+        ours.setEnabled(false);
+        leanPanel.add(ours);
+        for (LeanContext.Skill skill : preview.skills()) {
+            JBCheckBox box = new JBCheckBox(skill.name(), kept.stream().anyMatch(k -> k.equalsIgnoreCase(skill.name())));
+            box.addActionListener(e -> refresh());
+            keepSkills.add(box);
+            leanPanel.add(box);
+        }
+        leanPanel.add(keepBuiltIn);
+        lean.addActionListener(e -> {
+            refresh();
+            pack();
+        });
+        keepBuiltIn.addActionListener(e -> refresh());
         this.buildFirst = saved.buildFirst();
         installSkill.setSelected(saved.installSkill());
         minutes.setNumber(saved.launchWaitMinutes());
@@ -125,7 +153,22 @@ final class ClaudeSetupDialog extends DialogWrapper {
     protected @Nullable JComponent createCenterPanel() {
         JBLabel serverHint = new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.server.hint"));
         serverHint.setComponentStyle(UIUtil.ComponentStyle.SMALL);
-        intro = wrapped(AgentDebugRecorderBundle.message(showTokens.isSelected() ? "setup.dialog.intro.tokens" : "setup.dialog.intro"), false);
+        intro = wrapped(AgentDebugRecorderBundle.message("setup.dialog.intro"), false);
+        JBLabel leanHint = wrapped(AgentDebugRecorderBundle.message("setup.dialog.lean.hint"), true);
+        leanHint.setBorder(JBUI.Borders.emptyLeft(24));
+        JBLabel keepLabel = wrapped(AgentDebugRecorderBundle.message("setup.dialog.lean.keep"), true);
+        keepLabel.setBorder(JBUI.Borders.emptyTop(4));
+        leanPanel.add(keepLabel, 0);
+        JBScrollPane leanScroll = new JBScrollPane(leanPanel);
+        leanScroll.setBorder(JBUI.Borders.empty());
+        leanScroll.setOpaque(false);
+        leanScroll.getViewport().setOpaque(false);
+        leanScroll.setPreferredSize(new java.awt.Dimension(JBUI.scale(420), JBUI.scale(Math.min(220, 24 * (keepSkills.size() + 3)))));
+        leanScroll.setVisible(lean.isSelected());
+        lean.addActionListener(e -> {
+            leanScroll.setVisible(lean.isSelected());
+            pack();
+        });
         JBLabel tokensHint = wrapped(telemetry != null && telemetry.unavailable() != null
                 ? AgentDebugRecorderBundle.message("setup.dialog.tokens.unavailable", telemetry.unavailable())
                 : AgentDebugRecorderBundle.message("setup.dialog.tokens.hint"), true);
@@ -144,6 +187,9 @@ final class ClaudeSetupDialog extends DialogWrapper {
                 .addComponent(installSkill)
                 .addComponent(showTokens)
                 .addComponent(tokensHint)
+                .addComponent(lean)
+                .addComponent(leanHint)
+                .addComponent(leanScroll)
                 .addComponent(new TitledSeparator(AgentDebugRecorderBundle.message("setup.dialog.options")))
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.server"), server)
                 .addComponentToRightColumn(serverHint)
@@ -192,6 +238,26 @@ final class ClaudeSetupDialog extends DialogWrapper {
         return readyMinutes.getNumber();
     }
 
+    /** REC-179: the agent context as chosen: on or off, built-in skills kept, and the skills to turn off. */
+    @NotNull LeanContext.Wanted leanWanted() {
+        if (!lean.isSelected()) return LeanContext.Wanted.NOTHING;
+        List<String> off = new ArrayList<>();
+        for (JBCheckBox box : keepSkills) if (!box.isSelected()) off.add(box.getText());
+        return new LeanContext.Wanted(true, keepBuiltIn.isSelected(), off);
+    }
+
+    /** REC-179: the skills ticked to keep (remembered even when the box is unticked). */
+    @NotNull List<String> leanKept() {
+        List<String> kept = new ArrayList<>();
+        for (JBCheckBox box : keepSkills) if (box.isSelected()) kept.add(box.getText());
+        return kept;
+    }
+
+    /** REC-179: whether the built-in skills are kept. */
+    boolean leanKeepBuiltIn() {
+        return keepBuiltIn.isSelected();
+    }
+
     /** What happens with the debugging skill for the choices as made. */
     @NotNull DebugSkill.Plan skillPlan() {
         refresh();
@@ -215,7 +281,8 @@ final class ClaudeSetupDialog extends DialogWrapper {
             changes.setText("");
             return;
         }
-        plan = ClaudeSetupService.plan(preview, name);
+        plan = ClaudeSetupService.plan(preview, name, leanWanted(), prior);
+        LeanContext.Result context = LeanContext.apply(preview.text(), leanWanted(), prior);
         skillPlan = ClaudeSetupService.skillPlan(preview, installSkill.isSelected(),
                 DebugSkill.render(minutes.getNumber(), readyMinutes.getNumber(), buildFirst, name));
         DebugSkill.Found found = preview.skill() == null ? null : DebugSkill.found(preview.skillText());
@@ -226,19 +293,23 @@ final class ClaudeSetupDialog extends DialogWrapper {
             label.setBorder(JBUI.Borders.empty(2, 0));
             summary.add(label);
         }
+        if (!context.summary().isEmpty()) {
+            JBLabel label = new JBLabel(context.summary(), SetupCheckDialog.icon(SetupCheck.Level.INFO), JBLabel.LEFT);
+            label.setBorder(JBUI.Borders.empty(2, 0));
+            summary.add(label);
+        }
         summary.revalidate();
         summary.repaint();
         // two files: say which each line is about (Ayan, 2 Dec 12:48); the settings file's path moved here (REC-130)
         List<String> all = new ArrayList<>();
-        for (String c : plan.changes()) all.add("Hooks (settings.local.json): " + c);
+        for (String c : plan.changes()) all.add(c.startsWith(LeanContext.PREFIX) ? c : "Hooks (settings.local.json): " + c);
         all.add("Skill: " + skillPlan.change());
         String tokens = telemetry == null ? "" : TelemetrySettings.change(telemetry, showTokens());
         if (!tokens.isEmpty()) all.add(tokens);
         changeCount = plan.problem() != null ? 0 : all.size();
         nothing = SetupSummary.nothingToChange(plan, skillPlan, preview.exclude())
                 && (tokens.isEmpty() || tokens.contains("already on"));
-        if (intro != null)
-            intro.setText(WrappedLabel.html(AgentDebugRecorderBundle.message(showTokens() ? "setup.dialog.intro.tokens" : "setup.dialog.intro")));
+
         String file = AgentDebugRecorderBundle.message("setup.dialog.file") + " " + preview.file();
         String text = file + "\n\n" + (plan.problem() != null ? plan.problem() : "\u2022 " + String.join("\n\u2022 ", all));
         changes.setText(text);

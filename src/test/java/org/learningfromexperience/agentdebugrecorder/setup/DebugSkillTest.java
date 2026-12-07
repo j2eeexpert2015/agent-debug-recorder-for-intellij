@@ -332,13 +332,14 @@ class DebugSkillTest {
     }
 
     @Test
-    @DisplayName("U-87 (REC-172, REC-176): tests run in the shell with the build tool's wrapper, one command that waits, nothing chained after it, no sleep loop; IntelliJ IDEA only when the user asks")
+    @DisplayName("U-87 (REC-172, REC-176, REC-180): tests run in the shell with the build tool's wrapper, one command that waits, its output kept short, no sleep loop; IntelliJ IDEA only when the user asks")
     void testsInTheShell() {
         String skill = DebugSkill.render(5, 5, false, "idea");
         int at = skill.indexOf("Run tests in the shell with the project's build tool, through its wrapper");
         assertTrue(at > skill.indexOf("## When you are asked to fix the bug") && at < skill.indexOf("## When you are done"), "in the fix rule");
         assertTrue(skill.contains("Use one command per test run that waits until the tests finish; do not start it in the background, and do\nnot check on it with `sleep` in a loop."));
-        assertTrue(skill.contains("Do not chain or pipe another command after it, so the exit code it reports is\nthe build tool's."));
+        assertTrue(skill.contains("Keep its output short, for example its last lines or only the lines with the\ntest results."));
+        assertFalse(skill.contains("Do not chain or pipe"), "REC-180: the no-pipe rule made the agent read the reports in extra calls");
         assertTrue(skill.contains("Run tests through IntelliJ IDEA only if the user asks for it."));
         assertFalse(skill.contains("Run tests through IntelliJ IDEA, not with a build tool in the shell"), "the v0.5.0 fix18 rule is gone");
         assertFalse(skill.contains("ShopFlow"), "the skill stays generic");

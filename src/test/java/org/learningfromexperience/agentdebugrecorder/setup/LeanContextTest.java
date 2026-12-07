@@ -1,0 +1,125 @@
+package org.learningfromexperience.agentdebugrecorder.setup;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** "Keep the agent's context small" (REC-179): SET-35 to SET-38 in docs/testing/testing.md. */
+class LeanContextTest {
+
+    private static Map<String, Object> json(String text) throws StrictJson.Problem {
+        return StrictJson.asObject(StrictJson.parse(text));
+    }
+
+    private static Map<String, Object> overrides(String text) throws StrictJson.Problem {
+        return StrictJson.asObject(json(text).get(LeanContext.OVERRIDES));
+    }
+
+    @Test
+    @DisplayName("SET-35: ticked: connectors and built-in skills off, the chosen skills off, intellij-debugging written as on; nothing else in the file changes; a second Set Up changes nothing")
+    void turnsOff() throws Exception {
+        String before = "{\"permissions\":{\"allow\":[\"Bash(ls)\"]},\"skillOverrides\":{\"mine\":\"name-only\"}}";
+        LeanContext.Wanted wanted = new LeanContext.Wanted(true, false, List.of("docx", "eclipse-debugger", "intellij-debugging"));
+        LeanContext.Result r = LeanContext.apply(before, wanted, LeanContext.Prior.NONE);
+        Map<String, Object> after = json(r.text());
+        assertEquals(true, after.get(LeanContext.CONNECTORS));
+        assertEquals(true, after.get(LeanContext.BUILT_IN));
+        Map<String, Object> o = overrides(r.text());
+        assertEquals("on", o.get("intellij-debugging"), "ours is never turned off, and kept on explicitly");
+        assertEquals("off", o.get("docx"));
+        assertEquals("off", o.get("eclipse-debugger"));
+        assertEquals("name-only", o.get("mine"), "the user's own entry stays");
+        assertEquals(StrictJson.write(json(before).get("permissions")), StrictJson.write(after.get("permissions")));
+        assertEquals("Turn off connectors and built-in and 2 other skills in this project", r.summary());
+        assertTrue(r.changes().stream().allMatch(c -> c.startsWith(LeanContext.PREFIX)));
+        assertEquals(List.of("docx", "eclipse-debugger"), r.owned());
+
+        LeanContext.Result again = LeanContext.apply(r.text(), wanted, new LeanContext.Prior(true, true, r.owned()));
+        assertNull(again.text(), "already as wanted: nothing to write");
+        assertEquals(List.of("docx", "eclipse-debugger"), again.owned());
+    }
+
+    @Test
+    @DisplayName("SET-36: a skill ticked to keep later is turned back on; built-in skills kept; unticked, only what Set Up wrote is taken out (a user's own off stays)")
+    void takesOutOnlyOurs() throws Exception {
+        String user = "{\"skillOverrides\":{\"pdf\":\"off\"}}";
+        LeanContext.Result first = LeanContext.apply(user, new LeanContext.Wanted(true, false, List.of("docx", "pdf")), LeanContext.Prior.NONE);
+        assertEquals(List.of("docx"), first.owned(), "pdf was off already, by the user: not ours");
+        LeanContext.Prior prior = new LeanContext.Prior(true, true, first.owned());
+
+        LeanContext.Result keep = LeanContext.apply(first.text(), new LeanContext.Wanted(true, true, List.of("pdf")), prior);
+        Map<String, Object> o = overrides(keep.text());
+        assertFalse(o.containsKey("docx"), "docx kept now: its off taken out");
+        assertFalse(json(keep.text()).containsKey(LeanContext.BUILT_IN), "built-in skills kept now");
+        assertTrue(keep.changes().stream().anyMatch(c -> c.contains("turn 1 skill back on: docx")));
+
+        LeanContext.Result off = LeanContext.apply(first.text(), LeanContext.Wanted.NOTHING, prior);
+        Map<String, Object> after = json(off.text());
+        assertFalse(after.containsKey(LeanContext.CONNECTORS));
+        assertFalse(after.containsKey(LeanContext.BUILT_IN));
+        assertEquals(Map.of("pdf", "off"), overrides(off.text()), "the user's own entry stays; ours and docx are gone");
+        assertEquals("Turn connectors and skills back on in this project", off.summary());
+
+        assertNull(LeanContext.apply(user, LeanContext.Wanted.NOTHING, LeanContext.Prior.NONE).text(), "never chosen: nothing to do");
+        assertEquals("\"skillOverrides\" is not a JSON object",
+                LeanContext.apply("{\"skillOverrides\":[1]}", new LeanContext.Wanted(true, false, List.of()), LeanContext.Prior.NONE).problem());
+    }
+
+    @Test
+    @DisplayName("SET-37: the skills found: the user's and the project's skill folders, the name from SKILL.md, ours and hidden folders left out")
+    void findsSkills(@TempDir Path dir) throws Exception {
+        Path user = dir.resolve("user");
+        Path project = dir.resolve("project");
+        write(user.resolve("docx").resolve("SKILL.md"), "---\nname: docx\ndescription: Word\n---\n");
+        write(user.resolve("folder-name").resolve("SKILL.md"), "no front matter\n");
+        write(user.resolve(".trash").resolve("old").resolve("SKILL.md"), "---\nname: old\n---\n");
+        write(user.resolve("eclipse").resolve("SKILL.md"), "---\nname: \"eclipse-debugger\"\n---\n");
+        write(project.resolve("intellij-debugging").resolve("SKILL.md"), "---\nname: intellij-debugging\n---\n");
+        write(project.resolve("team").resolve("SKILL.md"), "---\nname: team-review\n---\n");
+        assertEquals(List.of(new LeanContext.Skill("docx", "user"), new LeanContext.Skill("eclipse-debugger", "user"),
+                        new LeanContext.Skill("folder-name", "user"), new LeanContext.Skill("team-review", "project")),
+                LeanContext.find(user, project));
+        assertEquals(List.of(), LeanContext.find(dir.resolve("none"), dir.resolve("none2")));
+    }
+
+    @Test
+    @DisplayName("SET-38: Check Setup's Agent context line: small, not chosen, new skills on again (Update offered), ours off in another settings file")
+    void checkLine() {
+        String local = "{\"disableClaudeAiConnectors\":true,\"skillOverrides\":{\"intellij-debugging\":\"on\",\"docx\":\"off\"}}";
+        List<LeanContext.Skill> found = List.of(new LeanContext.Skill("docx", "user"), new LeanContext.Skill("morning", "user"),
+                new LeanContext.Skill("kept-one", "user"));
+        List<String> fresh = LeanContext.newSkills(local, found, List.of("kept-one"));
+        assertEquals(List.of("morning"), fresh);
+        assertEquals(LeanContext.State.NEW_SKILLS, LeanContext.state(true, false, fresh));
+        assertEquals("1 new skill is on again: Update", LeanContext.row(LeanContext.State.NEW_SKILLS, fresh).text());
+        assertEquals("Small: only intellij-debugging and IntelliJ's tools", LeanContext.row(LeanContext.State.SMALL, List.of()).text());
+        assertEquals(SetupCheck.Level.INFO, LeanContext.row(LeanContext.State.NOT_CHOSEN, List.of()).level());
+        assertEquals(LeanContext.State.OURS_OFF, LeanContext.state(false, true, List.of()));
+        assertEquals(SetupCheck.Level.BAD, LeanContext.row(LeanContext.State.OURS_OFF, List.of()).level());
+        assertTrue(LeanContext.turnsOursOff("{\"skillOverrides\":{\"intellij-debugging\":\"off\"}}"));
+        assertEquals("on", LeanContext.oursSetting(local));
+
+        Instant now = Instant.parse("2026-12-08T10:00:00Z");
+        SetupCheck.Result r = SetupCheck.evaluate(ClaudeHookSettings.State.CONFIGURED, 64512, false, SetupCheck.Skill.CURRENT,
+                GitExclude.Exclude.ALREADY_LISTED, GitExclude.Tracked.NOT_TRACKED, now, now, null,
+                LeanContext.row(LeanContext.State.NEW_SKILLS, fresh));
+        assertTrue(r.update(), "new skills: Update offered");
+        assertEquals("Agent context", r.rows().get(0).name());
+    }
+
+    private static void write(Path file, String text) throws Exception {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, text);
+    }
+}

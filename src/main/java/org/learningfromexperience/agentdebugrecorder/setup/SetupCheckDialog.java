@@ -18,7 +18,7 @@ import javax.swing.JComponent;
 import java.nio.file.Path;
 
 /**
- * The Check Agent Recording Setup (Claude Code) dialog (REC-124): the verdict, one line each for the hooks, the debugging
+ * The Check Agent Recording Setup (Claude Code) dialog (REC-124): the verdict, one line each for IntelliJ IDEA's MCP server (B9), the hooks, the debugging
  * skill, the private token and the last contact, and the project folder. It changes nothing; when something can be
  * updated, its button opens Set Up Agent Recording, which shows the exact change before writing.
  */

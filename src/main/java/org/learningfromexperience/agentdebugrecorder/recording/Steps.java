@@ -526,20 +526,28 @@ public final class Steps {
             // Claude Code's shell tool (v0.3-33): the command itself, on one line
             case "Bash" -> {
                 String command = string(input.get("command"), "").strip().replaceAll("\\s+", " ");
-                yield command.isEmpty() ? "Shell command" : "Shell: " + (command.length() > 90 ? command.substring(0, 90) + "\u2026" : command);
+                String wait = waitTitle(command);
+                yield command.isEmpty() ? "Shell command" : wait != null ? "Shell: " + wait
+                        : "Shell: " + (command.length() > 90 ? command.substring(0, 90) + "\u2026" : command);
             }
             // REC-114: Claude Code's other own tools (inputs as its tools reference and hooks reference document them;
             // PowerShell's command is in tool_input.command, as Bash's). Monitor and LSP inputs are not documented: the
             // command when there is one, otherwise the tool and its first arguments (rawTitle).
             case "PowerShell" -> {
                 String command = string(input.get("command"), "").strip().replaceAll("\\s+", " ");
-                yield command.isEmpty() ? "PowerShell command" : "PowerShell: " + cut(command, 90);
+                String wait = waitTitle(command);
+                yield command.isEmpty() ? "PowerShell command" : "PowerShell: " + (wait != null ? wait : cut(command, 90));
             }
             case "Monitor" -> {
                 String command = string(input.get("command"), "").strip().replaceAll("\\s+", " ");
                 yield command.isEmpty() ? null : "Monitor: " + cut(command, 90);
             }
             case "Read" -> file == null ? null : "Read " + file;
+            // REC-179: Claude Code's Skill tool (its input names the skill)
+            case "Skill" -> {
+                String skill = string(input.get("skill"), "").strip();
+                yield skill.isEmpty() ? "Load a skill" : "Load skill " + skill;
+            }
             // REC-111: Claude Code's editing tools (file_path, or notebook_path for NotebookEdit)
             case "Edit" -> file == null ? "Edit a file" : "Edit " + file;
             case "MultiEdit" -> {
@@ -1030,6 +1038,54 @@ public final class Steps {
             }
         }
         out.append('"');
+    }
+
+    // B10 (Ayan 8 Dec 2026 00:19): a loop that asks a web address until it answers, with a pause between the tries, is
+    // titled by what it does ("wait until localhost:8081 answers (up to 20 checks)") instead of its first 90
+    // characters; the command itself stays in the step's arguments. A loop that sends data (POST, -d, -Body) is not a
+    // wait and keeps its command as the title.
+    private static final Pattern WAIT_LOOP = Pattern.compile(
+            "(^|[\\s;&|(])(for|while|until)\\s|(^|[\\s;{}])(while|for|foreach)\\s*\\(|(^|[\\s;}])do\\s*\\{", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WAIT_ASK = Pattern.compile("\\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WAIT_PAUSE = Pattern.compile("\\b(sleep|Start-Sleep)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WAIT_SENDS = Pattern.compile(
+            "(-X\\s*(POST|PUT|PATCH|DELETE)\\b|\\s(-d|--data[\\w-]*|-F|--form|-Body|-InFile)\\s|-Method\\s+(Post|Put|Patch|Delete)\\b)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WAIT_HOST = Pattern.compile("https?://([^/\\s\"'`$)]+)");
+    private static final Pattern WAIT_SEQ = Pattern.compile("\\bseq\\s+(\\d+)(?:\\s+(\\d+))?");
+    private static final Pattern WAIT_RANGE = Pattern.compile("\\{(\\d+)\\.\\.(\\d+)}");
+    private static final Pattern WAIT_PS = Pattern.compile("-(lt|le)\\s+(\\d+)", Pattern.CASE_INSENSITIVE);
+    // REC-181 (8 Dec, run v2 #13): a written-out list ("for i in 1 2 3 ... 12") counts too, and requests after the loop
+    private static final Pattern WAIT_LIST = Pattern.compile("\\bfor\\s+\\w+\\s+in\\s+((?:\\d+\\s+)*\\d+)\\s*;?\\s*do\\b");
+    private static final Pattern WAIT_DONE = Pattern.compile("\\bdone\\b");
+
+    /** "wait until host:port answers (up to N checks)" for a readiness loop, otherwise null. */
+    static @Nullable String waitTitle(@NotNull String command) {
+        if (!WAIT_LOOP.matcher(command).find() || !WAIT_ASK.matcher(command).find() || !WAIT_PAUSE.matcher(command).find()
+                || WAIT_SENDS.matcher(command).find()) return null;
+        Matcher host = WAIT_HOST.matcher(command);
+        if (!host.find()) return null;
+        String checks = null;
+        Matcher m = WAIT_SEQ.matcher(command);
+        if (m.find()) checks = m.group(2) == null ? m.group(1)
+                : Long.toString(Long.parseLong(m.group(2)) - Long.parseLong(m.group(1)) + 1);
+        else if ((m = WAIT_RANGE.matcher(command)).find())
+            checks = Long.toString(Long.parseLong(m.group(2)) - Long.parseLong(m.group(1)) + 1);
+        else if ((m = WAIT_LIST.matcher(command)).find()) checks = Integer.toString(m.group(1).trim().split("\\s+").length);
+        else if ((m = WAIT_PS.matcher(command)).find()) checks = m.group(2);
+        String what = "wait until " + host.group(1) + " answers";
+        if (checks != null && !checks.startsWith("-") && !checks.equals("0"))
+            what += " (up to " + checks + (checks.equals("1") ? " check)" : " checks)");
+        // requests after the loop's last "done" (shell): said, so the title does not hide them
+        Matcher done = WAIT_DONE.matcher(command);
+        int end = -1;
+        while (done.find()) end = done.end();
+        if (end > 0) {
+            Matcher more = WAIT_ASK.matcher(command.substring(end));
+            int n = 0;
+            while (more.find()) n++;
+            if (n > 0) what += ", then " + n + (n == 1 ? " more request" : " more requests");
+        }
+        return what;
     }
 
     private static String cut(String text, int max) {

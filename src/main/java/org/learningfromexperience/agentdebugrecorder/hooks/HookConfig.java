@@ -39,8 +39,9 @@ public final class HookConfig {
      * tools {@code Edit}, {@code Write}, {@code MultiEdit} and {@code NotebookEdit} (REC-111, Ayan 6 Dec 2026: the
      * capstone's fix was in the code but not in the report). Not web, subagent or bookkeeping tools.
      */
+    // REC-179: Skill too, so the report can say whether the agent loaded the debugging skill
     public static final List<String> AGENT_TOOLS = List.of("Bash", "PowerShell", "Monitor", "Read", "Grep", "Glob", "LSP",
-            "Edit", "Write", "MultiEdit", "NotebookEdit");
+            "Edit", "Write", "MultiEdit", "NotebookEdit", "Skill");
     /** Only the notifications that say the agent waits for the user; Claude Code has many others. */
     public static final String NOTIFICATION_MATCHER = "permission_prompt|idle_prompt";
     private static final Set<String> TOOL_EVENTS = Set.of("PreToolUse", "PostToolUse", "PostToolUseFailure");

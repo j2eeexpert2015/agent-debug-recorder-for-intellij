@@ -32,7 +32,7 @@ class HookConfigTest {
         Map<String, Object> hooks = obj(obj(StrictJson.parse(config)).get("hooks"));
         assertEquals(HookConfig.EVENTS, List.copyOf(hooks.keySet()));
         Map<String, Object> group = obj(arr(hooks.get("PostToolUse")).get(0));
-        assertEquals("^(mcp__idea__.*|Bash|PowerShell|Monitor|Read|Grep|Glob|LSP|Edit|Write|MultiEdit|NotebookEdit)$", group.get("matcher"));
+        assertEquals("^(mcp__idea__.*|Bash|PowerShell|Monitor|Read|Grep|Glob|LSP|Edit|Write|MultiEdit|NotebookEdit|Skill)$", group.get("matcher"));
         Map<String, Object> hook = obj(arr(group.get("hooks")).get(0));
         assertEquals("http", hook.get("type"));
         assertEquals("http://127.0.0.1:51234/agent-debug-recorder/hook", hook.get("url"));

@@ -125,7 +125,8 @@ public final class ClaudeSetupFlow {
     private static void confirmConfigure(Project project, ClaudeSetupService.Preview preview, TelemetrySettings.State telemetry) {
         ClaudeSetupService service = ClaudeSetupService.getInstance(project);
         String serverName = ClaudeSetupState.getInstance(project).serverName();
-        ClaudeHookSettings.Plan first = ClaudeSetupService.plan(preview, serverName);
+        ClaudeSetupState saved = ClaudeSetupState.getInstance(project);
+        ClaudeHookSettings.Plan first = ClaudeSetupService.plan(preview, serverName, LeanContext.Wanted.NOTHING, saved.leanPrior());
         if (first.problem() != null) {
             error(project, AgentDebugRecorderBundle.message("setup.dialog.file.invalid", first.problem()));
             return;
@@ -142,6 +143,10 @@ public final class ClaudeSetupFlow {
         state.installSkill(dialog.installSkill());
         state.launchWaitMinutes(dialog.launchWaitMinutes());
         state.readyWaitMinutes(dialog.readyWaitMinutes());
+        // REC-179: what is written now, so only that is taken out again
+        LeanContext.Wanted lean = dialog.leanWanted();
+        LeanContext.Result context = LeanContext.apply(preview.text(), lean, state.leanPrior());
+        state.lean(lean, dialog.leanKept(), context.owned());
         write(project, preview, plan, dialog.skillPlan(), chosen);
         applyTelemetry(project, preview, telemetry, dialog.showTokens());
     }
@@ -175,7 +180,8 @@ public final class ClaudeSetupFlow {
     }
 
     private static void confirmRemove(Project project, ClaudeSetupService.Preview preview) {
-        ClaudeHookSettings.Plan plan = ClaudeSetupService.plan(preview, ClaudeSetupState.getInstance(project).serverName());
+        ClaudeSetupState state = ClaudeSetupState.getInstance(project);
+        ClaudeHookSettings.Plan plan = ClaudeSetupService.plan(preview, state.serverName(), LeanContext.Wanted.NOTHING, state.leanPrior());
         if (plan.problem() != null) {
             error(project, AgentDebugRecorderBundle.message("setup.dialog.file.invalid", plan.problem()));
             return;
@@ -192,7 +198,8 @@ public final class ClaudeSetupFlow {
                 AgentDebugRecorderBundle.message("setup.remove.ok"), Messages.getCancelButton(),
                 Messages.getQuestionIcon());
         if (answer != Messages.OK) return;
-        write(project, preview, plan, skill, ClaudeSetupState.getInstance(project).serverName());
+        state.lean(LeanContext.Wanted.NOTHING, state.leanKept(), java.util.List.of());   // REC-179: nothing of ours left
+        write(project, preview, plan, skill, state.serverName());
     }
 
     /** Writes after one more check on the UI thread: the file must not be open with unsaved changes. */

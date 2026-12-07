@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Check Agent Recording Setup (Claude Code) (REC-124, Ayan 6 Dec 2026 01:58-02:21; mockup check-agent-recording-setup):
- * what the project's setup is like, in four lines and one verdict, from what was read. Nothing is written. Pure, so it is
+ * what the project's setup is like, in four lines (five with the MCP server, B9) and one verdict, from what was read. Nothing is written. Pure, so it is
  * unit-tested; the reading is in {@link ClaudeSetupService#check}.
  */
 public final class SetupCheck {
@@ -64,7 +64,33 @@ public final class SetupCheck {
                                            @NotNull Skill skill, @NotNull GitExclude.Exclude exclude,
                                            @NotNull GitExclude.Tracked tracked, @Nullable Instant lastHook,
                                            @NotNull Instant now) {
+        return evaluate(hooks, port, portChanged, skill, exclude, tracked, lastHook, now, null);
+    }
+
+    /**
+     * The check with the connection to IntelliJ IDEA's MCP server (B9, {@link McpCheck}) as one more line.
+     *
+     * @param mcp the line for the MCP server, or null when it was not checked
+     */
+    public static @NotNull Result evaluate(@NotNull ClaudeHookSettings.State hooks, int port, boolean portChanged,
+                                           @NotNull Skill skill, @NotNull GitExclude.Exclude exclude,
+                                           @NotNull GitExclude.Tracked tracked, @Nullable Instant lastHook,
+                                           @NotNull Instant now, @Nullable Row mcp) {
+        return evaluate(hooks, port, portChanged, skill, exclude, tracked, lastHook, now, mcp, null);
+    }
+
+    /**
+     * The check with the agent context (REC-179, {@link LeanContext}) as one more line after the MCP server's.
+     *
+     * @param lean the line for the agent context, or null when it was not checked
+     */
+    public static @NotNull Result evaluate(@NotNull ClaudeHookSettings.State hooks, int port, boolean portChanged,
+                                           @NotNull Skill skill, @NotNull GitExclude.Exclude exclude,
+                                           @NotNull GitExclude.Tracked tracked, @Nullable Instant lastHook,
+                                           @NotNull Instant now, @Nullable Row mcp, @Nullable Row lean) {
         List<Row> rows = new ArrayList<>();
+        if (mcp != null) rows.add(mcp);
+        if (lean != null) rows.add(lean);
         rows.add(switch (hooks) {
             case CONFIGURED -> new Row(Level.OK, "Hooks", "Set up for this IntelliJ (port " + port + "), with every event the recorder uses");
             case NEEDS_UPDATE -> new Row(Level.BAD, "Hooks", portChanged
@@ -104,9 +130,13 @@ public final class SetupCheck {
         boolean tokenToAdd = rows.stream().anyMatch(r -> r.name().equals("Private token") && r.level() == Level.WARN);
         // Set Up changes something worth changing: hooks it can write, our skill when older or missing, the exclude line
         boolean update = hooks == ClaudeHookSettings.State.NOT_CONFIGURED || hooks == ClaudeHookSettings.State.NEEDS_UPDATE
-                || skill == Skill.OLDER || skill == Skill.MISSING || tokenToAdd;
+                || skill == Skill.OLDER || skill == Skill.MISSING || tokenToAdd
+                || (lean != null && lean.level() == Level.WARN);   // REC-179: new skills to turn off
         if (bad > 0) {
-            String verdict = hooksBad ? "Tool calls are not recorded in this project" : "A problem needs your attention";
+            boolean mcpBad = mcp != null && mcp.level() == Level.BAD;
+            String verdict = hooksBad ? "Tool calls are not recorded in this project"
+                    : mcpBad && bad == 1 ? "The agent can't use IntelliJ IDEA's tools in this project"
+                    : "A problem needs your attention";
             return new Result(Level.BAD, bad > 1 ? verdict + ": " + bad + " problems" : verdict, rows, update);
         }
         if (warn) return new Result(Level.WARN, skill == Skill.OLDER ? "The debugging skill is out of date: Update to get the current one"

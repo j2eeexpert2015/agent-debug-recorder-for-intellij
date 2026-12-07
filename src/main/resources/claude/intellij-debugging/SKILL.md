@@ -131,8 +131,8 @@ not be installed.
 
 Run tests in the shell with the project's build tool, through its wrapper when the project has one (`mvnw`,
 `gradlew`). Use one command per test run that waits until the tests finish; do not start it in the background, and do
-not check on it with `sleep` in a loop. Do not chain or pipe another command after it, so the exit code it reports is
-the build tool's. Run tests through IntelliJ IDEA only if the user asks for it.
+not check on it with `sleep` in a loop. Keep its output short, for example its last lines or only the lines with the
+test results. Run tests through IntelliJ IDEA only if the user asks for it.
 
 When a test run fails, read the failure message from the command's output, or once from the build tool's test report
 for that test, instead of running the tests again to see it.
