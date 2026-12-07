@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,6 +39,20 @@ public final class Steps {
     private static final int MAX_TITLE_ARGUMENT = 40;
     /** Results longer than this are cut in the report (marked); the agent's variables fit easily. */
     static final int MAX_RESULT = 3000;
+    /**
+     * REC-150 (D11, Ayan 7 Dec 15:54): Claude Code's editing tools. Their texts are kept uncut up to these limits, so the
+     * report can show whole lines and one net change per file; the rest of a call stays within the live view's event
+     * limit ({@code ActivityStore.MAX_EVENT_CHARS}).
+     */
+    static final Set<String> EDIT_TOOLS = Set.of("Edit", "MultiEdit", "Write");
+    /** An edit's own text ({@code old_string}, {@code new_string}, {@code content}, {@code edits}). */
+    static final int MAX_EDIT_TEXT = 20_000;
+    /** The whole file before an edit, as Claude Code returns it ({@code originalFile}). */
+    // with two texts of 20 000, escaped and Base64-encoded, still under the live view's event limit
+    static final int MAX_ORIGINAL_FILE = 30_000;
+    private static final Set<String> EDIT_TEXT_KEYS = Set.of("old_string", "new_string", "content", "edits");
+    /** Result fields of an editing tool that repeat the arguments or are not used; left out to keep the step small. */
+    private static final Set<String> EDIT_RESULT_KEPT = Set.of("filePath", "type", "originalFile");
     private static final int TITLE_ARGUMENTS = 2;
 
     private Steps() {
@@ -697,12 +712,17 @@ public final class Steps {
         List<String> details = new ArrayList<>();
         if (interrupted) details.add("Interrupted by the user.");
         if (error != null && !error.isBlank()) details.add("Error: " + cut(error.strip(), 1000));
+        boolean edit = name.server() == null && EDIT_TOOLS.contains(name.tool());
         if (!input.isEmpty()) {
             details.add("Arguments:");
-            for (Map.Entry<String, Object> argument : input.entrySet())
-                details.add("  " + argument.getKey() + ": " + Redaction.value(argument.getKey(), text(argument.getValue())));
+            for (Map.Entry<String, Object> argument : input.entrySet()) {
+                String key = argument.getKey();
+                String value = text(argument.getValue());
+                if (edit && EDIT_TEXT_KEYS.contains(key) && !Redaction.secretName(key)) details.addAll(block(key, keep(value, MAX_EDIT_TEXT)));
+                else details.add("  " + key + ": " + Redaction.value(key, value));
+            }
         }
-        if (response != null) details.addAll(resultLines(responseText(response)));
+        if (response != null) details.addAll(edit ? editResultLines(response) : resultLines(responseText(response)));
         List<String> changed = response == null ? List.of() : changedByCommand(responseText(response));
         if (!changed.isEmpty())
             details.add("Changed files (Claude Code's note on the command): " + String.join(", ", changed));
@@ -745,6 +765,46 @@ public final class Steps {
         int at = tool >= 0 ? tool + 1 : details.size();
         details.add(at, "Command: " + Redaction.value("command", command.strip().replaceAll("\\s+", " ")));
         details.add(at, "Called through: " + RouterCall.TOOL + " (IntelliJ IDEA's router mode)");
+    }
+
+    /**
+     * REC-150: an editing tool's result with only the fields the report uses ({@link #EDIT_RESULT_KEPT}); the whole file
+     * before the edit is kept up to {@link #MAX_ORIGINAL_FILE} characters, so the report can place the change in whole
+     * lines and add up the changes to one file.
+     */
+    static @NotNull List<String> editResultLines(@NotNull Object response) {
+        if (!(response instanceof Map<?, ?> fields)) return resultLines(responseText(response));
+        List<String> lines = new ArrayList<>();
+        lines.add("Result:");
+        for (Map.Entry<?, ?> field : fields.entrySet()) {
+            String key = String.valueOf(field.getKey());
+            if (!EDIT_RESULT_KEPT.contains(key) || field.getValue() == null) continue;
+            String value = text(field.getValue());
+            if ("originalFile".equals(key)) {
+                lines.addAll(block(key, keep(value, MAX_ORIGINAL_FILE)));
+            } else {
+                lines.add("  " + key + ": " + Redaction.value(key, value));
+            }
+        }
+        return lines.size() == 1 ? List.of() : lines;
+    }
+
+    /**
+     * A named text as reader lines: {@code "  name: text"} when it is one line, otherwise {@code "  name:"} and each line
+     * indented under it, so its lines (and their own indentation) can be read back whole.
+     */
+    static @NotNull List<String> block(@NotNull String name, @NotNull String text) {
+        String t = text.replace("\r\n", "\n");
+        if (!t.contains("\n")) return List.of("  " + name + ": " + t);
+        List<String> lines = new ArrayList<>();
+        lines.add("  " + name + ":");
+        for (String part : t.split("\n", -1)) lines.add("    " + part);
+        return lines;
+    }
+
+    /** The text up to {@code max} characters, longer text cut with the marker the report already knows. */
+    static @NotNull String keep(@NotNull String text, int max) {
+        return text.length() <= max ? text : text.substring(0, max) + "... (" + (text.length() - max) + " more characters)";
     }
 
     /**

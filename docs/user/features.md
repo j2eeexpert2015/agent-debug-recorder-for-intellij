@@ -47,6 +47,9 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | C9 | The agent's answers | Each answer is a message; the last is the conclusion (up to 20 000 characters, cut at a line end) | unit U-28, U-36; platform R-13, R-14, R-27 |
 | C10 | The agent's state | Working, running a command, waiting for the program, waiting for your permission, answered; session ended (/clear, exit); turn failed | unit U-37; browser BR-08, BR-13, BR-14 |
 | C11 | When a recording ends | The agent's session ends, you click Stop Recording, or you turn recording off; a call with no reply for 5 minutes is closed as "outcome unknown" | platform R-05, R-21, R-22, R-29 |
+| C12 | Edited files seen at once | When the agent edits or writes a file of an open project, IntelliJ is made to see the change before the agent's next call (up to 1 s), so a build or test run right after uses the new code; a file with unsaved changes in an editor is left alone; registry key `agent.debug.recorder.refresh.edited.files` turns it off (REC-151) | unit G4-1..G4-3; manual |
+| C13 | Test runs in IntelliJ | Each finished test run in IntelliJ (JUnit, TestNG, Maven or Gradle tests shown as a test tree), started by the agent or by you, is a step "IntelliJ test run: <name> (2 passed, 1 failed)" with each failed test and its message (REC-152) | unit TR-1..TR-3; manual |
+| C14 | Edits kept whole | The agent's Edit, MultiEdit and Write calls keep their old and new text and the file as it was, up to 20 000 / 30 000 characters, instead of 300 (REC-150) | unit ST-E1 |
 
 ## D. Live view
 
@@ -82,7 +85,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | E11 | Background tasks | An answer while the agent's own background task (Monitor, a command left running) still runs is an update, not its answer: the debugging time goes on, and the time after it is "Waiting for the agent's background task" (REC-132) | unit U-75, CF-02; platform R-31 |
 | E12 | Router or direct mode | How the agent reached IntelliJ's MCP server, from its recorded calls: in the status line, as an "IntelliJ MCP" chip and a line with the calls per mode in Agent details (REC-133) Drawn in the top bar (chip) and Agent details (OBSERVED line), in the report and the live view (REC-137) | unit CF-03, BR-33, CF-06 |
 | E13 | Waiting for your permission | The agent's permission request reads "Waiting for your permission: …"; when Claude Code reports the call's own run time, the wait is shown in the call and left out of the debugging time (REC-134) | unit U-76, CF-04; platform R-18, R-32 |
-| E14 | Refused calls by cause | The refused-calls count in the status line has a tooltip with the causes ("3 × missing projectPath · 1 × timed out"), also in Agent details (REC-135) Drawn in the top bar (chip) and Agent details (OBSERVED line), in the report and the live view (REC-137) A missing argument has its own cause (REC-143) | unit CF-05, BR-33, CF-06 |
+| E14 | Refused calls by cause | The refused-calls count in the status line has a tooltip with the causes ("3 × missing projectPath · 1 × timed out"), also in Agent details (REC-135) Drawn in the top bar (chip) and Agent details (OBSERVED line), in the report and the live view (REC-137) A missing argument has its own cause (REC-143). The chip, "N CALLS REFUSED", opens a list of the refused calls: the step (a link to it), the cause, what it means and what the agent did next; also a "Refused calls" section in the Markdown report. "Cannot access file" is "file not found" (REC-153) | unit CF-05, BR-33, CF-06, CF-07 |
 
 ## F. Control
 

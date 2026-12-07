@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -159,6 +160,11 @@ public final class ActivityApp {
         if (refused > 0) {
             field(o, "refusedCount", refused);
             field(o, "refusedCauses", ActivityPage.refusalSummary(inv.steps()));
+            // REC-153 (P9): each refused call for the chip's list (step number, cause, meaning; title from the step)
+            List<Object> list = new ArrayList<>();
+            for (ActivityPage.Refusal f : ActivityPage.refusals(inv.steps()))
+                list.add(Map.of("n", f.n(), "cause", f.cause(), "meaning", f.meaning()));
+            field(o, "refusals", list);
         }
         o.append("\"steps\":[");
         boolean first = true;

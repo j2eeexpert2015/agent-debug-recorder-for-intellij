@@ -1000,8 +1000,16 @@ class ActivityBrowserTest {
         try {
             // The fixture's own steps can hold other refused calls too, so the counts come from the model the page drew
             String bar = (String) live.evaluate("() => document.querySelector('.nowbar').innerText");
-            String refused = (String) live.evaluate("() => M.refusedCount + ' REFUSED'");
+            String refused = (String) live.evaluate("() => M.refusedCount + (M.refusedCount === 1 ? ' CALL' : ' CALLS') + ' REFUSED'");
             assertTrue(bar.contains("ROUTER MODE") && bar.contains(refused), bar);
+            // REC-153 (P9): the chip opens the list of refused calls: step link, cause, meaning, the next step
+            live.click(".nowbar .chip.refc");
+            String list = (String) live.evaluate("() => document.querySelector('.refl').innerText");
+            assertTrue(list.contains("Refused calls") && list.contains("missing projectPath")
+                    && list.contains("did not know which open project") && list.contains("#"), list);
+            live.click(".nowbar .chip.refc");
+            assertEquals(0, ((Number) live.evaluate("() => document.querySelectorAll('.refl').length")).intValue(),
+                    "a second click closes the list");
             String lines = (String) live.evaluate("() => recordedLines()");
             assertTrue(lines.contains("router mode") && lines.contains("through execute_tool (router)")
                     && lines.contains("missing projectPath"), lines);

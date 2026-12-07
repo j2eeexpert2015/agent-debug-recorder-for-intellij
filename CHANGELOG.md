@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- After the agent edits or writes a file of an open project, IntelliJ IDEA sees the change before the agent's next
+  call (it waits at most 1 second), so a build or test run right after the edit uses the new code. A file with unsaved
+  changes in an editor is left alone. Registry key `agent.debug.recorder.refresh.edited.files` turns it off.
+- Test runs in IntelliJ IDEA are steps of the recording: "IntelliJ test run: OrderServiceTest (2 passed, 1 failed)", with each
+  failed test and its message.
+
 ### Changed
 
 - The debugging skill, for fixing as well as debugging: the agent uses breakpoints or logpoints, whichever suits, and
@@ -11,8 +19,13 @@
   again: it checks once that the failure is still there, then fixes and verifies. It changes the code, not the failing
   test (unless you ask), adds the regression test to the project, restarts a program it started before the change,
   and after the change reads the result and, if it can, the deciding value again, and runs the other ways into the
-  broken code. Its answer says when the fix was applied and gives the result before and after. Run Set Up Agent
-  Recording again to update it.
+  broken code. Its answer says when the fix was applied and gives the result before and after. Every change to the
+  code is checked again before the agent finishes, or it says why it could not. Run Set Up Agent Recording again to
+  update it.
+- The agent's code edits are kept whole in the recording (up to 20 000 characters, the file as it was up to 30 000),
+  not cut after 300 characters.
+- The refused-calls chip says "N CALLS REFUSED" and opens a list: which step, why, what it means and what the agent did
+  next; the Markdown report has the same list. A file IntelliJ could not find is "file not found".
 
 ## [0.4.8] - 2026-12-07
 

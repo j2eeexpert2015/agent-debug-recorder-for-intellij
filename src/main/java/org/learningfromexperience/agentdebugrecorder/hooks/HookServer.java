@@ -165,7 +165,9 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
 
     /**
      * One hook request (the JDK's HTTP server parses it: decision D10). Answered at once; the body is recorded after the
-     * answer, so the agent never waits for the recorder.
+     * answer, so the agent never waits for the recorder. One exception (REC-151, G4): after an agent's edit, IntelliJ
+     * IDEA is first made to see the changed file, for at most {@link EditedFileRefresher#WAIT_MS}, so the agent's next
+     * call (a build, a test run) uses the new code.
      */
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
@@ -179,6 +181,7 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
                     status = 413;
                 }
             }
+            if (status == 204 && body != null) refreshEdited(new String(body, StandardCharsets.UTF_8));
             exchange.getResponseHeaders().set("Connection", "close");
             exchange.sendResponseHeaders(status, -1);
             if (status == 204 && body != null) dispatch(new String(body, StandardCharsets.UTF_8));
@@ -213,6 +216,20 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
             out.write(buffer, 0, n);
         }
         return out.toByteArray();
+    }
+
+    /** REC-151: an edit by the agent inside an open project is refreshed in IntelliJ before the hook is answered. */
+    private static void refreshEdited(String body) {
+        if (!EditedFiles.mayBeEdit(body)) return;
+        try {
+            HookEvent event = HookEvents.parse(body);
+            List<String> bases = new ArrayList<>();
+            for (Project p : ProjectManager.getInstance().getOpenProjects()) bases.add(p.getBasePath());
+            String file = EditedFiles.changed(event, bases);
+            if (file != null) EditedFileRefresher.refresh(file);
+        } catch (RuntimeException e) {
+            LOG.info("Agent Debug Recorder: edited file not refreshed: " + e);
+        }
     }
 
     /** Hands the event to the recorder of the agent's project; events for no open project are dropped. */

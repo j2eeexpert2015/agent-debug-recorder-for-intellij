@@ -1149,6 +1149,17 @@ public final class ActivityPage {
             if (step.durationMs() >= 0) out.append(" (").append(duration(step.durationMs())).append(')');
             out.append('\n');
         }
+        // REC-153 (P9): each refused call with its cause and what it means, as in the live view's list
+        List<Refusal> refusals = refusals(inv.steps());
+        if (!refusals.isEmpty()) {
+            out.append("\n## Refused calls\n\n");
+            for (Refusal f : refusals) {
+                out.append("- Step ").append(inv.droppedSteps() + f.n()).append(", ").append(f.title()).append(": ")
+                        .append(f.cause()).append(". ").append(f.meaning());
+                if (f.next() != null) out.append(" Next: ").append(f.next()).append('.');
+                out.append('\n');
+            }
+        }
         Stop stop = currentStop(inv);
         if (stop != null && !stop.variables().isEmpty()) {
             out.append("\n## ").append(inv.finished() ? "Last pause" : "Current pause").append(": ").append(stop.where())
@@ -1418,7 +1429,55 @@ public final class ActivityPage {
         if (e.contains("no run configuration")) return "no run configuration";
         // fix3c (course-run finding 12): "Session ... is not suspended": the program was not paused (yet)
         if (e.contains("not suspended")) return "not paused yet";
+        // REC-153 (P9, trial T4 7 Dec): "Cannot access file ...": IntelliJ did not see a file the agent had just written
+        if (e.contains("cannot access file") || e.contains("file not found") || e.contains("no such file"))
+            return "file not found";
         return "other";
+    }
+
+    /**
+     * REC-153 (P9, Ayan 7 Dec 14:43: "1 refused, user has no clue"): what a cause of {@link #refusalCause} means, in one
+     * sentence for a viewer who does not know the tools.
+     */
+    static String refusalMeaning(String cause) {
+        return switch (cause) {
+            case "missing projectPath" -> "IntelliJ IDEA did not know which open project the call was for.";
+            case "command failed" -> "A command the agent ran ended with an error.";
+            case "timed out" -> "The call took longer than its time limit.";
+            case "unknown tool" -> "The agent asked for a tool that does not exist under that name.";
+            case "missing argument" -> "A value the tool needs was not given.";
+            case "wrong arguments" -> "A value given to the tool was not valid.";
+            case "expression did not compile" -> "An expression to evaluate in the paused program did not compile.";
+            case "no run configuration" -> "No run configuration with that name exists.";
+            case "not paused yet" -> "The program was not paused, so there was nothing to inspect yet.";
+            case "file not found" -> "The file was not found; a file just written outside IntelliJ IDEA may not be"
+                    + " visible to it yet.";
+            default -> "The error is in the step's details.";
+        };
+    }
+
+    /** REC-153: one refused call: its step number (1 = first recorded step), title, cause, meaning and the next step. */
+    record Refusal(int n, String title, String cause, String meaning, String next) {
+    }
+
+    /** REC-153: every refused call, in order; the next step is what the agent did right after it (null at the end). */
+    static List<Refusal> refusals(List<ActivityStore.Step> steps) {
+        List<Refusal> out = new ArrayList<>();
+        for (int i = 0; i < steps.size(); i++) {
+            ActivityStore.Step step = steps.get(i);
+            if (!"FAILED".equals(step.status())) continue;
+            String cause = refusalCause(errorOf(step));
+            out.add(new Refusal(i + 1, step.title(), cause, refusalMeaning(cause),
+                    i + 1 < steps.size() ? steps.get(i + 1).title() : null));
+        }
+        return out;
+    }
+
+    private static String errorOf(ActivityStore.Step step) {
+        if (step.details() == null) return "";
+        for (String line : ReportFormat.split(step.details()).reader())
+            if (line != null && line.strip().startsWith("Error")) return line;
+        return String.join(" ", ReportFormat.split(step.details()).reader());
     }
 
     /** REC-135: "3 × missing projectPath · 2 × timed out · 1 × unknown tool", most frequent first; "" without refusals. */
@@ -1426,16 +1485,7 @@ public final class ActivityPage {
         Map<String, Integer> causes = new java.util.LinkedHashMap<>();
         for (ActivityStore.Step step : steps) {
             if (!"FAILED".equals(step.status())) continue;
-            String error = "";
-            if (step.details() != null) {
-                for (String line : ReportFormat.split(step.details()).reader())
-                    if (line != null && line.strip().startsWith("Error")) {
-                        error = line;
-                        break;
-                    }
-                if (error.isEmpty()) error = String.join(" ", ReportFormat.split(step.details()).reader());
-            }
-            causes.merge(refusalCause(error), 1, Integer::sum);
+            causes.merge(refusalCause(errorOf(step)), 1, Integer::sum);
         }
         return causes.entrySet().stream()
                 .sorted((a, b) -> b.getValue() - a.getValue())

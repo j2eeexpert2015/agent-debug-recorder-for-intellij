@@ -250,4 +250,20 @@ class DebugSkillTest {
         assertTrue(skill.contains("If you can, read the deciding value again at the same place (a pause or a logpoint)\nand say what it is now; if you could not, say so."));
         assertTrue(skill.contains("Also run the other ways into the broken code that you named under\n`## Fix`."));
     }
+
+    @Test
+    @DisplayName("U-81 (REC-149): every code change is validated before the answer, again after another change, or the answer says why not; IntelliJ test runs: exit code 0 passed, otherwise one search of the full output file")
+    void everyChangeValidated() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int fix = skill.indexOf("## When you are asked to fix the bug");
+        int done = skill.indexOf("## When you are done");
+        int must = skill.indexOf("Every change to the code must be validated before you finish");
+        assertTrue(fix < must && must < done, "in the fix rule, after building and reading the result");
+        assertTrue(skill.contains("If you change the code again, validate again. If you cannot\nvalidate, say why under `## How to check`."));
+        int tests = skill.indexOf("When you run tests through IntelliJ IDEA, exit code 0 means the run passed.");
+        assertTrue(fix < tests && tests < done);
+        assertTrue(skill.contains("search the full\noutput file that the result names once, for the failure message"));
+        assertFalse(skill.contains("ij_run"), "no IntelliJ internal file names");
+        assertFalse(skill.contains("-1"), "no exit code other than 0 is relied on");
+    }
 }

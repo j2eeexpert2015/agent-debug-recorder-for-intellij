@@ -971,7 +971,11 @@ tr.fvflash td{background:color-mix(in srgb,var(--accent) 25%,transparent)!import
 .dtimes b{color:var(--text);font-weight:600;font-family:var(--mono)}
 /* fix3c (REC-133, REC-135): recorded facts next to the status chip and in Agent details */
 .nowbar .chip.mcpm{background:transparent!important;color:var(--muted)!important;border:1px solid var(--line2)}
-.nowbar .chip.refc{background:transparent!important;color:#d97706!important;border:1px solid #d97706}
+.nowbar .chip.refc{background:transparent!important;color:#d97706!important;border:1px solid #d97706;cursor:pointer}
+/* REC-153 (P9): the list the refused-calls chip opens */
+.refl{margin:4px 0 2px;padding:6px 12px;border:1px solid #d97706;border-radius:6px;font-size:var(--f-small);color:var(--text)}
+.refl .refh{font-weight:600;margin-bottom:4px}.refl .refs{font-weight:400;color:var(--muted);margin-left:6px}
+.refl .refr{margin:2px 0;overflow-wrap:anywhere}.refl .reft{font-family:var(--mono)}.refl .refn{color:var(--muted);margin-left:6px}
 .arec{margin:4px 0 0;font-size:var(--f-small);color:var(--muted)}.arec b{color:var(--text)}
 /* REC-144: the time each value was read, and how long the pause lasted */
 .tlchk .cat{opacity:.6;font-family:var(--mono);white-space:nowrap}

@@ -94,6 +94,13 @@ itself), not only the exit code. If you can, read the deciding value again at th
 and say what it is now; if you could not, say so. Also run the other ways into the broken code that you named under
 `## Fix`.
 
+Every change to the code must be validated before you finish: do not end your answer after a change without running
+the same test or request again and reading its result. If you change the code again, validate again. If you cannot
+validate, say why under `## How to check`.
+
+When you run tests through IntelliJ IDEA, exit code 0 means the run passed. With any other exit code, search the full
+output file that the result names once, for the failure message, instead of looking through IntelliJ IDEA's folders.
+
 ## When you are done
 
 Clean up after yourself, unless the user asks you to keep things:

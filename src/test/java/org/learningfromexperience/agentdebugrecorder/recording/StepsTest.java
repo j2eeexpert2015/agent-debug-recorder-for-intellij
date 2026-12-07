@@ -473,4 +473,37 @@ class StepsTest {
         assertEquals("Waiting for your permission: Claude needs your permission to use Bash",
                 Steps.permissionTitle("Claude needs your permission\n to use Bash"));
     }
+
+    @Test
+    @DisplayName("ST-E1 (REC-150, D11): an edit keeps its texts whole, line by line: old and new text and the file before it, beyond the old 300-character cut; repeated result fields are left out; a text past the limit says how much is missing")
+    void editTextsKeptWhole() {
+        String body = "        int x = 1;\n".repeat(40);           // 760 characters: cut at 300 before
+        String original = "package demo;\n\nclass A {\n" + body + "}\n";
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("file_path", "C:\\p\\A.java");
+        input.put("old_string", body);
+        input.put("new_string", body.replace("1", "2"));
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("filePath", "C:\\p\\A.java");
+        response.put("oldString", body);
+        response.put("newString", body);
+        response.put("originalFile", original);
+        response.put("structuredPatch", List.of());
+        List<String> d = Steps.toolDetails(ToolName.of("Edit"), input, response, "Claude Code (hooks)");
+        assertTrue(d.contains("  old_string:"), "a multi-line text starts its own block");
+        assertEquals(80, d.stream().filter("            int x = 1;"::equals).count(),
+                "every line of the old text and of the file before it, indented under their names");
+        assertTrue(d.contains("  originalFile:") && d.contains("    package demo;") && d.contains("    class A {"));
+        assertFalse(d.stream().anyMatch(l -> l.startsWith("  oldString") || l.startsWith("  structuredPatch")),
+                "fields that repeat the arguments are left out");
+        assertFalse(String.join("\n", d).contains("more characters"), "nothing cut below the limits");
+
+        String huge = "a".repeat(Steps.MAX_EDIT_TEXT + 5);
+        List<String> cut = Steps.toolDetails(ToolName.of("Write"), Map.of("file_path", "B.java", "content", huge),
+                null, "Claude Code (hooks)");
+        assertTrue(cut.contains("  content: " + "a".repeat(Steps.MAX_EDIT_TEXT) + "... (5 more characters)"));
+
+        List<String> read = Steps.toolDetails(ToolName.of("Read"), Map.of("file_path", "x".repeat(400)), null, "Claude Code (hooks)");
+        assertTrue(read.stream().anyMatch(l -> l.endsWith("... (100 more characters)")), "other tools keep the old cut");
+    }
 }

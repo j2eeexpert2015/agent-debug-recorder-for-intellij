@@ -301,6 +301,18 @@ public final class RecorderService implements Disposable {
         submit(() -> apply(launches.buildFinished(key, aborted, errors, at)));
     }
 
+    /** REC-152 (G1): a finished test run in IntelliJ IDEA, as a step of the open investigation. */
+    public void testsFinished(@NotNull TestResults.Run run) {
+        Instant at = Instant.now();
+        submit(() -> {
+            if (openId == null) return;
+            TestResults.Step step = TestResults.step(run);
+            lastEvent = at.isAfter(lastEvent) ? at : lastEvent;
+            emit(new ReportEvent.StepRecorded(openId, at, StepKind.OTHER, step.status(), step.title(), step.details(),
+                    List.of(), run.durationMs() == null ? -1 : run.durationMs()));
+        });
+    }
+
     /** IntelliJ entered ({@code true}) or left dumb mode, updating its indexes ({@code DumbService.DUMB_MODE}). */
     public void indexing(boolean started) {
         Instant at = Instant.now();
