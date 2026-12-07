@@ -32,6 +32,48 @@ public final class TelemetrySettings {
     private static final List<String> THEIRS = List.of(LOGS_EXPORTER, LOGS_PROTOCOL, LOGS_ENDPOINT, LOGS_HEADERS,
             "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_PROTOCOL", "OTEL_EXPORTER_OTLP_HEADERS");
 
+    /**
+     * The user settings as Set Up finds them (REC-163): whether tokens and cost are on, or why they can't be turned on
+     * ({@code unavailable}: the user's own telemetry, or a file that can't be read).
+     */
+    public record State(@NotNull Path file, @Nullable SettingsFile.Snapshot snapshot, boolean on, @Nullable String unavailable) {
+    }
+
+    /** Reads the user settings for Set Up; never throws. */
+    public static @NotNull State read() {
+        Path file = userSettings();
+        try {
+            SettingsFile.Snapshot snapshot = SettingsFile.read(file);
+            boolean on = isOn(snapshot.text());
+            String refused = on ? null : turnOn(snapshot.text(), "u", "h", "t").refused();
+            return new State(file, snapshot, on, refused);
+        } catch (StrictJson.Problem | java.io.IOException e) {
+            return new State(file, null, false, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+        }
+    }
+
+    /** What Set Up does with the box ticked ({@code wanted}) or not: a line for Exact changes, "" for nothing. */
+    public static @NotNull String change(@NotNull State state, boolean wanted) {
+        if (state.unavailable() != null) return "";
+        if (wanted) return state.on() ? "Tokens and cost (user settings): already on; brought up to date"
+                : "Tokens and cost (user settings " + state.file() + "): turn on Claude Code's telemetry, sent only to this IntelliJ IDEA";
+        return state.on() ? "Tokens and cost (user settings " + state.file() + "): turn off; only the recorder's entries are taken out" : "";
+    }
+
+    /** Applies the choice: on, brought up to date, or off. Returns null, or why the file was not changed. */
+    public static @Nullable String apply(@NotNull State state, boolean wanted, @NotNull String url, @NotNull String header,
+                                         @NotNull String token) {
+        if (state.unavailable() != null || state.snapshot() == null || (!wanted && !state.on())) return null;
+        try {
+            Plan plan = wanted ? turnOn(state.snapshot().text(), url, header, token) : turnOff(state.snapshot().text());
+            if (plan.refused() != null) return plan.refused();
+            if (plan.newText() != null) SettingsFile.replace(state.snapshot(), plan.newText());
+            return null;
+        } catch (StrictJson.Problem | java.io.IOException e) {
+            return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        }
+    }
+
     /** What to do: the new file text, or why nothing is changed. */
     public record Plan(@Nullable String newText, @Nullable String refused, boolean on) {
     }

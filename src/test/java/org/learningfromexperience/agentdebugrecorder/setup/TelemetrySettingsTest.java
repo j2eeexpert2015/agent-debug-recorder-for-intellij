@@ -2,6 +2,10 @@ package org.learningfromexperience.agentdebugrecorder.setup;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -46,5 +50,31 @@ class TelemetrySettingsTest {
         assertTrue(on.contains("\"OTEL_METRICS_EXPORTER\": \"prometheus\""), "the user's metrics choice is kept");
         assertTrue(TelemetrySettings.turnOff(on).newText().contains("\"OTEL_METRICS_EXPORTER\": \"prometheus\""));
         assertEquals("{}", TelemetrySettings.turnOff(TelemetrySettings.turnOn(null, URL, "H", "T").newText()).newText().strip());
+    }
+
+    @TempDir
+    Path folder;
+
+    @Test
+    @DisplayName("TS-3 (REC-163): Set Up's box: the line in Exact changes, and the file turned on, kept up to date or off; unavailable: nothing")
+    void setUpBox() throws Exception {
+        Path file = folder.resolve("settings.json");
+        Files.writeString(file, "{\"model\": \"opus\"}");
+        TelemetrySettings.State off = new TelemetrySettings.State(file, SettingsFile.read(file), false, null);
+        assertTrue(TelemetrySettings.change(off, true).contains("turn on Claude Code's telemetry"));
+        assertEquals("", TelemetrySettings.change(off, false), "off and unticked: nothing to change");
+        assertNull(TelemetrySettings.apply(off, true, URL, "X-Agent-Debug-Recorder-Token", "TOK"));
+        String text = Files.readString(file);
+        assertTrue(text.contains("\"model\": \"opus\"") && TelemetrySettings.isOn(text), text);
+        TelemetrySettings.State on = new TelemetrySettings.State(file, SettingsFile.read(file), true, null);
+        assertTrue(TelemetrySettings.change(on, true).contains("already on"));
+        assertTrue(TelemetrySettings.change(on, false).contains("turn off"));
+        assertNull(TelemetrySettings.apply(on, false, URL, "X-Agent-Debug-Recorder-Token", "TOK"));
+        assertFalse(TelemetrySettings.isOn(Files.readString(file)));
+        TelemetrySettings.State theirs = new TelemetrySettings.State(file, SettingsFile.read(file), false, "their telemetry");
+        assertEquals("", TelemetrySettings.change(theirs, true));
+        String before = Files.readString(file);
+        assertNull(TelemetrySettings.apply(theirs, true, URL, "H", "T"));
+        assertEquals(before, Files.readString(file), "unavailable: the file is not touched");
     }
 }

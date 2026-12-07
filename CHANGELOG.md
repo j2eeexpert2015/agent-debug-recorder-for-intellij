@@ -21,8 +21,9 @@
   validated, step by step; one net change per file; the same check before and after the change; every check after
   it. The "✎ N FILES CHANGED" chip shows the result and opens the tab. The Markdown report has the same in short.
   Built from the recording: it costs the agent no tokens.
-- Tokens and cost: Tools > Agent Debug Recorder > Show Tokens and Cost (Claude Code) turns on Claude Code's own
-  telemetry in your user settings, sent only to this IntelliJ IDEA; the Overview then shows the agent's tokens (new,
+- Tokens and cost: Set Up Agent Recording has a "Show tokens and cost" box (ticked by default), also as Tools > Agent
+  Debug Recorder > Show Tokens and Cost (Claude Code); it turns on Claude Code's own telemetry in your user settings,
+  sent only to this IntelliJ IDEA; the Overview then shows the agent's tokens (new,
   read from cache, written to cache, output), its model calls and Claude Code's cost estimate, in total and per
   prompt, live; also in the Markdown report. Turn it off with the same action.
 - Report names say what kind of work they hold: `ShopFlow-debug-v1.html` when no code was changed, `ShopFlow-fix-v1.html`

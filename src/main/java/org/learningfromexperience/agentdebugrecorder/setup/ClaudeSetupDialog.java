@@ -66,11 +66,20 @@ final class ClaudeSetupDialog extends DialogWrapper {
     private final JBIntSpinner readyMinutes = new JBIntSpinner(DebugSkill.DEFAULT_READY_MINUTES,
             DebugSkill.MIN_READY_MINUTES, DebugSkill.MAX_READY_MINUTES);
     private final boolean buildFirst;
+    /** REC-163: tokens and cost (Claude Code's telemetry in the user settings), ticked by default (Ayan, 7 Dec 18:31). */
+    private final JBCheckBox showTokens = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.tokens"));
+    private final @Nullable TelemetrySettings.State telemetry;
+    private JBLabel intro;
 
     ClaudeSetupDialog(@NotNull Project project, @NotNull ClaudeSetupService.Preview preview, @NotNull String serverName,
-                      @Nullable Instant lastHook) {
+                      @Nullable Instant lastHook, @Nullable TelemetrySettings.State telemetry) {
         super(project);
         this.preview = preview;
+        this.telemetry = telemetry;
+        boolean available = telemetry != null && telemetry.unavailable() == null;
+        showTokens.setSelected(available);
+        showTokens.setEnabled(available);
+        showTokens.addActionListener(e -> refresh());
         ClaudeSetupState saved = ClaudeSetupState.getInstance(project);
         this.buildFirst = saved.buildFirst();
         installSkill.setSelected(saved.installSkill());
@@ -116,7 +125,11 @@ final class ClaudeSetupDialog extends DialogWrapper {
     protected @Nullable JComponent createCenterPanel() {
         JBLabel serverHint = new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.server.hint"));
         serverHint.setComponentStyle(UIUtil.ComponentStyle.SMALL);
-        JBLabel intro = wrapped(AgentDebugRecorderBundle.message("setup.dialog.intro"), false);
+        intro = wrapped(AgentDebugRecorderBundle.message(showTokens.isSelected() ? "setup.dialog.intro.tokens" : "setup.dialog.intro"), false);
+        JBLabel tokensHint = wrapped(telemetry != null && telemetry.unavailable() != null
+                ? AgentDebugRecorderBundle.message("setup.dialog.tokens.unavailable", telemetry.unavailable())
+                : AgentDebugRecorderBundle.message("setup.dialog.tokens.hint"), true);
+        tokensHint.setBorder(JBUI.Borders.emptyLeft(24));
         intro.setBorder(JBUI.Borders.emptyBottom(8));   // space before "Project folder:" (Ayan's screenshot, 2 Dec 13:51)
         JBLabel will = new JBLabel(AgentDebugRecorderBundle.message("setup.dialog.will"));
         will.setBorder(JBUI.Borders.emptyTop(8));
@@ -129,6 +142,8 @@ final class ClaudeSetupDialog extends DialogWrapper {
                 .addComponent(will)
                 .addComponent(summary)
                 .addComponent(installSkill)
+                .addComponent(showTokens)
+                .addComponent(tokensHint)
                 .addComponent(new TitledSeparator(AgentDebugRecorderBundle.message("setup.dialog.options")))
                 .addLabeledComponent(AgentDebugRecorderBundle.message("setup.dialog.server"), server)
                 .addComponentToRightColumn(serverHint)
@@ -158,6 +173,11 @@ final class ClaudeSetupDialog extends DialogWrapper {
     /** The server name as entered (valid when OK was pressed). */
     @NotNull String serverName() {
         return server.getText().strip();
+    }
+
+    /** REC-163: tokens and cost wanted (the box ticked and available). */
+    boolean showTokens() {
+        return showTokens.isEnabled() && showTokens.isSelected();
     }
 
     boolean installSkill() {
@@ -212,8 +232,13 @@ final class ClaudeSetupDialog extends DialogWrapper {
         List<String> all = new ArrayList<>();
         for (String c : plan.changes()) all.add("Hooks (settings.local.json): " + c);
         all.add("Skill: " + skillPlan.change());
+        String tokens = telemetry == null ? "" : TelemetrySettings.change(telemetry, showTokens());
+        if (!tokens.isEmpty()) all.add(tokens);
         changeCount = plan.problem() != null ? 0 : all.size();
-        nothing = SetupSummary.nothingToChange(plan, skillPlan, preview.exclude());
+        nothing = SetupSummary.nothingToChange(plan, skillPlan, preview.exclude())
+                && (tokens.isEmpty() || tokens.contains("already on"));
+        if (intro != null)
+            intro.setText(WrappedLabel.html(AgentDebugRecorderBundle.message(showTokens() ? "setup.dialog.intro.tokens" : "setup.dialog.intro")));
         String file = AgentDebugRecorderBundle.message("setup.dialog.file") + " " + preview.file();
         String text = file + "\n\n" + (plan.problem() != null ? plan.problem() : "\u2022 " + String.join("\n\u2022 ", all));
         changes.setText(text);
