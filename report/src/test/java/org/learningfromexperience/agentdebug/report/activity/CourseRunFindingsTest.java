@@ -104,7 +104,12 @@ class CourseRunFindingsTest {
         assertEquals("timed out", ActivityPage.refusalCause("Error: The operation timed out."));
         assertEquals("unknown tool", ActivityPage.refusalCause("Error: Tool '--help' not found. Available tools: analyze_calls"));
         assertEquals("wrong arguments", ActivityPage.refusalCause("Error: Parameter 'help' requires a value"));
-        assertEquals("wrong arguments", ActivityPage.refusalCause("Error: Pass either configurationName or filePath + line."));
+        assertEquals("missing argument", ActivityPage.refusalCause("Error: Pass either configurationName or filePath + line."));
+        // REC-143 (R1): the two refusals of 6 Dec that were "other"
+        assertEquals("missing argument", ActivityPage.refusalCause(
+                "Error: MCP tool call has been failed: No argument is passed for required parameter 'q'"));
+        assertEquals("missing argument", ActivityPage.refusalCause(
+                "Error: Provide filePath+line in location mode, or breakpointId in ID mode."));
         assertEquals("expression did not compile", ActivityPage.refusalCause("Error: Evaluation failed: Compilation failed: cannot find symbol"));
         assertEquals("no run configuration", ActivityPage.refusalCause("Error: No run configuration could be created from Foo.java:75."));
         assertEquals("command failed", ActivityPage.refusalCause("Error: Exit code 1 TIMEOUT"), "a shell timeout of its own words");

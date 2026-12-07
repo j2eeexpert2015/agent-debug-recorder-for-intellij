@@ -382,6 +382,46 @@ function fvRepro(st){var L=[],started=false,ended=false;
     var it=fvCmdItem(st,s,cmd);
     L.push(it);});
   return L;}
+// REC-146 (R2; layout agreed 6 Dec 15:11-15:22, claude/code-changed-in-conclusion-design.md): the code the agent
+// changed while it worked, as recorded from its editing tools, in the Conclusion under the suggested fix; a top bar chip
+// leads there. Only when it changed code. A value of a recorded tool argument or result that may run over several lines
+// (the lines after "  name:" indented further).
+function edArg(s,name){var r=s.reader||[],re=new RegExp('^(\\s+)'+name+':(?: (.*))?$'),i,m=null;
+  for(i=0;i<r.length;i++){m=re.exec(r[i]);if(m)break;}if(!m)return null;
+  var ind=m[1].length,out=m[2]!=null?[m[2]]:[],j;
+  for(j=i+1;j<r.length;j++){var l=r[j],li=l.match(/^\s*/)[0].length;
+    if(l.trim()===''){out.push('');continue;}
+    if(li<=ind)break;out.push(l.slice(Math.min(li,ind+2)));}
+  while(out.length&&out[out.length-1]==='')out.pop();
+  return out.join('\n');}
+function edEntries(list){var out=[];(list||[]).forEach(function(s){if(akind(s)!=='ed'||s.status!=='OK'||s.end==null)return;
+  var tool=s.tool||'',e={n:s.n,tool:tool};
+  if(/^(Edit|MultiEdit|Write)$/.test(tool)){e.file=String(edArg(s,'file_path')||s.title.replace(/^\w+ /,'')).split(/[\\\/]/).pop();
+    var orig=edArg(s,'originalFile'),old=edArg(s,'old_string'),neu=edArg(s,'new_string');
+    if(tool==='Edit'&&old!=null&&neu!=null){var i=orig!=null&&old!==''?orig.indexOf(old):-1;
+      if(i>=0){var ls=orig.lastIndexOf('\n',i-1)+1,le=orig.indexOf('\n',i+old.length);if(le<0)le=orig.length;
+        e.line=orig.slice(0,i).split('\n').length;e.before=orig.slice(ls,le).split('\n');e.after=(orig.slice(ls,i)+neu+orig.slice(i+old.length,le)).split('\n');}
+      else{e.before=old.split('\n');e.after=neu.split('\n');e.part=true;}}
+    else if(tool==='Write')e.whole=true;else e.multi=true;}
+  else if(s.args&&s.args.Changed){e.file=String(s.args.Changed);e.shell=true;e.cmd=s.title.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,'');}
+  else{e.file=s.title;e.other=true;}
+  out.push(e);});return out;}
+function edBlock(st){var E=edEntries(st.seen);if(!E.length)return '';
+  return '<div class="fvp" id="fvcode"><h3>Code changed during this investigation <span class="tag obs">OBSERVED</span></h3>'
+    +'<p class="fvobs">Recorded from the edits of the '+esc(agT())+', in order: what it actually changed, not what it suggested.</p><div class="md">'
+    +E.map(function(e){var how=e.shell?'by a shell command':e.other?esc(e.tool):esc(e.tool)+' tool';
+      var h='<p class="fvcf"><code>'+esc(e.file+(e.line?':'+e.line:''))+'</code> &#183; '+fvStepLink(e.n)+' &#183; '+how+'</p>';
+      if(e.before){var k=fvLcs(e.before,e.after);
+        return h+fvCodeLines(e.before,k[0],'−','del')+fvCodeLines(e.after,k[1],'+','add')+(e.part?'<div class="note">only the changed text was recorded, not the whole lines</div>':'');}
+      return h+'<div class="fvmiss">'+(e.shell?'The lines before and after were not recorded. The command: <code>'+esc(e.cmd)+'</code>'
+        :e.whole?'The whole file was written; the lines before were not recorded.':e.multi?'Several changes in one call: see the step.':'The lines before and after were not recorded.')+'</div>';}).join('')
+    +'</div></div>';}
+function edChip(T){if(!isIJ()||!D||!D.steps)return '';var files={};
+  edEntries(D.steps.filter(function(s){return T==null||s.start<=T;})).forEach(function(e){files[e.file]=1;});
+  var n=Object.keys(files).length;
+  return n?'<span class="chip edc" title="'+esc('The '+agT()+' changed code: '+Object.keys(files).join(', ')+'. Click: Conclusion')+'" onclick="return edGo()">&#9998; '+n+' FILE'+(n>1?'S':'')+' CHANGED</span>':'';}
+function edGo(){if(typeof avOn!=='undefined'&&avOn)avSet(null,'cc');
+  setTimeout(function(){var e=document.getElementById('fvcode');if(e)e.scrollIntoView({block:'start',behavior:'smooth'});else adToast('The code changes are listed in the Timeline');},80);return false;}
 function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
     miss='<div class="fvmiss">The '+A+' didn&#39;t give one.</div>',has=function(x){return x!=null&&x.trim()!=='';},
     AG='<span class="tag agent">AGENT</span>',OB='<span class="tag obs">OBSERVED</span>',
@@ -402,7 +442,7 @@ function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
        +blk('Where it goes wrong'+(where?': <span class="fvw">'+fvLinks(esc(where))+'</span>':''),OB,code)
        +blk('How the '+A+' knows',AG,has(p.evidence)?fvLinks('<div class="md">'+md(fvWithLines(p.evidence,refs))+'</div>'):miss);
   // 2 · Fix
-  var f=blk('Suggested fix',AG,'<div class="fvlbl">AGENT &#183; not verified by this report</div>'+(has(p.fix)?fvLinks('<div class="md">'+fvFix(p.fix)+'</div>'):miss));
+  var f=blk('Suggested fix',AG,'<div class="fvlbl">AGENT &#183; not verified by this report</div>'+(has(p.fix)?fvLinks('<div class="md">'+fvFix(p.fix)+'</div>'):miss))+edBlock(st);
   // 3 · Verify
   var R=fvRepro(st),copy=[],items=R.map(function(r){
       if(r.start){copy.push('# '+r.text);return '<li class="fvst">'+esc(r.text)+' '+fvStepLink(r.n)+'</li>';}
@@ -628,10 +668,10 @@ function card(st){
     h+='<div class="conn">Program ran &#183; '+(i===0?'first':'next')+' pause reported <b>'+dur(ran)+'</b> after '+(ranFrom==null?'waiting began':i===0?'the launch':'resuming')+'</div>';
     var nx=S.indexOf(p)+1,end=nx;while(end<S.length&&S[end].kind==='INSPECT')end++;
     var ins=callsAt(st,nx,end),reading=ins.filter(function(s){return !st.done(s)&&st.cur===s;})[0],exc=ins.some(function(s){return st.done(s)&&s.fields&&s.fields.some(function(r){return r[0]==='detailMessage';});});
-    var root=isRoot(st,p);
+    var root=isRoot(st,p),pend=(isIJ()&&pauseEnd(st,S,p))||{at:p.end};
     h+='<div class="blk'+(isCur?' cur':'')+'" id="p'+pi+'" style="'+laneColour(st,p.cls)+'" onclick="openD(\'p'+pi+'\')"><span class="ic">&#10073;&#10073;</span><span class="tt">'+(pi+1)+'&nbsp;&#183;&nbsp;<span class="m">'+esc(p.cls+'.'+p.method+':'+p.line).replace(/\./g,'.<wbr>')+'</span>'
       +' <span class="ch">&#183; '+p.vars.length+' variables'+(exc?' &#183; exception':'')+(reading?' &#183; reading '+esc(reading.args.path||'')+'…':'')+'</span></span>'
-      +(root?'<span class="here" style="--cc:#b91c1c" title="The agent&#39;s root cause: line '+esc(rootLine())+'">ROOT CAUSE'+(rootLine()&&rootLine()!==String(p.line)?' &#183; LINE '+esc(rootLine()):'')+'</span>':isCur?'<span class="ldot" style="--d:var(--cc)"></span><span class="here">PAUSED HERE</span>':'')+GMARK('p'+pi)+'<span class="at">'+clk(p.start)+' – '+clk(p.end)+'</span></div>'+GSLOT('p'+pi);anchors.push({g:'p'+pi,t:p.end,own:p});
+      +(root?'<span class="here" style="--cc:#b91c1c" title="The agent&#39;s root cause: line '+esc(rootLine())+'">ROOT CAUSE'+(rootLine()&&rootLine()!==String(p.line)?' &#183; LINE '+esc(rootLine()):'')+'</span>':isCur?'<span class="ldot" style="--d:var(--cc)"></span><span class="here">PAUSED HERE</span>':'')+GMARK('p'+pi)+'<span class="at">'+clk(p.start)+' – '+clk(pend.at)+'</span></div>'+GSLOT('p'+pi);anchors.push({g:'p'+pi,t:p.end,own:p});
     var bpPurpose=st.bps[p.cls+':'+p.line]||'',f=st.fin&&an().findings?an().findings.filter(function(f){return f.at===p.cls+'.'+p.method+':'+p.line;})[0]:null;
     det['p'+pi]={t:'Pause '+(pi+1)+' &#183; <span style="font-family:var(--mono)">'+srcLink(p.cls,p.line,p.cls+'.'+p.method+':'+p.line)+'</span>',h:
       '<div class="sub">waited '+clk(p.start)+' – '+clk(p.end)+' &#183; called from '+esc(p.frames[1]||'')+' &#183; thread '+esc((p.thread||'').replace(/ \(index.*\)/,''))+'</div>'
@@ -662,7 +702,7 @@ function card(st){
     if(a.notObserved&&a.notObserved.length)fin+='<h3>Not observed</h3><div class="prose">'+il([].concat(a.notObserved).join(' '))+'</div>';
     if(D.cleanup.length)fin+='<h3>Cleanup</h3><ul class="list">'+D.cleanup.filter(function(c){return !/^Action:/.test(c);}).map(function(c){return '<li>&#10003; '+esc(c)+'</li>';}).join('')+'</ul>';
     if(fvH)fin+=fvH+'<details class="more" data-k="md"><summary>The agent\'s full answer</summary><div class="md">'+md(D.conclusion)+'</div></details>';
-    else if(D.conclusion)fin+=(a.title?'<details class="more" data-k="md"><summary>The agent\'s full write-up</summary><div class="md">'+md(D.conclusion)+'</div></details>':'<div class="md">'+md(D.conclusion)+'</div>');
+    else if(D.conclusion)fin+=(a.title?'<details class="more" data-k="md"><summary>The agent\'s full write-up</summary><div class="md">'+md(D.conclusion)+'</div></details>':'<div class="md">'+md(D.conclusion)+'</div>')+(isIJ()?edBlock(st):'');
     if(M&&M.live&&M.hasReport)fin+='<div style="margin-top:8px"><button class="xbtn" onclick="return adCall(\'openReport\')">Open report</button></div>';
     var ttl=oc==='STOPPED'?'Stopped':oc&&oc!=='FINISHED'?'Ended':'Conclusion';
     det.fin={t:ttl+(a.title||D.conclusion?' <span class="tag agent">AGENT</span>':''),h:fin};
@@ -675,7 +715,7 @@ function card(st){
     if(ans){var atxt=(ans.reader||[]).join('\n'),   // the whole answer (its lines are reader lines since v0.3-36)
       fvL=fixVerify(atxt,st),
       afin='<div class="sub">Answer of the '+agT()+' at '+clk(ans.start)+'. The investigation is still open: a reply to the '+agT()+' in the same conversation continues it.</div>'
-        +(fvL?fvL+'<details class="more" data-k="md"><summary>The agent\'s full answer</summary><div class="md">'+md(atxt)+'</div></details>':'<div class="md">'+md(atxt)+'</div>');
+        +(fvL?fvL+'<details class="more" data-k="md"><summary>The agent\'s full answer</summary><div class="md">'+md(atxt)+'</div></details>':'<div class="md">'+md(atxt)+'</div>'+edBlock(st));
       det.fin={t:'Conclusion <span class="tag agent">AGENT</span>',h:afin};
       finCard='<div class="card fin'+(finOpen?'':' shut')+'" id="fin"><h2 class="fh" onclick="finOpen=!finOpen;draw(window.__T);return false;" title="Click to '+(finOpen?'fold':'open')+'"><span class="fold">&#9662;</span>&#10003; Conclusion <span class="tag agent">AGENT</span><span class="at">'+clk(ans.start)+'</span></h2>'+(finOpen?afin:'<div class="sub">'+esc(atxt.split('\n')[0])+'</div>')+'</div>';}}
   st.seen.forEach(function(s){det['s'+s.n]={t:'Step '+s.n+' &#183; '+esc(s.title),h:'<div class="sub">'+esc(s.tool||'')+' &#183; '+clk(s.start)+(st.done(s)?' – '+clk(s.end)+' &#183; '+dur(s.ms):' &#183; no result')+'</div>'+(s.args.purpose?'<h3>Why <span class="tag agent">AGENT</span></h3><div class="prose agenttext">'+esc(s.args.purpose)+'</div>':'')+(st.done(s)&&s.reader.length?'<h3>Result <span class="tag obs">OBSERVED</span></h3><pre>'+esc(s.reader.join('\n'))+'</pre>':'')};});
@@ -739,14 +779,25 @@ function tlEval(x){var ex=fvArg(x,'expression');if(!ex)return null;ex=ex.trim().
     if(c==='('||c==='['||c==='{')d++;else if(c===')'||c===']'||c==='}')d--;
     else if(d===0&&res.substr(i,3)===' = '){var full=res.slice(0,i);if(full.indexOf(ex)!==0)return null;return tlParts(full,res.slice(i+3).trim());}}
   return null;}
+// REC-144 (R3, lesson 14 Selenium run, 6 Dec 22:05): a pause lasts until the program is resumed or stepped, the agent
+// (Claude) stops the session, or the program ends; not only the instant IntelliJ reported it ("1:21 – 1:21", 0 ms while
+// the agent read values until 1:44 and stopped at 1:48). Still paused: up to now.
+function pauseEnd(st,L,p){var i=L.indexOf(p);if(i<0)return null;
+  for(var j=i+1;j<L.length;j++){var s=L[j];if(s.start==null||s.start>st.T)break;
+    if(s.kind==='STEP')return {at:s.start,how:'resumed'};
+    if(s.tool==='xdebug_control_session'&&/^\s*STOP\s*$/i.test(fvArg(s,'action')))return {at:s.start,how:'stopped by the agent (Claude)'};
+    if(s.kind==='STOP'&&!/^Paused/.test(s.title||''))return {at:s.start,how:'the program ended'};
+    if(s.kind==='STOP'||s.kind==='LAUNCH')return {at:s.start,how:''};}
+  return st.fin?null:{at:st.T,how:'still paused'};}
 function tlChecks(st){if(st.__chk)return st.__chk;var by={},fold={},L=st.seen;
   if(isIJ())L.forEach(function(s,i){if(!(s.kind==='STOP'&&/^Paused/.test(s.title)))return;
     for(var j=i+1;j<L.length;j++){var x=L[j];if(x.kind==='STOP'||x.kind==='STEP'||x.kind==='LAUNCH')break;
-      if(x.tool==='xdebug_evaluate_expression'&&st.done(x)&&x.status==='OK'){var e=tlEval(x);if(e){(by[s.n]=by[s.n]||[]).push(e);fold[x.n]=true;}}}});
+      if(x.tool==='xdebug_evaluate_expression'&&st.done(x)&&x.status==='OK'){var e=tlEval(x);if(e){e.forEach(function(q){q.at=x.start;});(by[s.n]=by[s.n]||[]).push(e);fold[x.n]=true;}}}});
   return st.__chk={by:by,fold:fold};}
-function tlChecksBox(list){var all=[].concat.apply([],list),n=all.length;
-  return '<div class="tlchk"><div class="tlchh">Checked while paused here <span class="tag obs">OBSERVED</span></div><table>'
-    +all.map(function(p){return '<tr><td class="cx">'+esc(p.code)+(p.label&&p.label!==p.code?' <span class="cl">'+esc(p.label)+'</span>':'')+'</td><td class="cv">'+esc(p.value)+'</td></tr>';}).join('')+'</table></div>';}
+function tlChecksBox(list,from,pe){var all=[].concat.apply([],list),n=all.length;
+  return '<div class="tlchk"><div class="tlchh">Checked while paused here <span class="tag obs">OBSERVED</span>'
+    +(pe&&from!=null?' <span class="tlchw">&#183; paused '+clk(from)+' – '+clk(pe.at)+(pe.how?', '+esc(pe.how):'')+'</span>':'')+'</div><table>'
+    +all.map(function(p){return '<tr><td class="cx">'+(p.at!=null?'<span class="cat">'+clk(p.at)+' &#183;</span> ':'')+esc(p.code)+(p.label&&p.label!==p.code?' <span class="cl">'+esc(p.label)+'</span>':'')+'</td><td class="cv">'+esc(p.value)+'</td></tr>';}).join('')+'</table></div>';}
 // Timeline rows with a code place open it in the editor (REC-126, Ayan 6 Dec 02:03-02:06): breakpoints and logpoints
 // by File.java:line, pauses by class and line. Live view only; the saved report keeps the text.
 function tlOpen(e,f,n){if(e){e.preventDefault();e.stopPropagation();}return adCall('openSource',f,n);}
@@ -759,9 +810,9 @@ function tlTitle(s,ak){var t=esc(dtitle(s));if(!(isIJ()&&M&&M.live))return t;
 function callRow(st,s,k,L,cur,live){
     var mg=msgOf(s);if(mg)return msgRow(st,s,k,L,cur,live,mg);
     var chk=tlChecks(st);if(chk.fold[s.n])return '';   // shown under its pause
-    var ak=akind(s),rq=tlReq(st,s,ak),pc=chk.by[s.n];
+    var ak=akind(s),rq=tlReq(st,s,ak),pc=chk.by[s.n],pe=isIJ()&&s.kind==='STOP'&&/^Paused/.test(s.title||'')?pauseEnd(st,st.seen,s):null;
     return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')
-      +(pc?' <span class="rqn">&#183; '+[].concat.apply([],pc).length+' value'+([].concat.apply([],pc).length>1?'s':'')+' checked</span>'+tlChecksBox(pc):'')+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t">'+(st.done(s)?dur(s.ms):'')+'</td></tr>';}
+      +(pc?' <span class="rqn">&#183; '+[].concat.apply([],pc).length+' value'+([].concat.apply([],pc).length>1?'s':'')+' checked</span>'+tlChecksBox(pc,s.start,pe):'')+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t"'+(pe?' title="Paused until '+clk(pe.at)+(pe.how?', '+esc(pe.how):'')+'"':'')+'>'+(pe?dur(Math.max(0,pe.at-s.start)):st.done(s)?dur(s.ms):'')+'</td></tr>';}
 // A session that started after the agent's launch call failed: the recorder's line under the step ("Started 223 s after
 // the launch call from the agent (Claude) timed out."; before v0.3-34 "... after Claude's launch call for it ..."), shown in the Timeline (Ayan, 1 Dec 23:07). What was observed, no conclusion.
 function lateLine(s){var l=(s.reader||[]).filter(function(x){return /^Started (\d+ s after|while) (Claude's launch call|the launch call from the agent)/.test(x);})[0];
@@ -1041,7 +1092,7 @@ function draw(T){
   var _ls=document.getElementById('logsc'),_lt=_ls?_ls.scrollTop:0,_lf=_ls?_ls.scrollTop+_ls.clientHeight>=_ls.scrollHeight-30:true;
   var st=state(T),n=nowLine(st);
   var tp=document.getElementById('top');if(!document.getElementById('nowh')){tp.innerHTML='<div id="nowh"></div><div id="scrub"></div>';}
-  document.getElementById('nowh').innerHTML='<div class="nowbar now '+n.c+(n.what?'':' bare')+'"'+(CHIPC[n.chip]?' style="--kc:'+CHIPC[n.chip]+'"':'')+'><span class="chip'+(n.live?' live':'')+'">'+((n.c!=='done'||n.live)&&!n.still?'<span class="ldot" style="--d:var(--onc)"></span>':'')+(RPL.on?'REPLAY &#183; ':'')+esc(n.label||n.chip)+'</span>'+mcpChips()+'<span class="what" title="'+esc(n.what+' '+n.why)+'">'+esc(n.what)+(n.why?' <span class="why2">&#183; '+esc(n.why)+'</span>':'')+'</span><span class="tm">'+clk(Math.max(0,T))+'</span>'
+  document.getElementById('nowh').innerHTML='<div class="nowbar now '+n.c+(n.what?'':' bare')+'"'+(CHIPC[n.chip]?' style="--kc:'+CHIPC[n.chip]+'"':'')+'><span class="chip'+(n.live?' live':'')+'">'+((n.c!=='done'||n.live)&&!n.still?'<span class="ldot" style="--d:var(--onc)"></span>':'')+(RPL.on?'REPLAY &#183; ':'')+esc(n.label||n.chip)+'</span>'+mcpChips()+edChip(T)+'<span class="what" title="'+esc(n.what+' '+n.why)+'">'+esc(n.what)+(n.why?' <span class="why2">&#183; '+esc(n.why)+'</span>':'')+'</span><span class="tm">'+clk(Math.max(0,T))+'</span>'
     +'<span class="tools">'+(st.fin||RPL.on||!M.live||isIJ()?'':'<button class="term" onclick="return stopInv()" title="Stops the agent\'s program, removes the agent\'s breakpoints and ends the investigation. Your own breakpoints and launches are left alone.">&#9632; Stop investigation &amp; clean up</button>')+'<span id="toast"></span>'+ijTools(st)+p1Controls(st)+(M.live&&D.finish!=null?(M.hasReport&&!isIJ()?'<button onclick="return adCall(\'openReport\')" title="Open the HTML report of this investigation">Open report</button>':'')+'<button onclick="return clearView()" title="Empty this view until the next investigation starts; the report and the history are not affected">Clear</button>':'')+(M.live?'<label><input type="checkbox" '+(follow?'checked':'')+' onchange="follow=this.checked"> Follow</label>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';
   if(n.rows)document.getElementById('nowh').insertAdjacentHTML('beforeend','<div class="lrows">'+n.rows.map(function(r){return '<span class="lk">'+esc(r[0])+'</span><span class="lv">'+esc(r[1])+'</span>';}).join('')+'</div>');
   var c=card(st),app=document.getElementById('app');

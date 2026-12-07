@@ -178,4 +178,47 @@ class DebugSkillTest {
         assertTrue(skill.contains("In router mode, give the arguments as\n  `--name value`."));
         assertTrue(skill.contains("take the right one from the list in its error message"));
     }
+
+    @Test
+    @DisplayName("U-78 (REC-142): the agent cleans up what it started unless asked to keep it, checks its fix at the pause and where else the code is reached, after a code change builds and reads the results, and looks up a method that does not compile")
+    void cleanUpCheckFixBuildAndRead() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        // S1: clean up by default; what was there before stays
+        int done = skill.indexOf("## When you are done");
+        assertTrue(skill.indexOf("## When you are asked to fix the bug") < done && done < skill.indexOf("## Your final answer"),
+                "after the fix rule, before the final answer");
+        assertTrue(skill.contains("Clean up after yourself, unless the user asks you to keep things:"));
+        assertTrue(skill.contains("- stop the program or debug session you started;"));
+        assertTrue(skill.contains("- remove the breakpoints you added."));
+        assertTrue(skill.contains("breakpoints the user had set, and a program the user started"));
+        // S2: the fix's key expression checked at the pause, or said not checked
+        assertTrue(skill.contains("check its key expression at the pause if you can"));
+        assertTrue(skill.contains("say that the\n  fix is not checked"));
+        // S3, S4: build after a change, then read the result, not only the exit code
+        assertTrue(skill.contains("After changing code, build the project in IntelliJ IDEA before you run anything again"));
+        assertTrue(skill.contains("not only the exit code"));
+        assertFalse(skill.contains("build_project"), "no tool name for the build: it can differ by version");
+        // S5: the fix covers every way into the broken code
+        assertTrue(skill.contains("Look at where else the broken code is reached (other callers of the method you change, other\n  entry points) and say whether your fix covers them."));
+        // S6: an expression that does not compile is looked up and tried once more; a stand-in value is named as such
+        int read = skill.indexOf("## Reading values at a pause");
+        assertTrue(skill.indexOf("## After the debug session has started") < read
+                && read < skill.indexOf("## When the user describes the problem in words"));
+        assertTrue(skill.contains("look it up in the class's source and try\nonce more. If you report a different value instead, say what it stands for."));
+    }
+
+    @Test
+    @DisplayName("U-79 (REC-147): a launch that fails is read; a port held by another process is reported and the user asked; requests that never hit a breakpoint are checked; the port is not assumed")
+    void portTakenAndWrongInstance() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int web = skill.indexOf("## Starting a web application");
+        assertTrue(skill.indexOf("## After the debug session has started") < web
+                && web < skill.indexOf("## Reading values at a pause"), "after the readiness rule, before reading values");
+        assertTrue(skill.contains("If a launch fails, read why before you go on."));
+        assertTrue(skill.contains("If the port is held by another process, say which process holds it and\nask the user whether to stop it or to start the application on another port."));
+        assertTrue(skill.contains("If requests succeed but your breakpoints\nare never hit, check that the requests reach the application you started."));
+        assertFalse(skill.contains("work with the application that is running"), "an instance not started by the debugger cannot be debugged");
+        assertTrue(skill.contains("(for example `server.port` for Spring Boot, otherwise the framework's default)"));
+        assertFalse(skill.contains("8080"), "no port number in the skill");
+    }
 }

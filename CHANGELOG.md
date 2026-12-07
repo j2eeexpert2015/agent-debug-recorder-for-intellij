@@ -4,6 +4,36 @@
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-07
+
+### Added
+
+- The report shows the code the agent changed while it worked: in the Conclusion, under the suggested fix, a block
+  "Code changed during this investigation" (recorded, not the agent's words) with each file and line, the step and the
+  tool, and the whole lines before and after; a "✎ N FILES CHANGED" chip in the top bar leads there. Also in the
+  Markdown report. Only when the agent changed code.
+
+### Changed
+
+- The debugging skill: when it is done, the agent stops the program it started and removes the breakpoints it added,
+  unless you ask it to keep them; what was there before stays. Before suggesting a fix it checks the fix's key
+  expression at the pause and where else the broken code is reached; after changing code it builds before running
+  again and reads the test results, not only the exit code; an expression that does not compile is looked up and tried
+  once more. If a launch fails, the agent reads why; if the program's port is held by another process, it says which
+  one and asks you whether to stop it or use another port, instead of sending requests to an instance it did not
+  start; if requests succeed but its breakpoints are never hit, it checks where the requests go. Run Set Up Agent
+  Recording again to update it.
+- A pause in the Timeline lasts until the program is resumed, the agent stops the session or the program ends
+  ("1:21 – 1:48", 27 s), not only the moment it was reported; the values checked there each show when they were read,
+  and the box says how the pause ended.
+- Refused calls that left out an argument the tool needs are counted as "missing argument" (before: "other" or
+  "wrong arguments").
+
+### Fixed
+
+- A program the agent stopped at a pause, or while it ran, was said to have "run to its end" in the Markdown report and
+  the report's version without script; it now says who stopped it and at which step.
+
 ## [0.4.7] - 2026-12-06
 
 ### Added
@@ -199,7 +229,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.7...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.8...HEAD
+[0.4.8]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.4...v0.4.5
