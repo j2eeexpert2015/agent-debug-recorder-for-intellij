@@ -33,6 +33,52 @@
 
 ### Changed
 
+- Tabs open on the Overview (IntelliJ recordings; Eclipse recordings still on the Timeline). The Overview folds to one
+  line with the stage marks and the result. In One page it comes first, full width, and Changes & validation starts
+  folded, since its check lists repeat the Overview.
+- Overview: a test run in the shell says what it ran ("Maven test: OrderServiceCheckoutTest", "Maven: all tests of
+  shopflow") with the full command under it; any command shown there likewise. Each Validate group has a one-line
+  explanation. A line opens its step in the Timeline; the link says "Timeline ›", the step numbers are in its tooltip.
+  A finished test run can be unfolded test by test.
+- Tests run with Maven or Gradle in the shell: their results come from the build tool's JUnit reports
+  (target/surefire-reports, build/test-results) written while the command ran, shown like an IntelliJ test run; without
+  reports, from Maven's summary lines and the exit code the command printed, not from whether the shell step succeeded.
+- A breakpoint removal that removed nothing (IntelliJ: "removed": false) is shown as "nothing removed", not OK.
+- The debugging skill: an edit can move a breakpoint; before checking a change the agent lists the breakpoints and
+  removes its own by id, and does not wait for an answer from a paused program.
+- Overview: the stages never go backwards. A regression test the agent writes and runs after the debugger found the
+  cause, before the change, is shown under Change the code ("Wrote the regression test … first, to see it fail before
+  the change"), not under Reproduce; Reproduce is done when the problem was seen in that test or reached in the debugger.
+- The debugging skill: run tests in the shell with the build tool (its wrapper when the project has one), one command
+  that waits until the tests finish, nothing chained or piped after it, no `sleep` loop; through IntelliJ IDEA only
+  when the user asks. In a Haiku trial, test runs through IntelliJ IDEA returned before the tests finished, the agent
+  then read IntelliJ IDEA's run logs about 14 times, and the run cost five times as much as with Maven in the shell.
+- Overview, Validate: the checks after a change are grouped (Build, Tests, Program and requests, Debugger), each with a
+  mark for its outcome (✓ passed, ✗ failed, ! passes alone but fails in the whole suite, a spinner while it runs);
+  repeated pauses on one line. An IntelliJ test run going on shows test by test: the test running now, each test that
+  passed with its time and each that failed with its message, and the counts so far.
+- Overview: when the code is changed again after something checked it, "Change the code" and "Validate" become one
+  stage, "Fix and validate", with a box per attempt (what it changed, what checked it, Passed / Tests failed / Not
+  checked / Now).
+- Agent details: tokens and cost as tiles (cost, model calls, input in all with per call and cache share, output,
+  refused calls); the current stage's circle has a pulsing ring.
+- Step links say what they are: "step 16 ›", "steps 58, 60 ›", "steps 61–76 ›" (were "#16").
+- Test runs: every test of an IntelliJ test run is listed in its step (passed ones with their time).
+- The debugging skill: after a second attempt at a fix that still fails, the agent stops and says what it tried; it
+  changes files with its edit tools, not with a script in another language.
+- Overview: each stage says its state on the right: Done, Now (with a blinking dot), Waiting, Check or Failed.
+- Overview, while the recording is live or replayed: the circle of the stage going on blinks, the line below it runs
+  towards the next stage, and the running step has a spinner and its time counting up. While validating, the blue
+  box says what has been done so far ("built after the change · Run OrderServiceRollbackTest is running") instead of
+  "NOT VALIDATED" before anything could be checked. A call that never reported its end is no longer shown as running
+  once later steps have finished. Off with reduced motion.
+- The Timeline places every step at its real time: a call whose title changes when it ends goes back to the running
+  step that started when it must have started, not to a launch or build IntelliJ recorded meanwhile, and a result with
+  no running step gets its start from its end and duration (it showed at a start of 0 before).
+- The debugging skill: name only the checks actually made (no "checked at a pause" without one), give test counts as
+  the test run reported them, and write temporary files to the system's temporary folder, not next to the project.
+- Refused calls: "project not recognized" instead of "missing projectPath" (IntelliJ also refuses a path it cannot
+  match, for example one given in quotes).
 - The debugging skill, from the Sonnet and Haiku runs of 7 December: between readiness checks the agent pauses with
   the shell's own `sleep` (or `Start-Sleep`), not with Python or another language that may not be installed; it is
   told the arguments of the tools it uses most (start debugging, set breakpoint, resume and step), and to correct a

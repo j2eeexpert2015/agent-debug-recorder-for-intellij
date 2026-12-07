@@ -26,8 +26,22 @@ public final class TestResults {
     static final int MAX_FAILURES = 10;
     private static final int MAX_MESSAGE = 300;
 
-    /** One test: its name (class.method where known), whether it failed or was skipped, and its failure message. */
-    public record Test(@NotNull String name, boolean failed, boolean ignored, @Nullable String message) {
+    /** Every test listed by name at most, passed ones too (REC-170: the report lists the run test by test). */
+    static final int MAX_LISTED = 200;
+    /** While a run goes on: the line for the test running now. */
+    public static final String RUNNING = "Running: ";
+    public static final String PASSED = "Passed: ";
+    public static final String FAILED = "Failed: ";
+    public static final String SKIPPED = "Skipped: ";
+
+    /**
+     * One test: its name (class.method where known), whether it failed or was skipped, its failure message, and how long
+     * it took (null when IntelliJ does not say).
+     */
+    public record Test(@NotNull String name, boolean failed, boolean ignored, @Nullable String message, @Nullable Long durationMs) {
+        public Test(@NotNull String name, boolean failed, boolean ignored, @Nullable String message) {
+            this(name, failed, ignored, message, null);
+        }
     }
 
     /** A finished run: its run configuration's name, its tests, how long it took and whether it was stopped early. */
@@ -64,6 +78,16 @@ public final class TestResults {
         }
         if (failures.size() > MAX_FAILURES)
             lines.add("... and " + (failures.size() - MAX_FAILURES) + " more failed tests.");
+        // REC-170: every test in the order it ran, so the report can show the run test by test
+        int listed = 0;
+        for (Test t : run.tests()) {
+            if (t.failed()) continue;   // listed above with its message
+            if (listed++ == MAX_LISTED) {
+                lines.add("... and more tests.");
+                break;
+            }
+            lines.add(testLine(t));
+        }
         lines.add(Steps.TECH);
         lines.add(COUNTS + "passed=" + passed + " failed=" + failed + " skipped=" + ignored
                 + " stopped=" + run.stopped());
@@ -71,6 +95,37 @@ public final class TestResults {
         // Failing tests are a result, not a refused call: FAILED would count the step among the calls IntelliJ refused.
         StepStatus status = failed > 0 || run.stopped() || run.tests().isEmpty() ? StepStatus.INFO : StepStatus.OK;
         return new Step(TITLE + name + " (" + counts + ")", status, List.copyOf(lines));
+    }
+
+    /**
+     * REC-170: the details of a run still going on, for the live view: the counts so far, the test running now, and
+     * every finished test, failed ones first. The finished run's step replaces them.
+     */
+    public static @NotNull List<String> progress(@NotNull List<Test> finished, @Nullable String running) {
+        int failed = 0, ignored = 0;
+        for (Test t : finished) {
+            if (t.failed()) failed++;
+            else if (t.ignored()) ignored++;
+        }
+        int passed = finished.size() - failed - ignored;
+        List<String> lines = new ArrayList<>();
+        lines.add(finished.size() + " done so far: " + passed + " passed, " + failed + " failed"
+                + (ignored > 0 ? ", " + ignored + " skipped" : "") + ".");
+        if (running != null) lines.add(RUNNING + running);
+        int n = 0;
+        for (Test t : finished) if (t.failed() && n++ < MAX_FAILURES) lines.add(testLine(t));
+        n = 0;
+        for (Test t : finished) if (!t.failed() && n++ < MAX_LISTED) lines.add(testLine(t));
+        lines.add(Steps.TECH);
+        lines.add(COUNTS + "passed=" + passed + " failed=" + failed + " skipped=" + ignored + " running=" + (running != null));
+        lines.add(SOURCE);
+        return List.copyOf(lines);
+    }
+
+    private static String testLine(Test t) {
+        if (t.failed()) return FAILED + t.name() + (t.message() == null || t.message().isBlank() ? "" : ": " + cut(t.message()));
+        String took = t.durationMs() == null ? "" : " (" + seconds(t.durationMs()) + ")";
+        return (t.ignored() ? SKIPPED : PASSED) + t.name() + took;
     }
 
     private static String cap(String s) {

@@ -110,6 +110,10 @@ from `## Test` to the project, next to the existing tests.
 
 After changing code, build the project in IntelliJ IDEA before you run anything again; otherwise the old classes run.
 A program you started before the change still runs the old code: restart it before you send requests again.
+An edit can move a breakpoint to another line, so removing it by its old line can remove nothing. Before you run the
+program again to check the change, list the breakpoints and remove the ones you added by the id IntelliJ IDEA gives,
+unless you want it to pause there: a request that reaches a breakpoint waits until you resume, so do not wait for its
+answer in a loop without checking the debugger status.
 Then run the same test or request again and read its result (how many tests passed and failed, or the response
 itself), not only the exit code. If you can, read the deciding value again at the same place (a pause or a logpoint)
 and say what it is now; if you could not, say so. Also run the other ways into the broken code that you named under
@@ -119,8 +123,19 @@ Every change to the code must be validated before you finish: do not end your an
 the same test or request again and reading its result. If you change the code again, validate again. If you cannot
 validate, say why under `## How to check`.
 
-When you run tests through IntelliJ IDEA, exit code 0 means the run passed. With any other exit code, search the full
-output file that the result names once, for the failure message, instead of looking through IntelliJ IDEA's folders.
+If the regression test still fails after your second attempt at a fix, stop changing code: say what you tried, what
+each test run showed, and what you think is still wrong.
+
+Change files with your own file-editing tools, not with a script in another language: Python or another interpreter may
+not be installed.
+
+Run tests in the shell with the project's build tool, through its wrapper when the project has one (`mvnw`,
+`gradlew`). Use one command per test run that waits until the tests finish; do not start it in the background, and do
+not check on it with `sleep` in a loop. Do not chain or pipe another command after it, so the exit code it reports is
+the build tool's. Run tests through IntelliJ IDEA only if the user asks for it.
+
+When a test run fails, read the failure message from the command's output, or once from the build tool's test report
+for that test, instead of running the tests again to see it.
 
 Each test run starts the tests anew, which can take long. After the change, run the regression test once, and when it
 passes, the whole test suite once; the suite already contains the regression test, so do not run it on its own again
@@ -137,6 +152,9 @@ Clean up after yourself, unless the user asks you to keep things:
 
 Leave what was there before you started as it is: breakpoints and logpoints the user had set, and a program the user
 started.
+
+Write temporary files (logs, saved responses) to the system's temporary folder (`$TMPDIR`, `/tmp` or `%TEMP%`), not
+into or next to the project.
 
 ## Your final answer
 
@@ -173,4 +191,6 @@ it.
   how they support the root cause.
 
 Do not change project files or apply the fix unless the user's request asks you to. Do not claim that a fix or test was
-applied, run or verified unless it was.
+applied, run or verified unless it was. Name only checks you actually made: if you did not pause in the changed code
+after the fix, do not say it was checked at a pause; say how you checked it instead. Give test counts as the test run
+reported them (for example IntelliJ's "9 passed, 1 failed"); do not add them up yourself.

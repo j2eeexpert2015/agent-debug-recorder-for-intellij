@@ -1458,7 +1458,7 @@ public final class ActivityPage {
      */
     static String refusalCause(String error) {
         String e = error == null ? "" : error.toLowerCase(java.util.Locale.ROOT);
-        if (e.contains("unable to determine the target project") || e.contains("projectpath")) return "missing projectPath";
+        if (e.contains("unable to determine the target project") || e.contains("projectpath")) return "project not recognized";
         if (e.contains("exit code")) return "command failed";   // a shell command's own failure, also its own timeout
         if (e.contains("timed out") || e.contains("timeout")) return "timed out";
         if (e.contains("not found. available tools") || (e.contains("tool '") && e.contains("not found"))) return "unknown tool";
@@ -1486,7 +1486,7 @@ public final class ActivityPage {
      */
     static String refusalMeaning(String cause) {
         return switch (cause) {
-            case "missing projectPath" -> "IntelliJ IDEA did not know which open project the call was for.";
+            case "project not recognized" -> "IntelliJ IDEA did not know which open project the call was for.";
             case "command failed" -> "A command the agent ran ended with an error.";
             case "timed out" -> "The call took longer than its time limit.";
             case "unknown tool" -> "The agent asked for a tool that does not exist under that name.";
@@ -1525,7 +1525,7 @@ public final class ActivityPage {
         return String.join(" ", ReportFormat.split(step.details()).reader());
     }
 
-    /** REC-135: "3 × missing projectPath · 2 × timed out · 1 × unknown tool", most frequent first; "" without refusals. */
+    /** REC-135: "3 × project not recognized · 2 × timed out · 1 × unknown tool", most frequent first; "" without refusals. */
     static String refusalSummary(List<ActivityStore.Step> steps) {
         Map<String, Integer> causes = new java.util.LinkedHashMap<>();
         for (ActivityStore.Step step : steps) {

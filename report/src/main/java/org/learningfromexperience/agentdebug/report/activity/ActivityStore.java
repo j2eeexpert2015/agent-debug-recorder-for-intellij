@@ -268,6 +268,11 @@ public final class ActivityStore {
                         null, at);
                 inv.finishRunning(done);
             }
+            case "stepProgress" -> {
+                // REC-170: the newest running step of that title keeps running, with the details so far
+                inv = known(id, at);
+                inv.progress(Json.str(e.get("title")), strings(e.get("details")));
+            }
             case "investigationFinished" -> {
                 inv = known(id, at);
                 // Ended in Eclipse (stopped by the user, or expired): the MCP server's later end is not news.
@@ -380,11 +385,14 @@ public final class ActivityStore {
          */
         void finishRunning(Step done) {
             List<Step> list = new ArrayList<>(steps);
+            String begun = startFromDuration(done.finishedAt(), done.durationMs());
             int match = newestRunning(list, done.kind(), done.title());
-            if (match < 0) match = newestRunning(list, done.kind(), null);
+            if (match < 0) match = closestRunning(list, done.kind(), begun);
             if (match < 0) match = newestRunning(list, null, null);
             if (match < 0) {
-                add(done);
+                // REC-168: its start was missed or taken by another step: worked out from its end and duration, so the
+                // Timeline does not place it at 1970 (ShopFlow fix run 7 Dec 20:07, #72, #76, #83)
+                add(new Step(done.kind(), done.title(), done.status(), done.details(), done.durationMs(), begun, done.finishedAt()));
                 return;
             }
             Step running = list.get(match);
@@ -392,6 +400,55 @@ public final class ActivityStore {
                     running.startedAt(), done.finishedAt()));
             steps.clear();
             steps.addAll(list);
+        }
+
+        /** REC-170: a running step's details so far; nothing when no step of that title is running. */
+        void progress(String title, List<String> details) {
+            List<Step> list = new ArrayList<>(steps);
+            int i = newestRunning(list, null, title);
+            if (i < 0) return;
+            Step s = list.get(i);
+            list.set(i, new Step(s.kind(), s.title(), s.status(), details, s.durationMs(), s.startedAt(), s.finishedAt()));
+            steps.clear();
+            steps.addAll(list);
+        }
+
+        /** The start a finished step must have had: its end minus its duration; null when either is unknown. */
+        static String startFromDuration(String finishedAt, long durationMs) {
+            if (finishedAt == null || durationMs < 0) return null;
+            try {
+                return Instant.parse(finishedAt).minusMillis(durationMs).toString();
+            } catch (RuntimeException unknown) {
+                return null;
+            }
+        }
+
+        /**
+         * REC-168: a step whose title changed at its end, of that kind: of the running ones, the one that started
+         * closest to when this one must have started (its end minus its duration), so a launch or build IntelliJ
+         * records meanwhile does not take the place of the agent's call that started it; the newest without a
+         * duration.
+         */
+        private static int closestRunning(List<Step> list, String kind, String begun) {
+            if (begun == null) return newestRunning(list, kind, null);
+            Instant want = Instant.parse(begun);
+            int best = -1;
+            long bestGap = Long.MAX_VALUE;
+            for (int i = 0; i < list.size(); i++) {
+                Step s = list.get(i);
+                if (!s.running() || !java.util.Objects.equals(kind, s.kind()) || s.startedAt() == null) continue;
+                long gap;
+                try {
+                    gap = Math.abs(Duration.between(Instant.parse(s.startedAt()), want).toMillis());
+                } catch (RuntimeException unreadable) {
+                    continue;
+                }
+                if (gap <= bestGap) {
+                    bestGap = gap;
+                    best = i;
+                }
+            }
+            return best >= 0 ? best : newestRunning(list, kind, null);
         }
 
         /** Index of the newest running step, of that kind and title when given; -1 when there is none. */

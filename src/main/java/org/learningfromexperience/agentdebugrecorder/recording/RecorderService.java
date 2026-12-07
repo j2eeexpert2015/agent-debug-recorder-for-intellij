@@ -321,6 +321,25 @@ public final class RecorderService implements Disposable {
     }
 
     /** REC-152 (G1): a finished test run in IntelliJ IDEA, as a step of the open investigation. */
+    /** REC-170: IntelliJ started a test run: a running step, which its progress and its result then complete. */
+    public void testsStarted(@NotNull String name) {
+        Instant at = Instant.now();
+        submit(() -> {
+            if (openId == null) return;
+            lastEvent = at.isAfter(lastEvent) ? at : lastEvent;
+            emit(new ReportEvent.StepStarted(openId, at, StepKind.OTHER, TestResults.TITLE + (name.isBlank() ? "tests" : name)));
+        });
+    }
+
+    /** REC-170: the tests of a run going on, as they pass or fail; to the live view only (the result carries them all). */
+    public void testsProgress(@NotNull String name, @NotNull List<String> details) {
+        Instant at = Instant.now();
+        submit(() -> {
+            if (openId == null) return;
+            feed(ActivityEvents.progress(openId, at.toString(), TestResults.TITLE + (name.isBlank() ? "tests" : name), details));
+        });
+    }
+
     public void testsFinished(@NotNull TestResults.Run run) {
         Instant at = Instant.now();
         submit(() -> {
@@ -659,6 +678,14 @@ public final class RecorderService implements Disposable {
             for (String o : observed) lines.add("  " + o);
             details.addAll(tech < 0 ? details.size() : tech, lines);
         }
+        // REC-173: tests run with Maven or Gradle in the shell: their JUnit reports, as for an IntelliJ test run
+        if ("Bash".equals(name.tool()) || "PowerShell".equals(name.tool())) addShellTests(details, input, begin, duration);
+        // REC-174: IntelliJ removed nothing (an edit can move a breakpoint to another line): not a plain OK
+        boolean nothingRemoved = !failed && Steps.nothingRemoved(name.tool(), event.toolResponse());
+        if (nothingRemoved) {
+            title = title + ": nothing removed";
+            details.add(0, "IntelliJ IDEA removed no breakpoint: it found none of the agent's breakpoints there.");
+        }
         long permissionWait = permissionWaitMs(begin, at, event.durationMs());
         if (permissionWait >= 1000) {
             int tech = details.indexOf(Steps.TECH);
@@ -679,8 +706,27 @@ public final class RecorderService implements Disposable {
             int tech = details.indexOf(Steps.TECH);
             details.addAll(tech < 0 ? details.size() : tech, lines);
         }
-        emit(new ReportEvent.StepRecorded(openId, at, kind, failed ? StepStatus.FAILED : StepStatus.OK, title,
+        emit(new ReportEvent.StepRecorded(openId, at, kind, failed ? StepStatus.FAILED : nothingRemoved ? StepStatus.INFO : StepStatus.OK, title,
                 details, List.of(), duration));
+    }
+
+    /** REC-173: the JUnit reports a shell test command wrote, as lines of its step; nothing for other commands. */
+    private void addShellTests(List<String> details, @Nullable Map<String, Object> input, Instant begin, long duration) {
+        Object c = input == null ? null : input.get("command");
+        String command = c == null ? null : String.valueOf(c);
+        String tool = ShellTestResults.tool(command);
+        String base = project.getBasePath();
+        if (tool == null || base == null) return;
+        try {
+            ShellTestResults.Lines lines = ShellTestResults.lines(tool, command,
+                    ShellTestResults.read(java.nio.file.Path.of(base), begin), duration >= 0 ? duration : null);
+            if (lines == null) return;
+            details.addAll(0, lines.reader());
+            if (!details.contains(Steps.TECH)) details.add(Steps.TECH);
+            details.addAll(lines.technical());
+        } catch (RuntimeException unreadable) {
+            // observed only: reports the recorder cannot read add nothing
+        }
     }
 
     /**

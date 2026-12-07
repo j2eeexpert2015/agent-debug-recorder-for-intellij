@@ -24,6 +24,8 @@ class TestResultsTest {
         assertEquals(StepStatus.INFO, step.status(), "a failing test is a result, not a refused call");
         assertEquals(List.of("1 passed, 1 failed, 1 skipped. Took 4.2 s.",
                 "Failed: CheckoutRollbackTest.rollsBack: expected: <0> but was: <1>",
+                "Passed: CheckoutRollbackTest.keepsStock",
+                "Skipped: CheckoutRollbackTest.later",
                 Steps.TECH,
                 "Tests: passed=1 failed=1 skipped=1 stopped=false",
                 TestResults.SOURCE), step.details());
@@ -53,5 +55,21 @@ class TestResultsTest {
         assertEquals(10, details.stream().filter(l -> l.startsWith("Failed: ")).count());
         assertTrue(details.contains("... and 3 more failed tests."));
         assertTrue(details.get(1).endsWith("x".repeat(300) + "..."), "a long message is cut at 300 characters");
+    }
+
+    @Test
+    @DisplayName("TR-4 (REC-170): while a run goes on: the counts so far, the test running now, failed tests first with their message, passed ones with their time")
+    void progress() {
+        List<String> lines = TestResults.progress(List.of(
+                new TestResults.Test("A.first", false, false, null, 200L),
+                new TestResults.Test("A.second", true, false, "expected: <72> but was: <144>", 1500L)), "A.third");
+        assertEquals(List.of("2 done so far: 1 passed, 1 failed.",
+                "Running: A.third",
+                "Failed: A.second: expected: <72> but was: <144>",
+                "Passed: A.first (200 ms)",
+                Steps.TECH,
+                "Tests: passed=1 failed=1 skipped=0 running=true",
+                TestResults.SOURCE), lines);
+        assertEquals("0 done so far: 0 passed, 0 failed.", TestResults.progress(List.of(), "A.first").get(0));
     }
 }

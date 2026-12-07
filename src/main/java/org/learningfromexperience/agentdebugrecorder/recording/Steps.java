@@ -941,6 +941,12 @@ public final class Steps {
     }
 
     /** Whether the agent reported the tool result as an error ({@code isError} in an MCP result). */
+    /** REC-174: IntelliJ answered a breakpoint removal with "removed": false (no matching breakpoint). */
+    public static boolean nothingRemoved(@Nullable String tool, @Nullable Object response) {
+        return "xdebug_remove_breakpoint".equals(tool)
+                && responseText(response).replaceAll("\\s+", "").matches("(?s).*\"?removed\"?:false.*");
+    }
+
     public static boolean failed(@Nullable Object response) {
         return response instanceof Map<?, ?> m
                 && (Boolean.TRUE.equals(m.get("isError")) || Boolean.TRUE.equals(m.get("is_error")));

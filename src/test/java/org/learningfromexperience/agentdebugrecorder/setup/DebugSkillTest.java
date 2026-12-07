@@ -252,7 +252,7 @@ class DebugSkillTest {
     }
 
     @Test
-    @DisplayName("U-81 (REC-149): every code change is validated before the answer, again after another change, or the answer says why not; IntelliJ test runs: exit code 0 passed, otherwise one search of the full output file")
+    @DisplayName("U-81 (REC-149): every code change is validated before the answer, again after another change, or the answer says why not; a failed test run: the message read from the output or once from the test report")
     void everyChangeValidated() {
         String skill = DebugSkill.render(5, 5, false, "idea");
         int fix = skill.indexOf("## When you are asked to fix the bug");
@@ -260,9 +260,9 @@ class DebugSkillTest {
         int must = skill.indexOf("Every change to the code must be validated before you finish");
         assertTrue(fix < must && must < done, "in the fix rule, after building and reading the result");
         assertTrue(skill.contains("If you change the code again, validate again. If you cannot\nvalidate, say why under `## How to check`."));
-        int tests = skill.indexOf("When you run tests through IntelliJ IDEA, exit code 0 means the run passed.");
+        int tests = skill.indexOf("When a test run fails, read the failure message from the command's output");
         assertTrue(fix < tests && tests < done);
-        assertTrue(skill.contains("search the full\noutput file that the result names once, for the failure message"));
+        assertTrue(skill.contains("or once from the build tool's test report\nfor that test"));
         assertFalse(skill.contains("ij_run"), "no IntelliJ internal file names");
         assertFalse(skill.contains("-1"), "no exit code other than 0 is relied on");
     }
@@ -305,6 +305,53 @@ class DebugSkillTest {
         assertTrue(skill.contains("## Resuming and stepping"));
         assertTrue(skill.contains("waits up to its `timeout` (30 seconds by default)"));
         assertTrue(skill.contains("pass a short `timeout` such as\n2000"));
+        assertFalse(skill.contains("ShopFlow"), "the skill stays generic");
+    }
+
+    @Test
+    @DisplayName("U-85 (REC-169): only checks actually made are named (no \"checked at a pause\" without one), test counts as the run reported them, temporary files in the system's temporary folder")
+    void honestChecksAndTempFiles() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        assertTrue(skill.contains("Name only checks you actually made: if you did not pause in the changed code"));
+        assertTrue(skill.contains("do not say it was checked at a pause; say how you checked it instead"));
+        assertTrue(skill.contains("Give test counts as the test run\nreported them"));
+        int temp = skill.indexOf("Write temporary files (logs, saved responses) to the system's temporary folder");
+        assertTrue(temp > skill.indexOf("## When you are done") && temp < skill.indexOf("## Your final answer"), "with the cleanup rules");
+        assertFalse(skill.contains("ShopFlow"), "the skill stays generic");
+    }
+
+    @Test
+    @DisplayName("U-86 (REC-171): at most two attempts at a fix, then the agent stops and says what it tried; files changed with the edit tools, not a script in another language")
+    void retryLimitAndEdits() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int limit = skill.indexOf("If the regression test still fails after your second attempt at a fix, stop changing code");
+        assertTrue(limit > skill.indexOf("## When you are asked to fix the bug") && limit < skill.indexOf("## When you are done"), "in the fix rule");
+        assertTrue(skill.contains("say what you tried, what\neach test run showed, and what you think is still wrong"));
+        assertTrue(skill.contains("Change files with your own file-editing tools, not with a script in another language"));
+        assertFalse(skill.contains("ShopFlow"), "the skill stays generic");
+    }
+
+    @Test
+    @DisplayName("U-87 (REC-172, REC-176): tests run in the shell with the build tool's wrapper, one command that waits, nothing chained after it, no sleep loop; IntelliJ IDEA only when the user asks")
+    void testsInTheShell() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int at = skill.indexOf("Run tests in the shell with the project's build tool, through its wrapper");
+        assertTrue(at > skill.indexOf("## When you are asked to fix the bug") && at < skill.indexOf("## When you are done"), "in the fix rule");
+        assertTrue(skill.contains("Use one command per test run that waits until the tests finish; do not start it in the background, and do\nnot check on it with `sleep` in a loop."));
+        assertTrue(skill.contains("Do not chain or pipe another command after it, so the exit code it reports is\nthe build tool's."));
+        assertTrue(skill.contains("Run tests through IntelliJ IDEA only if the user asks for it."));
+        assertFalse(skill.contains("Run tests through IntelliJ IDEA, not with a build tool in the shell"), "the v0.5.0 fix18 rule is gone");
+        assertFalse(skill.contains("ShopFlow"), "the skill stays generic");
+    }
+
+    @Test
+    @DisplayName("U-88 (REC-174): an edit can move a breakpoint; before checking the change the agent lists the breakpoints and removes its own by id, and does not wait for an answer from a paused program")
+    void breakpointsAfterAnEdit() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int at = skill.indexOf("An edit can move a breakpoint to another line");
+        assertTrue(at > skill.indexOf("## When you are asked to fix the bug") && at < skill.indexOf("## When you are done"), "in the fix rule");
+        assertTrue(skill.contains("list the breakpoints and remove the ones you added by the id IntelliJ IDEA gives"));
+        assertTrue(skill.contains("do not wait for its\nanswer in a loop without checking the debugger status"));
         assertFalse(skill.contains("ShopFlow"), "the skill stays generic");
     }
 }

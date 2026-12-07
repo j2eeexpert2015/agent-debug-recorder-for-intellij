@@ -100,7 +100,7 @@ class CourseRunFindingsTest {
 
     @Test @DisplayName("CF-05 REC-135: refused calls grouped by cause, most frequent first")
     void refusalsByCause() {
-        assertEquals("missing projectPath", ActivityPage.refusalCause("Error: Unable to determine the target project for the current MCP tool call."));
+        assertEquals("project not recognized", ActivityPage.refusalCause("Error: Unable to determine the target project for the current MCP tool call."));
         assertEquals("timed out", ActivityPage.refusalCause("Error: The operation timed out."));
         assertEquals("unknown tool", ActivityPage.refusalCause("Error: Tool '--help' not found. Available tools: analyze_calls"));
         assertEquals("wrong arguments", ActivityPage.refusalCause("Error: Parameter 'help' requires a value"));
@@ -122,12 +122,12 @@ class CourseRunFindingsTest {
                 step("FAILED", "Wait for the program to pause", "2026-12-06T12:00:00Z", "2026-12-06T12:00:01Z",
                         List.of("Error: The operation timed out."), "Tool: xdebug_control_session", HOOK),
                 call("OK", "Shell: ls", "Tool: Bash", HOOK));
-        assertEquals("2 × missing projectPath · 1 × timed out", ActivityPage.refusalSummary(steps));
+        assertEquals("2 × project not recognized · 1 × timed out", ActivityPage.refusalSummary(steps));
         assertEquals("", ActivityPage.refusalSummary(List.of(call("OK", "Shell: ls", "Tool: Bash", HOOK))));
         assertTrue(ActivityPage.banner(new ActivityStore.Investigation("i1", "RECORDED", "Claude Code (hooks)", "Why?", true,
                 "2026-12-06T12:00:00Z", steps, 0, "FINISHED", null, List.of(), null, "2026-12-06T12:01:00Z", null, null,
                 null, null, null, null, null))
-                .contains("title=\"Refused: 2 &#215; missing projectPath &#183; 1 &#215; timed out\""),
+                .contains("title=\"Refused: 2 &#215; project not recognized &#183; 1 &#215; timed out\""),
                 "the banner's tooltip, escaped as the page escapes text");
     }
 
@@ -150,7 +150,7 @@ class CourseRunFindingsTest {
     void refusalsExplained() {
         assertEquals("file not found", ActivityPage.refusalCause("Error: Cannot access file C:\\work\\shop\\src\\test\\java\\ART.java"));
         assertEquals("command failed", ActivityPage.refusalCause("Error: Exit code 1"), "an earlier cause still wins");
-        for (String cause : List.of("missing projectPath", "command failed", "timed out", "unknown tool", "missing argument",
+        for (String cause : List.of("project not recognized", "command failed", "timed out", "unknown tool", "missing argument",
                 "wrong arguments", "expression did not compile", "no run configuration", "not paused yet", "file not found", "other"))
             assertTrue(ActivityPage.refusalMeaning(cause).endsWith("."), cause);
         List<ActivityStore.Step> steps = List.of(

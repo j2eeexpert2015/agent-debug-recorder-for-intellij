@@ -174,8 +174,10 @@ class ActivityAppTest {
         assertTrue(page.contains("<b>Agent details</b>") && page.contains("function agentDetails(a)"), "the agent's facts in a section of their own");
         // REC-154: the Overview above the prompt and Agent details (shown in IntelliJ recordings only), Changes & validation
         // under the Conclusion (only when code changed)
-        assertTrue(page.contains("<div class=\"lcol\"><div id=\"hd\"></div><section class=\"part\" id=\"ov\"></section><section class=\"part\" id=\"dbg\">"),
-                "left: prompt and Agent details on top, the Overview, then the Timeline (Agent details first, Ayan 7 Dec 17:40)");
+        assertTrue(page.contains("<section class=\"part\" id=\"ov\"></section><div class=\"cl2\"><div class=\"lcol\"><div id=\"hd\"></div><section class=\"part\" id=\"dbg\">"),
+                "the Overview first, full width, above the two columns (REC-175, Ayan 7 Dec 23:13); left: prompt and Agent details, then the Timeline");
+        assertTrue(page.contains("body.av-ov #app>.cl2{order:0}body.av-ov #app>#ov{order:1}"), "on its tab, Agent details stays above the Overview");
+        assertTrue(page.contains("ovFolded=!ovFolded") && page.contains("cvFolded=true"), "the Overview folds; Changes & validation starts folded in One page");
         assertTrue(page.contains("<div class=\"rcol\"><section class=\"part\" id=\"cv\"></section><div id=\"cc\"></div><section class=\"part\" id=\"rs\">"),
                 "right: Changes & validation, the Conclusion, then Runtime sequence");
         assertTrue(page.contains("finCard='<div class=\"card fin'") && page.contains("Go to the Conclusion"),
