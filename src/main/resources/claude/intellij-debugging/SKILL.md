@@ -13,6 +13,16 @@ Check this first. If neither the `xdebug_` tools nor `mcp__{{SERVER}}__execute_t
 to them cannot reach IntelliJ IDEA, say at once that IntelliJ IDEA's MCP server is not reachable (IntelliJ IDEA must be
 open on this project with its MCP server on) and stop: do not debug, change or check the code in another way.
 
+## Tool names and arguments
+
+In router mode IntelliJ does not list the arguments of its tools. If IntelliJ's own `ij-debugger` skill is installed,
+take the commands and arguments from it. These are the ones used most:
+- Start debugging: `xdebug_start_debugger_session` with `configurationName`, or with `filePath` and `line`.
+- Set a breakpoint: `xdebug_set_breakpoint` with `filePath` and `line`; remove it with `xdebug_remove_breakpoint`.
+- Resume, step, pause or stop: `xdebug_control_session` with `sessionId` and `action`.
+In router mode give each argument as `--name value`. If IntelliJ refuses a call, read its error message: it names the
+tool or the arguments it expects. Correct the call from it; do not guess another name.
+
 ## Starting a debug session
 
 {{BUILD_FIRST}}- Start the debug session once, with `mcp__{{SERVER}}__xdebug_start_debugger_session`.
@@ -44,7 +54,8 @@ A program such as a web application can need minutes before it answers requests:
 1. When you need it ready, check the readiness the user names (an endpoint, a line in the console) every few seconds,
    for up to {{READY_MINUTES}} minutes in total from the session's start. If the user names none, check the program's
    console for its own "started" line, or send a harmless read request you need anyway.
-   Do not wait with a fixed sleep instead.
+   Between checks, pause with the shell's own command (`sleep 3` in Bash, `Start-Sleep -Seconds 3` in PowerShell);
+   do not depend on Python or another language being installed. Do not replace the checks with one long fixed sleep.
 2. Stop waiting early if the console shows a startup error or the debug session ends.
 3. If it is still not ready after {{READY_MINUTES}} minutes, stop and tell the user the last response and what the
    application console shows.
@@ -60,6 +71,12 @@ or logpoints are never hit, check that the requests reach the application you st
 
 If an expression does not compile because a method or field does not exist, look it up in the class's source and try
 once more. If you report a different value instead, say what it stands for.
+
+## Resuming and stepping
+
+`xdebug_control_session` waits up to its `timeout` (30 seconds by default) for the program to pause again. When you
+resume and expect no further pause, for example after the last breakpoint you need, pass a short `timeout` such as
+2000. Keep the default when you expect another breakpoint to be hit.
 
 ## When the user describes the problem in words
 

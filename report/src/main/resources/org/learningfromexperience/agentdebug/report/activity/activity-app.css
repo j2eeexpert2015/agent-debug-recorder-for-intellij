@@ -1025,6 +1025,8 @@ table.cvtab th{background:var(--panel)}table.cvtab td:nth-child(-n+3),table.cvta
 .nowbar .chip.kindc{background:transparent!important;color:var(--accent)!important;border:1px solid var(--accent)}
 .nowbar .chip.kindc.fix{color:#b45309!important;border-color:#b45309}
 /* REC-162: tokens and cost in the Overview */
-.cvuse{border:1px solid var(--line2,#d0d7de);border-radius:8px;padding:8px 12px;margin:0 0 14px;font-size:var(--f-small,13px)}
+.cvuse{border-top:1px solid var(--line);padding:8px 0 0;margin:8px 0 0;font-size:var(--f-small,13px)}
 .cvuse .cvuh{font-weight:600;margin-bottom:3px}.cvuse .cvus{font-weight:400;color:var(--muted);font-size:12px}
 .cvuse ul{margin:4px 0 2px;padding-left:18px}.cvuse .cvup{color:var(--muted)}
+/* Ayan, 7 Dec 18:45: the prompt as a readable paragraph, not one line across a wide window */
+.prompt .ptxt{max-width:100ch}

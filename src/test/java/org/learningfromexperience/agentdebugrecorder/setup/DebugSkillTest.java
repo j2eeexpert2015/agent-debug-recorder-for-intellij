@@ -107,7 +107,7 @@ class DebugSkillTest {
         assertTrue(skill.contains("for up to 7 minutes in total from the session's start"), skill);
         assertTrue(skill.contains("If it is still not ready after 7 minutes"));
         assertTrue(skill.contains("for up to 3 minutes in total from"), "the launch wait is still its own number");
-        assertTrue(skill.contains("Do not wait with a fixed sleep instead"));
+        assertTrue(skill.contains("Do not replace the checks with one long fixed sleep."));
         assertTrue(skill.contains("A time limit in the user's own request takes the place of 7 minutes"));
         assertFalse(skill.contains("{{"));
         assertTrue(DebugSkill.render(3, 99, false, "idea").contains("for up to 30 minutes in total from the session's start"));
@@ -288,5 +288,23 @@ class DebugSkillTest {
         assertTrue(skill.contains("name it under `## How to check` as failing only in the whole suite and do not\ninvestigate it further unless the user asks"));
         assertTrue(skill.contains("If it fails on its own too, find out whether your change caused it."),
                 "a real failure is still investigated, never hidden");
+    }
+
+    @Test
+    @DisplayName("U-84 (REC-166): the pause between readiness checks uses the shell's own sleep, not Python; the tools' arguments are named; the last resume passes a short timeout")
+    void fasterAndFewerRefusals() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        assertTrue(skill.contains("pause with the shell's own command (`sleep 3` in Bash, `Start-Sleep -Seconds 3` in PowerShell)"));
+        assertTrue(skill.contains("do not depend on Python or another language being installed"));
+        int args = skill.indexOf("## Tool names and arguments");
+        assertTrue(args > 0 && args < skill.indexOf("## Starting a debug session"), "before the first call");
+        assertTrue(skill.contains("`xdebug_start_debugger_session` with `configurationName`, or with `filePath` and `line`"));
+        assertTrue(skill.contains("`xdebug_set_breakpoint` with `filePath` and `line`"));
+        assertTrue(skill.contains("`xdebug_control_session` with `sessionId` and `action`"));
+        assertTrue(skill.contains("If IntelliJ refuses a call, read its error message"), "a renamed argument is corrected, not guessed");
+        assertTrue(skill.contains("## Resuming and stepping"));
+        assertTrue(skill.contains("waits up to its `timeout` (30 seconds by default)"));
+        assertTrue(skill.contains("pass a short `timeout` such as\n2000"));
+        assertFalse(skill.contains("ShopFlow"), "the skill stays generic");
     }
 }

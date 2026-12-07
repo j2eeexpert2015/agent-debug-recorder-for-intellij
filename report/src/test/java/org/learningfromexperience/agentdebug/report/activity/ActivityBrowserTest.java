@@ -1161,14 +1161,14 @@ class ActivityBrowserTest {
         Page report = conclusion(problems, answered("RECORDED", extra, FIX_ANSWER, SOURCE));
         try {
             String all = (String) report.evaluate("() => document.querySelector('.fv').innerText");
-            int why = all.indexOf("Why did the bug happen?"), what = all.indexOf("What should I change?"),
+            int why = all.indexOf("Why did the problem happen?"), what = all.indexOf("What should I change?"),
                     how = all.indexOf("How can I check that the change works?");
             assertTrue(why > 0 && why < what && what < how, "the three questions, in order: " + all);
             assertTrue(all.contains("This report does not check whether they are correct."), "the review note");
             assertTrue(((String) report.evaluate("() => document.querySelector('.fv .fvlead').innerText")).contains("the tier is never trimmed"),
                     "the agent's opening line leads");
             String[] titles = {"ROOT CAUSE", "WHERE IT GOES WRONG", "HOW THE AGENT (CLAUDE) KNOWS", "SUGGESTED FIX", "HOW TO CHECK",
-                    "SUGGESTED REGRESSION TEST", "REPRODUCE THE BUG: AS RECORDED"};
+                    "SUGGESTED REGRESSION TEST", "REPRODUCE THE PROBLEM: AS RECORDED"};
             for (int n = 0; n < titles.length; n++) {
                 String t = ((String) report.evaluate(BLOCK, n)).toUpperCase();
                 assertTrue(t.startsWith(titles[n]), "block " + n + ": " + t);
@@ -1633,7 +1633,7 @@ class ActivityBrowserTest {
     }
 
     @Test
-    @DisplayName("BR-39 (REC-162): tokens and cost from Claude Code's telemetry in the Overview, in total and per prompt, marked OBSERVED; nothing without them")
+    @DisplayName("BR-39 (REC-162): tokens and cost from Claude Code's telemetry in Agent details (top of the Overview), cost first, in total and per prompt, marked OBSERVED; nothing without them")
     void tokensInOverview() {
         List<String> problems = new ArrayList<>();
         ActivityStore.Investigation i = answered("RECORDED", fixSteps(true), FIX_ANSWER, null);
@@ -1643,9 +1643,10 @@ class ActivityBrowserTest {
         Page page = conclusion(problems, inv);
         try {
             page.click(tab("Overview"));
-            String text = (String) page.evaluate("() => document.querySelector('#ov .cvuse').innerText");
+            // in the Agent details box, at the top of the Overview (Ayan, 7 Dec 18:45); cost first, context per call
+            String text = (String) page.evaluate("() => document.querySelector('#ag .cvuse').innerText");
             assertTrue(text.contains("Tokens and cost") && text.contains("OBSERVED")
-                    && text.contains("32k input (130 new, 30k read from cache, 1.5k written to cache) \u00b7 50 output \u00b7 2 model calls \u00b7 about $0.02")
+                    && text.contains("about $0.02 \u00b7 2 model calls \u00b7 32k input in all (~16k per call, 95% read from cache) \u00b7 50 output")
                     && text.contains("Why does the order stay?: ") && text.contains("Now fix it: ") && text.contains("Model: claude-opus-5-5"), text);
         } finally {
             page.close();

@@ -185,7 +185,7 @@ function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.to
 function akLabel(k,s){return {dbg:/^xdebug_/.test(s.tool||'')?'debugger':'IntelliJ tool',bp:'\u25CF breakpoint',lp:'\u25CB logpoint',bpx:'\u25CF removed',ps:'pause',cmd:'command',rd:'code',ob:'IntelliJ',ed:'code change'}[k]||'';}
 // REC-121 Fix and verify (Ayan, 5 Dec 19:11-21:18; reviewed with ChatGPT's review of 5 Dec): for IntelliJ recordings,
 // an answer written to the debugging skill's headings shows under three questions, Understand, Fix, Verify:
-// "Why did the bug happen?", "What should I change?", "How can I check that the change works?". Each block says where it
+// "Why did the problem happen?" (was "the bug"; Ayan 7 Dec 18:49: it may be a bug or another issue), "What should I change?", "How can I check that the change works?". Each block says where it
 // comes from: OBSERVED (recorded by the plugin) or AGENT (the agent's own words). The report never says what it can't
 // know: no "not applied", "not tested", no outcome that wasn't recorded. A part the agent left out says so; nothing is
 // filled in. No "Root cause" and "Fix" heading, a duplicate heading, or another recording mode: the Conclusion as before.
@@ -561,9 +561,12 @@ function cvStage(key,num,title,sub,mark,lines,v,st,extra){var cls=v.cur===key?'c
     +(sub?'<small>'+sub+'</small>':'')+'</div>'+((lines=lines.filter(function(l){return l;})).length?'<ul>'+lines.map(function(l){return '<li>'+l+'</li>';}).join('')+'</ul>':'')+(extra||'')+'</div></div>';}
 // REC-162: the agent's model usage, from Claude Code's telemetry (Show Tokens and Cost), when the recording has it
 function cvNum(n){n=+n||0;return n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?Math.round(n/1e3)+'k':n>=1e3?(n/1e3).toFixed(1)+'k':String(n);}
-function cvUsageLine(u){return '<b>'+cvNum(u.input+u.cacheRead+u.cacheWrite)+'</b> input ('+cvNum(u.input)+' new, '+cvNum(u.cacheRead)+' read from cache, '+cvNum(u.cacheWrite)+' written to cache) &#183; <b>'
-  +cvNum(u.output)+'</b> output &#183; '+u.calls+' model call'+(u.calls===1?'':'s')+' &#183; about <b>$'+(+u.costUsd).toFixed(2)+'</b>';}
-function cvUsage(st){var u=M&&M.usage;if(!u||!u.calls)return '';
+// Ayan, 7 Dec 18:40-18:45: what drives the cost first: the cost, the calls, the context each call sends (mostly read
+// from the cache), then the agent's own output; the exact split in the tooltip
+function cvUsageLine(u){var all=u.input+u.cacheRead+u.cacheWrite,per=u.calls?all/u.calls:0,pc=all?Math.round(u.cacheRead*100/all):0;
+  return '<span title="'+esc('Input '+all+' tokens in all: '+u.input+' new, '+u.cacheRead+' read from cache, '+u.cacheWrite+' written to cache; output '+u.output)+'">about <b>$'
+    +(+u.costUsd).toFixed(2)+'</b> &#183; '+u.calls+' model call'+(u.calls===1?'':'s')+' &#183; <b>'+cvNum(all)+'</b> input in all (~'+cvNum(per)+' per call, '+pc+'% read from cache) &#183; <b>'+cvNum(u.output)+'</b> output</span>';}
+function cvUsage(st){var u=M&&M.usage;if(!u||!u.calls)return '';st=st||{fin:D&&D.finish!=null};
   var ps=(u.prompts||[]).filter(function(p){return p.calls;});
   return '<div class="cvuse"><div class="cvuh">Tokens and cost <span class="tag obs">OBSERVED</span> <span class="cvus">from Claude Code\u2019s telemetry; the cost is Claude Code\u2019s own estimate'
     +(st.fin?'':', so far')+(RPL.on?', for the whole recording':'')+'</span></div><div>'+cvUsageLine(u)+'</div>'
@@ -592,7 +595,7 @@ function ovHTML(st){var v=cvState(st);if(!v)return '';var A=esc(agT()),run=v.run
       +(st.fin||v.cur!=='validate'?cvStage('result',5,'Result: '+esc(r[0]),'from the recorded test results',r[1]==='info'?'warn':r[1],[esc(r[2])],v,st)
         :cvStage('result',5,'Result','after the checks','todo',[],v,st))
       :cvStage('validate',4,'Validate','nothing to validate','todo',[],v,st));
-  return '<div class="phd"><b>Overview</b><span class="secsub">what happened to the problem, step by step, from the recording</span></div><div class="cvbody">'+box+cvUsage(st)+stages+'</div>';}
+  return '<div class="phd"><b>Overview</b><span class="secsub">what happened to the problem, step by step, from the recording</span></div><div class="cvbody">'+box+stages+'</div>';}
 function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,A=esc(agT());
   var chk=function(m,text){return '<li class="cvk '+m+'"><span class="cvkm">'+{ok:'✓',warn:'!',todo:'○'}[m]+'</span>'+text+'</li>';};
   var testsB=v.before.filter(function(c){return c.k==='test';}),reqB=v.before.filter(function(c){return c.k==='req';}),
@@ -666,9 +669,9 @@ function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
   var nrec=R.filter(function(r){return !r.start&&!r.bp;}).length;
   var v=blk('How to check',AG,has(p.check)?mdx(p.check)+fvLinks(fvChecked(p.check,R.filter(function(r){return r.reqs;}))):miss)
        +blk('Suggested regression test',AG,has(p.test)?'<div class="fvlbl">AGENT &#183; execution not verified by this report</div>'+mdx(p.test):miss)
-       +blk('Reproduce the bug: as recorded',OB,R.length?'<details class="more fvrd" data-k="fvrep"><summary>Show the '+R.length+' recorded step'+(R.length>1?'s':'')+(nrec?' ('+nrec+' command'+(nrec>1?'s':'')+')':'')+', in order</summary>'+rep+'</details>':rep);
+       +blk('Reproduce the problem: as recorded',OB,R.length?'<details class="more fvrd" data-k="fvrep"><summary>Show the '+R.length+' recorded step'+(R.length>1?'s':'')+(nrec?' ('+nrec+' command'+(nrec>1?'s':'')+')':'')+', in order</summary>'+rep+'</details>':rep);
   return '<div class="fv"><div class="fvnote"><b>Review before applying:</b> the proposed fix and regression test come from the '+A+'. This report does not check whether they are correct.</div>'
-    +q(1,'Understand','Why did the bug happen?',u)+q(2,'Fix','What should I change?',f)+q(3,'Verify','How can I check that the change works?',v)+'</div>';}
+    +q(1,'Understand','Why did the problem happen?',u)+q(2,'Fix','What should I change?',f)+q(3,'Verify','How can I check that the change works?',v)+'</div>';}
 function dtitle(s){var t=s.title||'',k=akind(s),tool=s.tool||'',A=AgT();if(!k)return t;
   if(k==='ed'){var ch=s.args&&s.args.Changed;return ch?A+' changed '+ch+' with a command: '+t.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,''):A+' changed code: '+t;}
   if(k==='cmd'){var c=t.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,'');return c?A+' ran: '+c:A+' ran a command';}
@@ -1153,7 +1156,9 @@ function recordedLines(){if(!M)return '';
   return (M.mcpMode?'<div class="arec"><span class="tag obs">OBSERVED</span> <b>IntelliJ MCP:</b> '+esc(M.mcpMode)+' &#183; '+M.mcpRouter+' call'+(M.mcpRouter===1?'':'s')+' through execute_tool (router), '+M.mcpDirect+' direct &#183; first at step '+M.mcpFirstStep+'</div>':'')
     +(M.refusedCount?'<div class="arec"><span class="tag obs">OBSERVED</span> <b>Refused calls:</b> '+esc(M.refusedCauses||String(M.refusedCount))+'</div>':'');}
 function agentDetails(a){var v=[a.name?a.name+(a.ver?' '+a.ver:''):'',D.agent.model||'',D.agent.skill||'',D.agent.effort?'effort '+D.agent.effort:''].filter(function(x){return x;});
-  var rec=recordedLines();if(!v.length&&!rec)return '';
+  // REC-162 (Ayan, 7 Dec 18:45): tokens and cost in the same box as the agent's details; the cost also in the folded line
+  var rec=recordedLines()+(isIJ()&&typeof cvUsage==='function'?cvUsage(window.__st||null):'');if(!v.length&&!rec)return '';
+  if(M&&M.usage&&M.usage.calls)v.push('about $'+(+M.usage.costUsd).toFixed(2));
   return '<section class="part agsec'+(agFolded?' folded':'')+'" id="ag" title="The agent reported these itself; '+(isIJ()?'the recorder':'Eclipse')+' cannot verify them"><div class="phd" onclick="agFolded=!agFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent details</b><span class="secsub">as the agent reported them</span>'+(agFolded?'<span class="p1sum">'+esc(v.join(' · '))+'</span>':'')+'</div>'
     +'<div class="ainfo"><div class="arow">'+(a.name?chip('an','Agent',a.name+(a.ver?' '+a.ver:'')):'')+(D.agent.model?chip('md','Model',D.agent.model):'')+(D.agent.skill?chip('sk','Skill',D.agent.skill):'')+(D.agent.effort?chip('ef','Effort',D.agent.effort):'')+'</div>'+rec+'</div></section>';}
 function setTab(t){rightTab=t;draw(window.__T||0);return false;}
@@ -1304,7 +1309,7 @@ function draw(T){
   var _t=performance.now();document.documentElement.style.setProperty('--ph16',(-(_t%1600))+'ms');document.documentElement.style.setProperty('--ph30',(-(_t%3000))+'ms');
   var open={};document.querySelectorAll('details[data-k]').forEach(function(d){open[d.getAttribute('data-k')]=d.open;});
   var _ls=document.getElementById('logsc'),_lt=_ls?_ls.scrollTop:0,_lf=_ls?_ls.scrollTop+_ls.clientHeight>=_ls.scrollHeight-30:true;
-  var st=state(T),n=nowLine(st);
+  var st=state(T),n=nowLine(st);window.__st=st;
   var tp=document.getElementById('top');if(!document.getElementById('nowh')){tp.innerHTML='<div id="nowh"></div><div id="scrub"></div>';}
   document.getElementById('nowh').innerHTML='<div class="nowbar now '+n.c+(n.what?'':' bare')+'"'+(CHIPC[n.chip]?' style="--kc:'+CHIPC[n.chip]+'"':'')+'><span class="chip'+(n.live?' live':'')+'">'+((n.c!=='done'||n.live)&&!n.still?'<span class="ldot" style="--d:var(--onc)"></span>':'')+(RPL.on?'REPLAY &#183; ':'')+esc(n.label||n.chip)+'</span>'+kindChip(T)+mcpChips()+edChip(T)+'<span class="what" title="'+esc(n.what+' '+n.why)+'">'+esc(n.what)+(n.why?' <span class="why2">&#183; '+esc(n.why)+'</span>':'')+'</span><span class="tm">'+clk(Math.max(0,T))+'</span>'
     +'<span class="tools">'+(st.fin||RPL.on||!M.live||isIJ()?'':'<button class="term" onclick="return stopInv()" title="Stops the agent\'s program, removes the agent\'s breakpoints and ends the investigation. Your own breakpoints and launches are left alone.">&#9632; Stop investigation &amp; clean up</button>')+'<span id="toast"></span>'+ijTools(st)+p1Controls(st)+(M.live&&D.finish!=null?(M.hasReport&&!isIJ()?'<button onclick="return adCall(\'openReport\')" title="Open the HTML report of this investigation">Open report</button>':'')+'<button onclick="return clearView()" title="Empty this view until the next investigation starts; the report and the history are not affected">Clear</button>':'')+(M.live?'<label><input type="checkbox" '+(follow?'checked':'')+' onchange="follow=this.checked"> Follow</label>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';

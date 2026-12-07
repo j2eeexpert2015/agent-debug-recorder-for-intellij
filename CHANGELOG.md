@@ -21,6 +21,8 @@
   validated, step by step; one net change per file; the same check before and after the change; every check after
   it. The "✎ N FILES CHANGED" chip shows the result and opens the tab. The Markdown report has the same in short.
   Built from the recording: it costs the agent no tokens.
+- The Conclusion asks "Why did the problem happen?" and shows "Reproduce the problem" (before: "the bug"): what the
+  agent investigates may be a bug or another kind of problem.
 - Tokens and cost: Set Up Agent Recording has a "Show tokens and cost" box (ticked by default), also as Tools > Agent
   Debug Recorder > Show Tokens and Cost (Claude Code); it turns on Claude Code's own telemetry in your user settings,
   sent only to this IntelliJ IDEA; the Overview then shows the agent's tokens (new,
@@ -31,6 +33,13 @@
 
 ### Changed
 
+- The debugging skill, from the Sonnet and Haiku runs of 7 December: between readiness checks the agent pauses with
+  the shell's own `sleep` (or `Start-Sleep`), not with Python or another language that may not be installed; it is
+  told the arguments of the tools it uses most (start debugging, set breakpoint, resume and step), and to correct a
+  refused call from IntelliJ's error message; on a resume after which it expects no further pause it passes a short
+  timeout instead of waiting the default 30 seconds.
+- The tokens line shows the input in all next to the per-call figure: "about $0.49 · 16 model calls · 1.03M input in
+  all (~64k per call, 94% read from cache) · 13k output".
 - The debugging skill, for fixing as well as debugging: the agent uses breakpoints or logpoints, whichever suits, and
   cleans up both. When you ask for a fix after it has already debugged in the same conversation, it does not debug
   again: it checks once that the failure is still there, then fixes and verifies. It changes the code, not the failing
