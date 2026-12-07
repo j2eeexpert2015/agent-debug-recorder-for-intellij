@@ -32,6 +32,9 @@ dependencies {
         bundledPlugin("com.intellij.modules.jcef")
         // Optional at runtime (plugin.xml): names a pause's method from the Java code.
         bundledPlugin("com.intellij.java")
+        // REC-152 (G1): IntelliJ's test results (SMTRunnerEventsListener) are in the platform module
+        // intellij.platform.smRunner, which is not on the compile classpath by itself (fv-2a build, 7 Dec)
+        bundledModule("intellij.platform.smRunner")
         // For verifyPlugin (GitHub, by hand): the IntelliJ Plugin Verifier itself
         pluginVerifier()
     }

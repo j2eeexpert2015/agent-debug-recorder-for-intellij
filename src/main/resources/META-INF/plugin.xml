@@ -24,6 +24,11 @@
     <depends>com.intellij.modules.jcef</depends>
     <!-- Optional: with the Java plugin, a pause is named by its method from the source code (JavaFrameNamer). -->
     <depends optional="true" config-file="agentDebugRecorder-java.xml">com.intellij.java</depends>
+    <!-- REC-152 (G1): IntelliJ's test results (TestRunListener) come from the platform module intellij.platform.smRunner,
+         a module of its own since 2026.2 (as IntelliJ's bundled JUnit plugin declares it) -->
+    <dependencies>
+        <module name="intellij.platform.smRunner"/>
+    </dependencies>
 
     <resource-bundle>messages.AgentDebugRecorderBundle</resource-bundle>
 
