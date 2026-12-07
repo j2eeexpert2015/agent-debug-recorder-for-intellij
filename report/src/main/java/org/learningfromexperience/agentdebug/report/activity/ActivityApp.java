@@ -6,9 +6,11 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.learningfromexperience.agentdebug.report.ReportFiles;
 import org.learningfromexperience.agentdebug.report.format.Json;
 
 /**
@@ -78,6 +80,9 @@ public final class ActivityApp {
                                 boolean dark) {
         String legacy = ActivityPage.report(inv, droppedEvents, zone, product);
         String title = between(legacy, "<title>", "</title>");
+        // REC-160: IntelliJ recordings say their kind first: "Debug: ShopFlow - ..." or "Fix: ShopFlow - ..."
+        String kind = ActivityPage.reportKind(inv);
+        if (kind != null) title = (ReportFiles.FIX.equals(kind) ? "Fix: " : "Debug: ") + title.replaceFirst("^Debugging ", "");
         String legacyCss = between(legacy, "<style>", "</style>");
         int bodyStart = legacy.indexOf('>', legacy.indexOf("<body")) + 1;
         String legacyBody = legacy.substring(bodyStart, legacy.lastIndexOf("</body>"))
@@ -117,6 +122,14 @@ public final class ActivityApp {
         field(o, "skill", inv.skill());
         field(o, "model", inv.model());
         field(o, "effort", inv.effort());
+        // REC-162: the agent's model usage, from Claude Code's telemetry (a JSON object), when the recording has it
+        if (inv.usage() != null) {
+            try {
+                field(o, "usage", Json.parse(inv.usage()));
+            } catch (RuntimeException unreadable) {
+                // not shown
+            }
+        }
         field(o, "title", ActivityPage.title(inv));
         field(o, "startedAt", epoch(inv.startedAt()));
         if (inv.finished()) field(o, "finishedAt", Math.max(epoch(inv.finishedAt()), epoch(inv.startedAt())));
@@ -159,6 +172,11 @@ public final class ActivityApp {
         if (refused > 0) {
             field(o, "refusedCount", refused);
             field(o, "refusedCauses", ActivityPage.refusalSummary(inv.steps()));
+            // REC-153 (P9): each refused call for the chip's list (step number, cause, meaning; title from the step)
+            List<Object> list = new ArrayList<>();
+            for (ActivityPage.Refusal f : ActivityPage.refusals(inv.steps()))
+                list.add(Map.of("n", f.n(), "cause", f.cause(), "meaning", f.meaning()));
+            field(o, "refusals", list);
         }
         o.append("\"steps\":[");
         boolean first = true;

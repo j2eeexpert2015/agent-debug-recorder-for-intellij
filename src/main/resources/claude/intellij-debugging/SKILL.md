@@ -9,6 +9,20 @@ The tools are named below as IntelliJ IDEA lists them directly (`mcp__{{SERVER}}
 mode they are not listed: call each one through `mcp__{{SERVER}}__execute_tool`, with the tool name and its parameters
 as the command, for example `xdebug_get_debugger_status`. The rules below are the same in both modes.
 
+Check this first. If neither the `xdebug_` tools nor `mcp__{{SERVER}}__execute_tool` are available, or your first call
+to them cannot reach IntelliJ IDEA, say at once that IntelliJ IDEA's MCP server is not reachable (IntelliJ IDEA must be
+open on this project with its MCP server on) and stop: do not debug, change or check the code in another way.
+
+## Tool names and arguments
+
+In router mode IntelliJ does not list the arguments of its tools. If IntelliJ's own `ij-debugger` skill is installed,
+take the commands and arguments from it. These are the ones used most:
+- Start debugging: `xdebug_start_debugger_session` with `configurationName`, or with `filePath` and `line`.
+- Set a breakpoint: `xdebug_set_breakpoint` with `filePath` and `line`; remove it with `xdebug_remove_breakpoint`.
+- Resume, step, pause or stop: `xdebug_control_session` with `sessionId` and `action`.
+In router mode give each argument as `--name value`. If IntelliJ refuses a call, read its error message: it names the
+tool or the arguments it expects. Correct the call from it; do not guess another name.
+
 ## Starting a debug session
 
 {{BUILD_FIRST}}- Start the debug session once, with `mcp__{{SERVER}}__xdebug_start_debugger_session`.
@@ -40,7 +54,8 @@ A program such as a web application can need minutes before it answers requests:
 1. When you need it ready, check the readiness the user names (an endpoint, a line in the console) every few seconds,
    for up to {{READY_MINUTES}} minutes in total from the session's start. If the user names none, check the program's
    console for its own "started" line, or send a harmless read request you need anyway.
-   Do not wait with a fixed sleep instead.
+   Between checks, pause with the shell's own command (`sleep 3` in Bash, `Start-Sleep -Seconds 3` in PowerShell);
+   do not depend on Python or another language being installed. Do not replace the checks with one long fixed sleep.
 2. Stop waiting early if the console shows a startup error or the debug session ends.
 3. If it is still not ready after {{READY_MINUTES}} minutes, stop and tell the user the last response and what the
    application console shows.
@@ -50,12 +65,18 @@ A program such as a web application can need minutes before it answers requests:
 
 If a launch fails, read why before you go on. If the port is held by another process, say which process holds it and
 ask the user whether to stop it or to start the application on another port. If requests succeed but your breakpoints
-are never hit, check that the requests reach the application you started.
+or logpoints are never hit, check that the requests reach the application you started.
 
-## Reading values at a pause
+## Reading values at a pause or from a logpoint
 
 If an expression does not compile because a method or field does not exist, look it up in the class's source and try
 once more. If you report a different value instead, say what it stands for.
+
+## Resuming and stepping
+
+`xdebug_control_session` waits up to its `timeout` (30 seconds by default) for the program to pause again. When you
+resume and expect no further pause, for example after the last breakpoint you need, pass a short `timeout` such as
+2000. Keep the default when you expect another breakpoint to be hit.
 
 ## When the user describes the problem in words
 
@@ -71,8 +92,8 @@ without naming endpoints, test classes or data.
 3. Start the program or test in debug mode and trigger the problem yourself, the way the user did.
 4. Say exactly what you sent or ran. If the description fits more than one way, use the one closest to the user's
    words and say which you chose, and carry on: do not stop to ask.
-5. Put your breakpoints where the wrong thing happens, so that you can read the value that proves the cause at that
-   moment, not only before or after it.
+5. Put your breakpoints or logpoints where the wrong thing happens, whichever suits the problem, so that you can read
+   the value that proves the cause at that moment, not only before or after it.
 
 ## When you are asked to fix the bug
 
@@ -80,18 +101,60 @@ Before you change any code, see the reported failure yourself, for example by le
 to its end, so the result before the fix can be compared with the result after it. If you could not, say so under
 `## How to check`.
 
+If the cause was already found earlier in this conversation, do not debug it again: run the failing test or request
+once to see that it still fails (the code may have changed since), then fix and verify. Under `## Root cause` you may
+refer to your earlier answer instead of repeating it.
+
+Change the code under test, not the failing test, unless the user asks you to change the test. Add the regression test
+from `## Test` to the project, next to the existing tests.
+
 After changing code, build the project in IntelliJ IDEA before you run anything again; otherwise the old classes run.
+A program you started before the change still runs the old code: restart it before you send requests again.
+An edit can move a breakpoint to another line, so removing it by its old line can remove nothing. Before you run the
+program again to check the change, list the breakpoints and remove the ones you added by the id IntelliJ IDEA gives,
+unless you want it to pause there: a request that reaches a breakpoint waits until you resume, so do not wait for its
+answer in a loop without checking the debugger status.
 Then run the same test or request again and read its result (how many tests passed and failed, or the response
-itself), not only the exit code.
+itself), not only the exit code. If you can, read the deciding value again at the same place (a pause or a logpoint)
+and say what it is now; if you could not, say so. Also run the other ways into the broken code that you named under
+`## Fix`.
+
+Every change to the code must be validated before you finish: do not end your answer after a change without running
+the same test or request again and reading its result. If you change the code again, validate again. If you cannot
+validate, say why under `## How to check`.
+
+If the regression test still fails after your second attempt at a fix, stop changing code: say what you tried, what
+each test run showed, and what you think is still wrong.
+
+Change files with your own file-editing tools, not with a script in another language: Python or another interpreter may
+not be installed.
+
+Run tests in the shell with the project's build tool, through its wrapper when the project has one (`mvnw`,
+`gradlew`). Use one command per test run that waits until the tests finish; do not start it in the background, and do
+not check on it with `sleep` in a loop. Keep its output short, for example its last lines or only the lines with the
+test results. Run tests through IntelliJ IDEA only if the user asks for it.
+
+When a test run fails, read the failure message from the command's output, or once from the build tool's test report
+for that test, instead of running the tests again to see it.
+
+Each test run starts the tests anew, which can take long. After the change, run the regression test once, and when it
+passes, the whole test suite once; the suite already contains the regression test, so do not run it on its own again
+unless the code changes again. If a test fails in the whole suite that your change does not touch, run that test once
+on its own. If it passes on its own, name it under `## How to check` as failing only in the whole suite and do not
+investigate it further unless the user asks. If it fails on its own too, find out whether your change caused it.
 
 ## When you are done
 
 Clean up after yourself, unless the user asks you to keep things:
 
 - stop the program or debug session you started;
-- remove the breakpoints you added.
+- remove the breakpoints and logpoints you added.
 
-Leave what was there before you started as it is: breakpoints the user had set, and a program the user started.
+Leave what was there before you started as it is: breakpoints and logpoints the user had set, and a program the user
+started.
+
+Write temporary files (logs, saved responses) to the system's temporary folder (`$TMPDIR`, `/tmp` or `%TEMP%`), not
+into or next to the project.
 
 ## Your final answer
 
@@ -106,26 +169,28 @@ it.
      where (`File.java:line`, with its project-relative path if you can) and why.
   2. **What happened**: the failing request, test or run as a short numbered list, in the order it ran, each step
      with its `File.java:line` and the values you read there.
-  3. **Deciding value**: the value you read at a pause that proves the cause, not only what the code or the call stack
-     suggests. If you could not read one, say so.
+  3. **Deciding value**: the value you read at a pause or from a logpoint that proves the cause, not only what the
+     code or the call stack suggests. If you could not read one, say so.
 
   Keep what you observed at runtime apart from what you infer. Say if any uncertainty remains; if you are not sure of
   the cause, say so and do not present a fix as certain.
-- `## Fix`: the smallest safe change, as one decision, not a choice. For each changed file: its project-relative path,
-  then one code block that starts with a line `// before`, followed by the lines as they are now, then a line
-  `// after`, followed by the changed lines (in a file whose comments start with `#` or `--`, write `# before` and
-  `# after`, or `-- before` and `-- after`). Write complete lines; do not put `...` inside a line you change. Name any
-  imports or configuration it needs. If another fix is reasonable, mention it in one sentence after the code. Mention
-  the main regression risk, if any. Before you suggest the fix, check its key expression at the pause if you can (for
-  example the changed condition or call, with the value you read) and say what it gave; if you could not, say that the
-  fix is not checked. Look at where else the broken code is reached (other callers of the method you change, other
-  entry points) and say whether your fix covers them.
+- `## Fix`: the smallest safe change, as one decision, not a choice. If you applied it, say so in its first sentence.
+  For each changed file: its project-relative path, then one code block that starts with a line `// before`, followed by
+  the lines as they were before the fix, then a line `// after`, followed by the changed lines (in a file whose comments
+  start with `#` or `--`, write `# before` and `# after`, or `-- before` and `-- after`). Write complete lines; do not
+  put `...` inside a line you change. Name any imports or configuration it needs. If another fix is reasonable, mention
+  it in one sentence after the code. Mention the main regression risk, if any. Before you suggest the fix, check its key
+  expression at a pause or with a logpoint if you can (for example the changed condition or call, with the value you
+  read) and say what it gave; if you could not, say that the fix is not checked. Look at where else the broken code is
+  reached (other callers of the method you change, other entry points) and say whether your fix covers them.
 - `## Test`: a focused regression test that should fail before the fix and pass after it, if one fits. Say whether you
   actually ran it. If a test does not fit, describe a better check.
 - `## How to check`: what to run again (the requests or commands you used) and what to expect before and after the fix.
-  Keep recorded outcomes apart from predicted ones.
+  If you applied the fix, give the result you saw before and after it. Keep recorded outcomes apart from predicted ones.
 - `## Evidence`: only values you actually read during this investigation, each with its `File.java:line`, and briefly
   how they support the root cause.
 
 Do not change project files or apply the fix unless the user's request asks you to. Do not claim that a fix or test was
-applied, run or verified unless it was.
+applied, run or verified unless it was. Name only checks you actually made: if you did not pause in the changed code
+after the fix, do not say it was checked at a pause; say how you checked it instead. Give test counts as the test run
+reported them (for example IntelliJ's "9 passed, 1 failed"); do not add them up yourself.

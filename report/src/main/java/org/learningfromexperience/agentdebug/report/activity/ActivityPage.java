@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.learningfromexperience.agentdebug.report.format.Json;
 import org.learningfromexperience.agentdebug.report.format.ReportFormat;
 
 /**
@@ -924,6 +925,48 @@ public final class ActivityPage {
     }
 
     /** "Debugging OrdersApplication" from the first launch step, as in the report; "Debugging session" before it. */
+    /** REC-162: the agent's model usage, from Claude Code's telemetry, as a Markdown line; "" without it. */
+    static String usageMarkdown(ActivityStore.Investigation inv) {
+        if (inv.usage() == null) return "";
+        try {
+            Map<String, Object> u = Json.obj(Json.parse(inv.usage()));
+            double calls = u.get("calls") instanceof Double d ? d : 0;
+            if (calls <= 0) return "";
+            return "\n**Tokens and cost** (from Claude Code's telemetry; the cost is Claude Code's own estimate): "
+                    + usageText(u) + "\n";
+        } catch (RuntimeException unreadable) {
+            return "";
+        }
+    }
+
+    private static String usageText(Map<String, Object> u) {
+        double input = num(u.get("input")), read = num(u.get("cacheRead")), write = num(u.get("cacheWrite"));
+        return tokens(input + read + write) + " input (" + tokens(input) + " new, " + tokens(read) + " read from cache, "
+                + tokens(write) + " written to cache) · " + tokens(num(u.get("output"))) + " output · "
+                + (long) num(u.get("calls")) + " model calls · about $" + String.format(Locale.ROOT, "%.2f", num(u.get("costUsd")));
+    }
+
+    private static double num(Object o) {
+        return o instanceof Double d ? d : o instanceof String s ? Double.parseDouble(s) : 0;
+    }
+
+    private static String tokens(double n) {
+        return n >= 1e6 ? String.format(Locale.ROOT, "%.2fM", n / 1e6) : n >= 1e4 ? Math.round(n / 1e3) + "k"
+                : n >= 1e3 ? String.format(Locale.ROOT, "%.1fk", n / 1e3) : String.valueOf((long) n);
+    }
+
+    /**
+     * REC-160 (Ayan, 7 Dec 17:47): what kind of work an IntelliJ recording holds, for its file name, title and chip:
+     * {@code "fix"} once the agent changed code, {@code "debug"} before; null for Eclipse recordings.
+     */
+    public static String reportKind(ActivityStore.Investigation inv) {
+        if (!ActivityKinds.applies(inv)) return null;
+        for (ActivityStore.Step s : inv.steps())
+            if (ActivityKinds.EDIT.equals(ActivityKinds.kind(s)) && "OK".equals(s.status()))
+                return org.learningfromexperience.agentdebug.report.ReportFiles.FIX;
+        return org.learningfromexperience.agentdebug.report.ReportFiles.DEBUG;
+    }
+
     public static String title(ActivityStore.Investigation inv) {
         for (ActivityStore.Step step : inv.steps()) {
             if (!"LAUNCH".equals(step.kind()) || step.running() || step.title() == null) continue;
@@ -1149,6 +1192,17 @@ public final class ActivityPage {
             if (step.durationMs() >= 0) out.append(" (").append(duration(step.durationMs())).append(')');
             out.append('\n');
         }
+        // REC-153 (P9): each refused call with its cause and what it means, as in the live view's list
+        List<Refusal> refusals = refusals(inv.steps());
+        if (!refusals.isEmpty()) {
+            out.append("\n## Refused calls\n\n");
+            for (Refusal f : refusals) {
+                out.append("- Step ").append(inv.droppedSteps() + f.n()).append(", ").append(f.title()).append(": ")
+                        .append(f.cause()).append(". ").append(f.meaning());
+                if (f.next() != null) out.append(" Next: ").append(f.next()).append('.');
+                out.append('\n');
+            }
+        }
         Stop stop = currentStop(inv);
         if (stop != null && !stop.variables().isEmpty()) {
             out.append("\n## ").append(inv.finished() ? "Last pause" : "Current pause").append(": ").append(stop.where())
@@ -1159,6 +1213,8 @@ public final class ActivityPage {
         }
         if (inv.conclusion() != null && !inv.conclusion().isBlank())
             out.append("\n## From the agent\n\n").append(inv.conclusion().strip()).append('\n');
+        out.append(usageMarkdown(inv));   // REC-162
+        out.append(ChangeValidation.markdown(inv));   // REC-154: the Overview and Changes & validation, in short
         out.append(ActivityKinds.codeChangesMarkdown(inv));
         if (inv.reportFile() != null) out.append("\nReport: ").append(inv.reportFile()).append('\n');
         return out.toString();
@@ -1402,7 +1458,7 @@ public final class ActivityPage {
      */
     static String refusalCause(String error) {
         String e = error == null ? "" : error.toLowerCase(java.util.Locale.ROOT);
-        if (e.contains("unable to determine the target project") || e.contains("projectpath")) return "missing projectPath";
+        if (e.contains("unable to determine the target project") || e.contains("projectpath")) return "project not recognized";
         if (e.contains("exit code")) return "command failed";   // a shell command's own failure, also its own timeout
         if (e.contains("timed out") || e.contains("timeout")) return "timed out";
         if (e.contains("not found. available tools") || (e.contains("tool '") && e.contains("not found"))) return "unknown tool";
@@ -1418,24 +1474,63 @@ public final class ActivityPage {
         if (e.contains("no run configuration")) return "no run configuration";
         // fix3c (course-run finding 12): "Session ... is not suspended": the program was not paused (yet)
         if (e.contains("not suspended")) return "not paused yet";
+        // REC-153 (P9, trial T4 7 Dec): "Cannot access file ...": IntelliJ did not see a file the agent had just written
+        if (e.contains("cannot access file") || e.contains("file not found") || e.contains("no such file"))
+            return "file not found";
         return "other";
     }
 
-    /** REC-135: "3 × missing projectPath · 2 × timed out · 1 × unknown tool", most frequent first; "" without refusals. */
+    /**
+     * REC-153 (P9, Ayan 7 Dec 14:43: "1 refused, user has no clue"): what a cause of {@link #refusalCause} means, in one
+     * sentence for a viewer who does not know the tools.
+     */
+    static String refusalMeaning(String cause) {
+        return switch (cause) {
+            case "project not recognized" -> "IntelliJ IDEA did not know which open project the call was for.";
+            case "command failed" -> "A command the agent ran ended with an error.";
+            case "timed out" -> "The call took longer than its time limit.";
+            case "unknown tool" -> "The agent asked for a tool that does not exist under that name.";
+            case "missing argument" -> "A value the tool needs was not given.";
+            case "wrong arguments" -> "A value given to the tool was not valid.";
+            case "expression did not compile" -> "An expression to evaluate in the paused program did not compile.";
+            case "no run configuration" -> "No run configuration with that name exists.";
+            case "not paused yet" -> "The program was not paused, so there was nothing to inspect yet.";
+            case "file not found" -> "The file was not found; a file just written outside IntelliJ IDEA may not be"
+                    + " visible to it yet.";
+            default -> "The error is in the step's details.";
+        };
+    }
+
+    /** REC-153: one refused call: its step number (1 = first recorded step), title, cause, meaning and the next step. */
+    record Refusal(int n, String title, String cause, String meaning, String next) {
+    }
+
+    /** REC-153: every refused call, in order; the next step is what the agent did right after it (null at the end). */
+    static List<Refusal> refusals(List<ActivityStore.Step> steps) {
+        List<Refusal> out = new ArrayList<>();
+        for (int i = 0; i < steps.size(); i++) {
+            ActivityStore.Step step = steps.get(i);
+            if (!"FAILED".equals(step.status())) continue;
+            String cause = refusalCause(errorOf(step));
+            out.add(new Refusal(i + 1, step.title(), cause, refusalMeaning(cause),
+                    i + 1 < steps.size() ? steps.get(i + 1).title() : null));
+        }
+        return out;
+    }
+
+    private static String errorOf(ActivityStore.Step step) {
+        if (step.details() == null) return "";
+        for (String line : ReportFormat.split(step.details()).reader())
+            if (line != null && line.strip().startsWith("Error")) return line;
+        return String.join(" ", ReportFormat.split(step.details()).reader());
+    }
+
+    /** REC-135: "3 × project not recognized · 2 × timed out · 1 × unknown tool", most frequent first; "" without refusals. */
     static String refusalSummary(List<ActivityStore.Step> steps) {
         Map<String, Integer> causes = new java.util.LinkedHashMap<>();
         for (ActivityStore.Step step : steps) {
             if (!"FAILED".equals(step.status())) continue;
-            String error = "";
-            if (step.details() != null) {
-                for (String line : ReportFormat.split(step.details()).reader())
-                    if (line != null && line.strip().startsWith("Error")) {
-                        error = line;
-                        break;
-                    }
-                if (error.isEmpty()) error = String.join(" ", ReportFormat.split(step.details()).reader());
-            }
-            causes.merge(refusalCause(error), 1, Integer::sum);
+            causes.merge(refusalCause(errorOf(step)), 1, Integer::sum);
         }
         return causes.entrySet().stream()
                 .sorted((a, b) -> b.getValue() - a.getValue())

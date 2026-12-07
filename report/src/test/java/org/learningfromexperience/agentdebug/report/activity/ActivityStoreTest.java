@@ -272,4 +272,46 @@ class ActivityStoreTest {
         assertEquals("OK", steps.get(0).status(), "the agent's own finish is OK even when it is not the last step");
         assertEquals("UNKNOWN", steps.get(1).status());
     }
+
+    private static String recorded(String id, String at, String kind, String title, long durationMs) {
+        return enc("{\"type\":\"stepRecorded\",\"investigationId\":\"" + id + "\",\"at\":\"" + at + "\",\"kind\":\"" + kind
+                + "\",\"title\":\"" + title + "\",\"status\":\"OK\",\"details\":[],\"durationMs\":" + durationMs + "}");
+    }
+
+    @Test @DisplayName("AS-U15 (REC-168) a result whose title changed goes to the running step of its kind that started when it must have started (its end minus its duration), not to a newer one; a result with no running step gets its start from its duration, never none")
+    void asU15() {
+        ActivityStore store = new ActivityStore();
+        store.accept(started("inv-1"));
+        store.accept(event("stepStarted", "inv-1", "2026-11-24T10:00:01Z", "OTHER", "Running a test", null));
+        store.accept(event("stepStarted", "inv-1", "2026-11-24T10:00:05Z", "OTHER", "IntelliJ launch: T (Run)", null));
+        store.accept(recorded("inv-1", "2026-11-24T10:00:31Z", "OTHER", "Run T.java:18", 30_000));
+        List<ActivityStore.Step> steps = store.current().steps();
+        assertEquals("Run T.java:18", steps.get(0).title(), "the call that started at 10:00:01, 30 s before it ended");
+        assertEquals("2026-11-24T10:00:01Z", steps.get(0).startedAt());
+        assertTrue(steps.get(1).running(), "IntelliJ's launch keeps its own running step");
+
+        ActivityStore alone = new ActivityStore();
+        alone.accept(started("inv-2"));
+        alone.accept(recorded("inv-2", "2026-11-24T10:00:40Z", "OTHER", "Run All tests", 15_000));
+        ActivityStore.Step only = alone.current().steps().get(0);
+        assertEquals("2026-11-24T10:00:25Z", only.startedAt(), "worked out from its end and duration (ShopFlow fix run, #72)");
+        assertEquals("2026-11-24T10:00:40Z", only.finishedAt());
+    }
+
+    @Test @DisplayName("AS-U16 (REC-170) a running step's progress replaces its details and keeps it running; the result then completes it")
+    void asU16() {
+        ActivityStore store = new ActivityStore();
+        store.accept(started("inv-1"));
+        store.accept(event("stepStarted", "inv-1", "2026-11-24T10:00:01Z", "OTHER", "IntelliJ test run: All tests", null));
+        store.accept(enc("{\"type\":\"stepProgress\",\"investigationId\":\"inv-1\",\"at\":\"2026-11-24T10:00:05Z\","
+                + "\"title\":\"IntelliJ test run: All tests\",\"details\":[\"1 done so far: 1 passed, 0 failed.\",\"Running: A.b\"]}"));
+        ActivityStore.Step running = store.current().steps().get(0);
+        assertTrue(running.running());
+        assertEquals(List.of("1 done so far: 1 passed, 0 failed.", "Running: A.b"), running.details());
+        store.accept(recorded("inv-1", "2026-11-24T10:00:11Z", "OTHER", "IntelliJ test run: All tests (2 passed, 0 failed)", 10_000));
+        List<ActivityStore.Step> steps = store.current().steps();
+        assertEquals(1, steps.size(), "the result completes the running step");
+        assertEquals("2026-11-24T10:00:01Z", steps.get(0).startedAt());
+        assertEquals("OK", steps.get(0).status());
+    }
 }

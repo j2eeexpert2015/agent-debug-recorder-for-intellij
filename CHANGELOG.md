@@ -4,6 +4,123 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+### Added
+
+- After the agent edits or writes a file of an open project, IntelliJ IDEA sees the change before the agent's next
+  call (it waits at most 1 second), so a build or test run right after the edit uses the new code. A file with unsaved
+  changes in an editor is left alone. Registry key `agent.debug.recorder.refresh.edited.files` turns it off.
+- Test runs in IntelliJ IDEA are steps of the recording: "IntelliJ test run: OrderServiceTest (2 passed, 1 failed)", with each
+  failed test and its message.
+- An Overview tab, first in the row, updated live: what happened to the problem in five stages, Reproduce, Find the
+  cause, Change the code, Validate and Result, each with its step numbers; the stage going on glows. A debugging-only
+  run shows "No code changed". Agent details is shown in the Overview, under the stages, instead of as a tab of its
+  own.
+- A Changes & validation tab when the agent changed code: the result of the checks after the change (PASSED, FAILED,
+  MIXED, checked with no test result, not validated, changed again after the last check, checked the old program),
+  decided from the recorded test results, with the agent's own verdict beside it marked AGENT; how the change was
+  validated, step by step; one net change per file; the same check before and after the change; every check after
+  it. The "✎ N FILES CHANGED" chip shows the result and opens the tab. The Markdown report has the same in short.
+  Built from the recording: it costs the agent no tokens.
+- The Conclusion asks "Why did the problem happen?" and shows "Reproduce the problem" (before: "the bug"): what the
+  agent investigates may be a bug or another kind of problem.
+- Tokens and cost: Set Up Agent Recording has a "Show tokens and cost" box (ticked by default), also as Tools > Agent
+  Debug Recorder > Show Tokens and Cost (Claude Code); it turns on Claude Code's own telemetry in your user settings,
+  sent only to this IntelliJ IDEA; the Overview then shows the agent's tokens (new,
+  read from cache, written to cache, output), its model calls and Claude Code's cost estimate, in total and per
+  prompt, live; also in the Markdown report. Turn it off with the same action.
+- Report names say what kind of work they hold: `ShopFlow-debug-v1.html` when no code was changed, `ShopFlow-fix-v1.html`
+  when the agent changed code; the page title starts "Debug:" or "Fix:", and a DEBUG or FIX chip is in the top bar.
+
+### Changed
+
+- Tabs open on the Overview (IntelliJ recordings; Eclipse recordings still on the Timeline). The Overview folds to one
+  line with the stage marks and the result. In One page it comes first, full width, and Changes & validation starts
+  folded, since its check lists repeat the Overview.
+- Overview: a test run in the shell says what it ran ("Maven test: OrderServiceCheckoutTest", "Maven: all tests of
+  shopflow") with the full command under it; any command shown there likewise. Each Validate group has a one-line
+  explanation. A line opens its step in the Timeline; the link says "Timeline ›", the step numbers are in its tooltip.
+  A finished test run can be unfolded test by test.
+- Tests run with Maven or Gradle in the shell: their results come from the build tool's JUnit reports
+  (target/surefire-reports, build/test-results) written while the command ran, shown like an IntelliJ test run; without
+  reports, from Maven's summary lines and the exit code the command printed, not from whether the shell step succeeded.
+- A breakpoint removal that removed nothing (IntelliJ: "removed": false) is shown as "nothing removed", not OK.
+- The debugging skill: an edit can move a breakpoint; before checking a change the agent lists the breakpoints and
+  removes its own by id, and does not wait for an answer from a paused program.
+- Overview: the stages never go backwards. A regression test the agent writes and runs after the debugger found the
+  cause, before the change, is shown under Change the code ("Wrote the regression test … first, to see it fail before
+  the change"), not under Reproduce; Reproduce is done when the problem was seen in that test or reached in the debugger.
+- Set Up has a "Keep the agent's context small" checkbox, off by default. Ticked, it turns off the claude.ai
+  connectors, Claude Code's built-in skills and the user's other skills in this project only (three documented
+  settings in `.claude/settings.local.json`), keeps `intellij-debugging` on, and keeps any skill ticked to keep. Only
+  what Set Up wrote is taken out again. Check Setup has an "Agent context" line for it. Every model call then carries
+  fewer tokens (in our demo project, about 37k instead of 53k before any work).
+- Agent details says whether the agent loaded the debugging skill (`intellij-debugging`), another debugging skill
+  instead, or none; the hooks now also match Claude Code's Skill tool, so Set Up offers to update the hooks.
+- Set Up's texts are shorter (intro, tokens hint, the two waits, the last line); Remove says it takes out what the
+  recorder added.
+- Timeline: a wait loop written as a list (`for i in 1 2 … 12`) gets its count, and requests after the loop are named
+  ("…, then 2 more requests").
+- Check Agent Recording Setup (Claude Code) has a first line for IntelliJ IDEA's tools: whether Claude Code reaches
+  IntelliJ IDEA's MCP server from this project (it runs `claude mcp get` for that one server; connected, unreachable
+  with Claude Code's reason, no such server, sign-in or approval needed). Unreachable or missing is a problem with its
+  own verdict, "The agent can't use IntelliJ IDEA's tools in this project".
+- Timeline: a loop that asks a web address until it answers, with a pause between tries, is titled by what it does
+  ("Shell: wait until localhost:8081 answers (up to 20 checks)") instead of the first 90 characters of the command,
+  which stays in the step's arguments.
+- The debugging skill: run tests in the shell with the build tool (its wrapper when the project has one), one command
+  that waits until the tests finish, with its output kept short, and no `sleep` loop; through IntelliJ IDEA only when
+  the user asks (test runs through IntelliJ IDEA could return before the tests finished, and the agent then kept
+  reading IntelliJ IDEA's run logs, which cost several times as much).
+- Overview, Validate: the checks after a change are grouped (Build, Tests, Program and requests, Debugger), each with a
+  mark for its outcome (✓ passed, ✗ failed, ! passes alone but fails in the whole suite, a spinner while it runs);
+  repeated pauses on one line. An IntelliJ test run going on shows test by test: the test running now, each test that
+  passed with its time and each that failed with its message, and the counts so far.
+- Overview: when the code is changed again after something checked it, "Change the code" and "Validate" become one
+  stage, "Fix and validate", with a box per attempt (what it changed, what checked it, Passed / Tests failed / Not
+  checked / Now).
+- Agent details: tokens and cost as tiles (cost, model calls, input in all with per call and cache share, output,
+  refused calls); the current stage's circle has a pulsing ring.
+- Step links say what they are: "step 16 ›", "steps 58, 60 ›", "steps 61–76 ›" (were "#16").
+- Test runs: every test of an IntelliJ test run is listed in its step (passed ones with their time).
+- The debugging skill: after a second attempt at a fix that still fails, the agent stops and says what it tried; it
+  changes files with its edit tools, not with a script in another language.
+- Overview: each stage says its state on the right: Done, Now (with a blinking dot), Waiting, Check or Failed.
+- Overview, while the recording is live or replayed: the circle of the stage going on blinks, the line below it runs
+  towards the next stage, and the running step has a spinner and its time counting up. While validating, the blue
+  box says what has been done so far ("built after the change · Run OrderServiceRollbackTest is running") instead of
+  "NOT VALIDATED" before anything could be checked. A call that never reported its end is no longer shown as running
+  once later steps have finished. Off with reduced motion.
+- The Timeline places every step at its real time: a call whose title changes when it ends goes back to the running
+  step that started when it must have started, not to a launch or build IntelliJ recorded meanwhile, and a result with
+  no running step gets its start from its end and duration (it showed at a start of 0 before).
+- The debugging skill: name only the checks actually made (no "checked at a pause" without one), give test counts as
+  the test run reported them, and write temporary files to the system's temporary folder, not next to the project.
+- Refused calls: "project not recognized" instead of "missing projectPath" (IntelliJ also refuses a path it cannot
+  match, for example one given in quotes).
+- The debugging skill: between readiness checks the agent pauses with
+  the shell's own `sleep` (or `Start-Sleep`), not with Python or another language that may not be installed; it is
+  told the arguments of the tools it uses most (start debugging, set breakpoint, resume and step), and to correct a
+  refused call from IntelliJ's error message; on a resume after which it expects no further pause it passes a short
+  timeout instead of waiting the default 30 seconds.
+- The tokens line shows the input in all next to the per-call figure: "about $0.49 · 16 model calls · 1.03M input in
+  all (~64k per call, 94% read from cache) · 13k output".
+- The debugging skill, for fixing as well as debugging: the agent uses breakpoints or logpoints, whichever suits, and
+  cleans up both. When you ask for a fix after it has already debugged in the same conversation, it does not debug
+  again: it checks once that the failure is still there, then fixes and verifies. It changes the code, not the failing
+  test (unless you ask), adds the regression test to the project, restarts a program it started before the change,
+  and after the change reads the result and, if it can, the deciding value again, and runs the other ways into the
+  broken code. Its answer says when the fix was applied and gives the result before and after. Every change to the
+  code is checked again before the agent finishes, or it says why it could not. After the change it runs the
+  regression test once and then the whole test suite once; a test unrelated to the change that fails only in the whole
+  suite is named, not investigated further unless you ask. If IntelliJ IDEA's tools are not available, the agent says
+  so at once and stops. Run Set Up Agent Recording again to update it.
+- The agent's code edits are kept whole in the recording (up to 20 000 characters, the file as it was up to 30 000),
+  not cut after 300 characters.
+- The refused-calls chip says "N CALLS REFUSED" and opens a list: which step, why, what it means and what the agent did
+  next; the Markdown report has the same list. A file IntelliJ could not find is "file not found".
+
 ## [0.4.8] - 2026-12-07
 
 ### Added
@@ -229,7 +346,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.8...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.8...v0.5.0
 [0.4.8]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.5...v0.4.6

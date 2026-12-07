@@ -325,10 +325,13 @@ class StepsTest {
         assertEquals("Shell: curl -s -X POST http://localhost:8085/api/orders/ORD-1001/confirm",
                 Steps.toolTitle(bash, java.util.Map.of("command", "curl -s -X POST\n  http://localhost:8085/api/orders/ORD-1001/confirm",
                         "description", "Send the request")));
-        String longOne = "for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8080/ && break; sleep 5; done; curl -s -o /dev/null -w x";
+        String longOne = "./mvnw -B -pl shopflow -Dtest=OrderServiceCheckoutTest -Dsurefire.failIfNoSpecifiedTests=false test 2>&1 | tail -40";
         String title = Steps.toolTitle(bash, java.util.Map.of("command", longOne));
         assertEquals(98, title.length(), title);
         assertTrue(title.endsWith("\u2026"));
+        // REC-177: a wait loop is titled by what it does (U-89), not cut
+        assertEquals("Shell: wait until localhost:8080 answers (up to 30 checks), then 1 more request", Steps.toolTitle(bash, java.util.Map.of("command",
+                "for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8080/ && break; sleep 5; done; curl -s -o /dev/null -w x")));
         assertEquals("Shell command", Steps.toolTitle(bash, java.util.Map.of()));
         assertEquals(org.learningfromexperience.agentdebug.report.ReportEvent.StepKind.OTHER, Steps.kind("Bash", java.util.Map.of("command", "curl x")));
         java.util.List<String> failed = Steps.toolDetails(bash, java.util.Map.of("command", "curl x"), null, "Exit code 7", false, "Claude Code");
@@ -472,5 +475,66 @@ class StepsTest {
     void permissionTitle() {
         assertEquals("Waiting for your permission: Claude needs your permission to use Bash",
                 Steps.permissionTitle("Claude needs your permission\n to use Bash"));
+    }
+
+    @Test
+    @DisplayName("ST-E1 (REC-150, D11): an edit keeps its texts whole, line by line: old and new text and the file before it, beyond the old 300-character cut; repeated result fields are left out; a text past the limit says how much is missing")
+    void editTextsKeptWhole() {
+        String body = "        int x = 1;\n".repeat(40);           // 760 characters: cut at 300 before
+        String original = "package demo;\n\nclass A {\n" + body + "}\n";
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("file_path", "C:\\p\\A.java");
+        input.put("old_string", body);
+        input.put("new_string", body.replace("1", "2"));
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("filePath", "C:\\p\\A.java");
+        response.put("oldString", body);
+        response.put("newString", body);
+        response.put("originalFile", original);
+        response.put("structuredPatch", List.of());
+        List<String> d = Steps.toolDetails(ToolName.of("Edit"), input, response, "Claude Code (hooks)");
+        assertTrue(d.contains("  old_string:"), "a multi-line text starts its own block");
+        assertEquals(80, d.stream().filter("            int x = 1;"::equals).count(),
+                "every line of the old text and of the file before it, indented under their names");
+        assertTrue(d.contains("  originalFile:") && d.contains("    package demo;") && d.contains("    class A {"));
+        assertFalse(d.stream().anyMatch(l -> l.startsWith("  oldString") || l.startsWith("  structuredPatch")),
+                "fields that repeat the arguments are left out");
+        assertFalse(String.join("\n", d).contains("more characters"), "nothing cut below the limits");
+
+        String huge = "a".repeat(Steps.MAX_EDIT_TEXT + 5);
+        List<String> cut = Steps.toolDetails(ToolName.of("Write"), Map.of("file_path", "B.java", "content", huge),
+                null, "Claude Code (hooks)");
+        assertTrue(cut.contains("  content: " + "a".repeat(Steps.MAX_EDIT_TEXT) + "... (5 more characters)"));
+
+        List<String> read = Steps.toolDetails(ToolName.of("Read"), Map.of("file_path", "x".repeat(400)), null, "Claude Code (hooks)");
+        assertTrue(read.stream().anyMatch(l -> l.endsWith("... (100 more characters)")), "other tools keep the old cut");
+    }
+
+    @Test
+    @DisplayName("U-89 (REC-177, REC-181): a loop that asks a web address until it answers, pausing between tries, is titled by what it does; a loop that sends data, or one without a pause, keeps its command")
+    void waitLoopTitles() {
+        assertEquals("Shell: wait until localhost:8081 answers (up to 20 checks)", Steps.toolTitle(ToolName.of("Bash"), Map.of("command",
+                "for i in $(seq 1 20); do c=$(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8081/api/demo/ready); [ \"$c\" = 200 ] && break; sleep 3; done")));
+        assertEquals("Shell: wait until localhost:8085 answers (up to 30 checks)", Steps.toolTitle(ToolName.of("Bash"), Map.of("command",
+                "for i in {1..30}; do curl -s http://localhost:8085/ >/dev/null && break; sleep 1; done")));
+        assertEquals("Shell: wait until 127.0.0.1:8080 answers", Steps.toolTitle(ToolName.of("Bash"), Map.of("command",
+                "until curl -sf http://127.0.0.1:8080/actuator/health; do sleep 2; done")), "no count: no number");
+        assertEquals("PowerShell: wait until localhost:8081 answers (up to 40 checks)", Steps.toolTitle(ToolName.of("PowerShell"), Map.of("command",
+                "for ($i = 0; $i -lt 40; $i++) { try { Invoke-WebRequest http://localhost:8081/api/demo/ready -UseBasicParsing; break } catch { Start-Sleep -Seconds 3 } }")));
+        assertTrue(Steps.toolTitle(ToolName.of("Bash"), Map.of("command",
+                "for i in 1 2 3; do curl -s -X POST http://localhost:8081/api/orders -d '{}'; sleep 1; done")).startsWith("Shell: for i in 1 2 3"),
+                "a loop that sends data is not a wait");
+        assertTrue(Steps.toolTitle(ToolName.of("Bash"), Map.of("command", "sleep 20; grep -c testFinished run.log")).startsWith("Shell: sleep 20"),
+                "no loop and no web address: the command");
+        // REC-181: a written-out list counts, and requests after the loop are named
+        assertEquals("Shell: wait until localhost:8081 answers (up to 12 checks), then 2 more requests", Steps.toolTitle(ToolName.of("Bash"), Map.of("command",
+                "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do r=$(curl -s -m 5 http://localhost:8081/api/demo/ready); case \"$r\" in *READY*) break;; esac; sleep 10; done; echo ---; curl -s http://localhost:8081/api/customers; curl -s \"http://localhost:8081/api/products?region=\"")));
+    }
+
+    @Test
+    @DisplayName("U-90 (REC-179): Claude Code's Skill tool as a step: \"Load skill <name>\"")
+    void skillTitle() {
+        assertEquals("Load skill intellij-debugging", Steps.toolTitle(ToolName.of("Skill"), Map.of("skill", "intellij-debugging")));
+        assertEquals("Load a skill", Steps.toolTitle(ToolName.of("Skill"), Map.of()));
     }
 }

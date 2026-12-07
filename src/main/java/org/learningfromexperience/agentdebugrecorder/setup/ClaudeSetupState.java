@@ -9,6 +9,9 @@ import com.intellij.openapi.project.Project;
 import org.jetbrains.annotations.NotNull;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookConfig;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * What the user chose in Set Up Agent Recording (Claude Code) and in Settings | Tools | Agent Debug Recorder for this project: the name
  * of IntelliJ IDEA's MCP server in Claude Code, and the debugging skill's settings (v0.3-32): whether Set Up installs
@@ -31,6 +34,16 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
         public boolean buildFirst = DebugSkill.DEFAULT_BUILD_FIRST;
         /** Recording on for this project (REC-95, v0.3-40); off, the agent still debugs and nothing is recorded. */
         public boolean recording = true;
+        /** REC-179: "Keep the agent's context small" chosen in Set Up (off by default). */
+        public boolean leanContext = false;
+        /** REC-179: keep Claude Code's built-in skills although the context is kept small. */
+        public boolean leanKeepBuiltIn = false;
+        /** REC-179: the skills the user ticked to keep. */
+        public List<String> leanKept = new ArrayList<>();
+        /** REC-179: what Set Up wrote, so only that is taken out again: the skills turned off, and the built-in setting. */
+        public List<String> leanWrittenOff = new ArrayList<>();
+        public boolean leanWroteBuiltIn = false;
+        public boolean leanWrote = false;
     }
 
     private Settings settings = new Settings();
@@ -100,6 +113,35 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
 
     public synchronized void buildFirst(boolean build) {
         settings.buildFirst = build;
+    }
+
+    /** REC-179: whether "Keep the agent's context small" is chosen. */
+    public synchronized boolean leanContext() {
+        return settings.leanContext;
+    }
+
+    public synchronized boolean leanKeepBuiltIn() {
+        return settings.leanKeepBuiltIn;
+    }
+
+    public synchronized @NotNull List<String> leanKept() {
+        return settings.leanKept == null ? List.of() : List.copyOf(settings.leanKept);
+    }
+
+    /** What Set Up wrote before, so only that is taken out again. */
+    public synchronized @NotNull LeanContext.Prior leanPrior() {
+        return new LeanContext.Prior(settings.leanWrote, settings.leanWroteBuiltIn,
+                settings.leanWrittenOff == null ? List.of() : List.copyOf(settings.leanWrittenOff));
+    }
+
+    /** After Set Up or Remove wrote the file: the choice, and what is now written. */
+    public synchronized void lean(@NotNull LeanContext.Wanted wanted, @NotNull List<String> kept, @NotNull List<String> owned) {
+        settings.leanContext = wanted.on();
+        settings.leanKeepBuiltIn = wanted.keepBuiltIn();
+        settings.leanKept = new ArrayList<>(kept);
+        settings.leanWrote = wanted.on();
+        settings.leanWroteBuiltIn = wanted.on() && !wanted.keepBuiltIn();
+        settings.leanWrittenOff = new ArrayList<>(wanted.on() ? owned : List.of());
     }
 
     /** The skill's text for the current settings and the given server name. */

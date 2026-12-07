@@ -155,7 +155,7 @@ final class ActivityKinds {
     private static final Pattern EDITING_CLAUDE = Pattern.compile("^(Edit|Write|MultiEdit|NotebookEdit)$");
 
     /** A recorded argument or result value, with the lines after "  name:" that are indented further. */
-    private static String block(List<String> lines, String name) {
+    static String block(List<String> lines, String name) {
         Pattern key = Pattern.compile("^(\\s+)" + Pattern.quote(name) + ":(?: (.*))?$");
         for (int i = 0; i < lines.size(); i++) {
             String l0 = lines.get(i);
@@ -180,7 +180,7 @@ final class ActivityKinds {
         return null;
     }
 
-    private static String line(List<String> lines, String prefix) {
+    static String line(List<String> lines, String prefix) {
         for (String l : lines) if (l != null && l.startsWith(prefix)) return l.substring(prefix.length()).strip();
         return null;
     }

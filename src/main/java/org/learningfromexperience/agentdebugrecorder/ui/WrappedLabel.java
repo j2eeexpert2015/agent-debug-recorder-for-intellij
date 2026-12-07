@@ -18,9 +18,13 @@ public final class WrappedLabel {
     }
 
     public static @NotNull JBLabel of(@NotNull String text, boolean small) {
-        JBLabel label = new JBLabel("<html><div style='width:" + WIDTH + "px'>" + StringUtil.escapeXmlEntities(text)
-                + "</div></html>");
+        JBLabel label = new JBLabel(html(text));
         if (small) label.setComponentStyle(UIUtil.ComponentStyle.SMALL);
         return label;
+    }
+
+    /** The label text for {@code text}, also for a label whose text changes (REC-163). */
+    public static @NotNull String html(@NotNull String text) {
+        return "<html><div style='width:" + WIDTH + "px'>" + StringUtil.escapeXmlEntities(text) + "</div></html>";
     }
 }

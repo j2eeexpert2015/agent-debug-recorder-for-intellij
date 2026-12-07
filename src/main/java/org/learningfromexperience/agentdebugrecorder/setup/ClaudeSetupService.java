@@ -38,11 +38,12 @@ public final class ClaudeSetupService {
      * @param exclude  what happens with {@code .git/info/exclude}
      * @param problem  why the operation can't go ahead, or null
      * @param skill    the debugging skill's file as read, or null when it couldn't be read
+     * @param skills   the other skills Claude Code would load in this project (REC-179), without ours
      */
     public record Preview(@NotNull Operation operation, @NotNull Path root, @NotNull Path file,
                           SettingsFile.@Nullable Snapshot snapshot, int port, @NotNull String token,
                           @NotNull GitExclude.Exclude exclude, @Nullable String problem,
-                          SettingsFile.@Nullable Snapshot skill) {
+                          SettingsFile.@Nullable Snapshot skill, @NotNull List<LeanContext.Skill> skills) {
 
         /** The skill file's text, or null when there is none (or it couldn't be read). */
         public @Nullable String skillText() {
@@ -103,13 +104,32 @@ public final class ClaudeSetupService {
         } catch (IOException e) {
             // a skill that can't be read (a link, too large, not UTF-8) is left alone: no plan for it
         }
-        return new Preview(operation, root, file, snapshot, port, token, exclude, problem, skill);
+        List<LeanContext.Skill> skills = LeanContext.find(LeanContext.userSkills(), root.resolve(".claude").resolve("skills"));
+        return new Preview(operation, root, file, snapshot, port, token, exclude, problem, skill, skills);
     }
 
-    /** The change for the preview and the given server name. Pure; cheap enough for the dialog to call as you type. */
-    public static @NotNull ClaudeHookSettings.Plan plan(@NotNull Preview preview, @NotNull String serverName) {
-        if (preview.operation() == Operation.REMOVE) return ClaudeHookSettings.remove(preview.text());
-        return ClaudeHookSettings.configure(preview.text(), HookConfig.groups(preview.port(), preview.token(), serverName));
+    /**
+     * The change for the preview, the given server name and the agent context (REC-179: what is wanted now, and what Set
+     * Up wrote before; Remove passes {@link LeanContext.Wanted#NOTHING}). Pure; cheap enough for the dialog to call as
+     * you type.
+     */
+    public static @NotNull ClaudeHookSettings.Plan plan(@NotNull Preview preview, @NotNull String serverName,
+                                                        @NotNull LeanContext.Wanted lean, @NotNull LeanContext.Prior prior) {
+        ClaudeHookSettings.Plan hooks = preview.operation() == Operation.REMOVE ? ClaudeHookSettings.remove(preview.text())
+                : ClaudeHookSettings.configure(preview.text(), HookConfig.groups(preview.port(), preview.token(), serverName));
+        if (hooks.problem() != null) return hooks;
+        LeanContext.Result context = LeanContext.apply(hooks.newText() != null ? hooks.newText() : preview.text(), lean, prior);
+        if (context.problem() != null)
+            return new ClaudeHookSettings.Plan(ClaudeHookSettings.State.INVALID, null, List.of(), context.problem());
+        if (context.text() == null) return hooks;
+        List<String> changes = new java.util.ArrayList<>();
+        for (String c : hooks.changes())
+            if (!c.startsWith("Already set up") && !c.startsWith("No Agent Debug Recorder hooks") && !c.startsWith("There is no settings file")
+                    && !c.startsWith("Everything else")) changes.add(c);
+        if (preview.text() == null && hooks.newText() == null) changes.add("Create the file.");
+        changes.addAll(context.changes());
+        changes.add("Everything else in the file stays as it is.");
+        return new ClaudeHookSettings.Plan(hooks.before(), context.text(), List.copyOf(changes), null);
     }
 
     /**
@@ -214,7 +234,31 @@ public final class ClaudeSetupService {
             exclude = GitExclude.Exclude.CANNOT_ADD;
         }
         GitExclude.Tracked tracked = exclude == GitExclude.Exclude.NO_REPOSITORY ? GitExclude.Tracked.NOT_TRACKED : GitExclude.tracked(root);
-        return SetupCheck.evaluate(hooks, port, portChanged, skill, exclude, tracked, lastHook, Instant.now());
+        String server = state.serverName();
+        SetupCheck.Row mcp = McpCheck.row(McpCheck.run(root, server), server);   // B9: may take some seconds
+        return SetupCheck.evaluate(hooks, port, portChanged, skill, exclude, tracked, lastHook, Instant.now(), mcp,
+                leanRow(root, state));
+    }
+
+    /** REC-179: the agent-context line of Check Setup, from the settings files and the skills found now. */
+    private static SetupCheck.Row leanRow(Path root, ClaudeSetupState state) {
+        String local = textOrNull(settingsFile(root));
+        boolean localOn = "on".equals(LeanContext.oursSetting(local));
+        boolean offElsewhere = !localOn && (LeanContext.turnsOursOff(textOrNull(LeanContext.userSkills().getParent().resolve("settings.json")))
+                || LeanContext.turnsOursOff(textOrNull(root.resolve(".claude").resolve("settings.json")))
+                || LeanContext.turnsOursOff(local));
+        List<String> fresh = state.leanContext()
+                ? LeanContext.newSkills(local, LeanContext.find(LeanContext.userSkills(), root.resolve(".claude").resolve("skills")), state.leanKept())
+                : List.of();
+        return LeanContext.row(LeanContext.state(state.leanContext(), offElsewhere, fresh), fresh);
+    }
+
+    private static @Nullable String textOrNull(Path file) {
+        try {
+            return SettingsFile.read(file).text();
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** The debugging skill against the one Set Up would write now. Off the UI thread. */

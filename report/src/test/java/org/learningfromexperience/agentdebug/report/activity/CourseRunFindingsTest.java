@@ -100,7 +100,7 @@ class CourseRunFindingsTest {
 
     @Test @DisplayName("CF-05 REC-135: refused calls grouped by cause, most frequent first")
     void refusalsByCause() {
-        assertEquals("missing projectPath", ActivityPage.refusalCause("Error: Unable to determine the target project for the current MCP tool call."));
+        assertEquals("project not recognized", ActivityPage.refusalCause("Error: Unable to determine the target project for the current MCP tool call."));
         assertEquals("timed out", ActivityPage.refusalCause("Error: The operation timed out."));
         assertEquals("unknown tool", ActivityPage.refusalCause("Error: Tool '--help' not found. Available tools: analyze_calls"));
         assertEquals("wrong arguments", ActivityPage.refusalCause("Error: Parameter 'help' requires a value"));
@@ -122,12 +122,12 @@ class CourseRunFindingsTest {
                 step("FAILED", "Wait for the program to pause", "2026-12-06T12:00:00Z", "2026-12-06T12:00:01Z",
                         List.of("Error: The operation timed out."), "Tool: xdebug_control_session", HOOK),
                 call("OK", "Shell: ls", "Tool: Bash", HOOK));
-        assertEquals("2 × missing projectPath · 1 × timed out", ActivityPage.refusalSummary(steps));
+        assertEquals("2 × project not recognized · 1 × timed out", ActivityPage.refusalSummary(steps));
         assertEquals("", ActivityPage.refusalSummary(List.of(call("OK", "Shell: ls", "Tool: Bash", HOOK))));
         assertTrue(ActivityPage.banner(new ActivityStore.Investigation("i1", "RECORDED", "Claude Code (hooks)", "Why?", true,
                 "2026-12-06T12:00:00Z", steps, 0, "FINISHED", null, List.of(), null, "2026-12-06T12:01:00Z", null, null,
                 null, null, null, null, null))
-                .contains("title=\"Refused: 2 &#215; missing projectPath &#183; 1 &#215; timed out\""),
+                .contains("title=\"Refused: 2 &#215; project not recognized &#183; 1 &#215; timed out\""),
                 "the banner's tooltip, escaped as the page escapes text");
     }
 
@@ -144,5 +144,31 @@ class CourseRunFindingsTest {
                 null, null, null, null, null), 0, false, "demo");
         assertTrue(model.contains("\"mcpMode\":\"router and direct mode\""), model);   // one call each way
         assertTrue(model.contains("\"mcpFirstStep\":1") && model.contains("\"refusedCount\":1") && model.contains("\"refusedCauses\":"), model);
+    }
+
+    @Test @DisplayName("CF-07 REC-153 (P9): \"Cannot access file\" is \"file not found\"; each refused call has a meaning and the next step, in the model and the Markdown")
+    void refusalsExplained() {
+        assertEquals("file not found", ActivityPage.refusalCause("Error: Cannot access file C:\\work\\shop\\src\\test\\java\\ART.java"));
+        assertEquals("command failed", ActivityPage.refusalCause("Error: Exit code 1"), "an earlier cause still wins");
+        for (String cause : List.of("project not recognized", "command failed", "timed out", "unknown tool", "missing argument",
+                "wrong arguments", "expression did not compile", "no run configuration", "not paused yet", "file not found", "other"))
+            assertTrue(ActivityPage.refusalMeaning(cause).endsWith("."), cause);
+        List<ActivityStore.Step> steps = List.of(
+                step("FAILED", "Run CheckoutRollbackTest", "2026-12-07T09:00:00Z", "2026-12-07T09:00:01Z",
+                        List.of("Error: Cannot access file C:\\work\\ART.java"), "Tool: execute_run_configuration", "Server: idea", HOOK),
+                call("OK", "Build the project", "Tool: build_project", "Server: idea", HOOK));
+        List<ActivityPage.Refusal> refusals = ActivityPage.refusals(steps);
+        assertEquals(1, refusals.size());
+        assertEquals(1, refusals.get(0).n());
+        assertEquals("file not found", refusals.get(0).cause());
+        assertEquals("Build the project", refusals.get(0).next());
+        ActivityStore.Investigation inv = new ActivityStore.Investigation("i1", "RECORDED", "Claude Code (hooks)", "Why?", true,
+                "2026-12-07T09:00:00Z", steps, 0, "FINISHED", null, List.of(), null, "2026-12-07T09:01:00Z", null, null,
+                null, null, null, null, null);
+        String model = ActivityApp.model(inv, 0, false, "demo");
+        assertTrue(model.contains("\"refusals\":[{") && model.contains("\"cause\":\"file not found\""), model);
+        String md = ActivityPage.markdown(inv, java.time.ZoneId.of("UTC"));
+        assertTrue(md.contains("## Refused calls\n\n- Step 1, Run CheckoutRollbackTest: file not found. The file was not found;")
+                && md.contains("Next: Build the project."), md);
     }
 }

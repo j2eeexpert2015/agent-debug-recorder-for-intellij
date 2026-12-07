@@ -24,6 +24,11 @@
     <depends>com.intellij.modules.jcef</depends>
     <!-- Optional: with the Java plugin, a pause is named by its method from the source code (JavaFrameNamer). -->
     <depends optional="true" config-file="agentDebugRecorder-java.xml">com.intellij.java</depends>
+    <!-- REC-152 (G1): IntelliJ's test results (TestRunListener) come from the platform module intellij.platform.smRunner,
+         a module of its own since 2026.2 (as IntelliJ's bundled JUnit plugin declares it) -->
+    <dependencies>
+        <module name="intellij.platform.smRunner"/>
+    </dependencies>
 
     <resource-bundle>messages.AgentDebugRecorderBundle</resource-bundle>
 
@@ -56,6 +61,8 @@
                      description="Agent Debug Recorder: keep every Claude Code hook event in debug-reports/capture (for diagnosis; local paths removed)."/>
         <registryKey key="agent.debug.recorder.receiver.enabled" defaultValue="true" restartRequired="true"
                      description="Agent Debug Recorder: listen on 127.0.0.1 for Claude Code hook events. Off: only IntelliJ's own debugger events are recorded."/>
+        <registryKey key="agent.debug.recorder.refresh.edited.files" defaultValue="true" restartRequired="false"
+                     description="Agent Debug Recorder: after the agent edits a project file, make IntelliJ see the change (up to 1 s) before its next call, so builds and test runs use the new code. Off: IntelliJ notices the change at its next refresh, as before."/>
     </extensions>
 
     <projectListeners>
@@ -70,6 +77,9 @@
                   topic="com.intellij.task.ProjectTaskListener"/>
         <listener class="org.learningfromexperience.agentdebugrecorder.launch.IndexingListener"
                   topic="com.intellij.openapi.project.DumbService$DumbModeListener"/>
+        <!-- IntelliJ's finished test runs, with the counts of its Run window's test tree (observed only, REC-152) -->
+        <listener class="org.learningfromexperience.agentdebugrecorder.launch.TestRunListener"
+                  topic="com.intellij.execution.testframework.sm.runner.SMTRunnerEventsListener"/>
     </projectListeners>
 
     <actions>
@@ -105,6 +115,10 @@
             <action id="AgentDebugRecorder.CopyClaudeHooks"
                     class="org.learningfromexperience.agentdebugrecorder.actions.CopyClaudeHookConfigAction"
                     icon="AllIcons.Actions.Copy"/>
+            <!-- REC-162: the agent's tokens and cost, from Claude Code's telemetry (user settings, on request only) -->
+            <action id="AgentDebugRecorder.ShowTokensAndCost"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.ShowTokensAndCostAction"
+                    icon="AllIcons.Debugger.Db_watch"/>
         </group>
     </actions>
 </idea-plugin>

@@ -11,6 +11,7 @@ import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import org.jetbrains.annotations.NotNull;
 import org.learningfromexperience.agentdebugrecorder.AgentDebugRecorderBundle;
+import org.learningfromexperience.agentdebugrecorder.hooks.HookProtocol;
 import org.learningfromexperience.agentdebugrecorder.hooks.HookServer;
 
 import java.io.IOException;
@@ -90,6 +91,7 @@ public final class ClaudeSetupFlow {
         new Task.Backgroundable(project, AgentDebugRecorderBundle.message("setup.progress.read"), true) {
             private ClaudeSetupService.Preview preview;
             private String receiverProblem;
+            private TelemetrySettings.State telemetry;
 
             @Override
             public void run(@NotNull ProgressIndicator indicator) {
@@ -100,6 +102,7 @@ public final class ClaudeSetupFlow {
                     return;
                 }
                 preview = service.prepare(operation, root, server.port(), server.token());
+                if (operation == ClaudeSetupService.Operation.CONFIGURE) telemetry = TelemetrySettings.read();   // REC-163
             }
 
             @Override
@@ -113,21 +116,22 @@ public final class ClaudeSetupFlow {
                     error(project, preview.problem());
                     return;
                 }
-                if (operation == ClaudeSetupService.Operation.CONFIGURE) confirmConfigure(project, preview);
+                if (operation == ClaudeSetupService.Operation.CONFIGURE) confirmConfigure(project, preview, telemetry);
                 else confirmRemove(project, preview);
             }
         }.queue();
     }
 
-    private static void confirmConfigure(Project project, ClaudeSetupService.Preview preview) {
+    private static void confirmConfigure(Project project, ClaudeSetupService.Preview preview, TelemetrySettings.State telemetry) {
         ClaudeSetupService service = ClaudeSetupService.getInstance(project);
         String serverName = ClaudeSetupState.getInstance(project).serverName();
-        ClaudeHookSettings.Plan first = ClaudeSetupService.plan(preview, serverName);
+        ClaudeSetupState saved = ClaudeSetupState.getInstance(project);
+        ClaudeHookSettings.Plan first = ClaudeSetupService.plan(preview, serverName, LeanContext.Wanted.NOTHING, saved.leanPrior());
         if (first.problem() != null) {
             error(project, AgentDebugRecorderBundle.message("setup.dialog.file.invalid", first.problem()));
             return;
         }
-        ClaudeSetupDialog dialog = new ClaudeSetupDialog(project, preview, serverName, service.lastHook());
+        ClaudeSetupDialog dialog = new ClaudeSetupDialog(project, preview, serverName, service.lastHook(), telemetry);
         if (!dialog.showAndGet()) return;
         String chosen = dialog.serverName();
         ClaudeHookSettings.Plan plan = dialog.plan();
@@ -139,11 +143,45 @@ public final class ClaudeSetupFlow {
         state.installSkill(dialog.installSkill());
         state.launchWaitMinutes(dialog.launchWaitMinutes());
         state.readyWaitMinutes(dialog.readyWaitMinutes());
+        // REC-179: what is written now, so only that is taken out again
+        LeanContext.Wanted lean = dialog.leanWanted();
+        LeanContext.Result context = LeanContext.apply(preview.text(), lean, state.leanPrior());
+        state.lean(lean, dialog.leanKept(), context.owned());
         write(project, preview, plan, dialog.skillPlan(), chosen);
+        applyTelemetry(project, preview, telemetry, dialog.showTokens());
+    }
+
+    /**
+     * REC-163 (Ayan, 7 Dec 18:31): Set Up's "Show tokens and cost" box: turns Claude Code's telemetry to this IDE on,
+     * keeps it up to date, or turns it off, in the user settings, in the background; says so only when it changed.
+     */
+    private static void applyTelemetry(Project project, ClaudeSetupService.Preview preview, TelemetrySettings.State telemetry,
+                                       boolean wanted) {
+        if (telemetry == null || telemetry.unavailable() != null || (!wanted && !telemetry.on())) return;
+        new Task.Backgroundable(project, AgentDebugRecorderBundle.message("setup.progress.write"), false) {
+            private String failure;
+
+            @Override
+            public void run(@NotNull ProgressIndicator indicator) {
+                failure = TelemetrySettings.apply(telemetry, wanted, HookProtocol.otelLogsUrl(preview.port()),
+                        HookProtocol.TOKEN_HEADER, preview.token());
+            }
+
+            @Override
+            public void onSuccess() {
+                if (project.isDisposed()) return;
+                if (failure != null) error(project, AgentDebugRecorderBundle.message("tokens.failed",
+                        telemetry.file().toString(), failure));
+                else if (wanted != telemetry.on())
+                    show(project, AgentDebugRecorderBundle.message(wanted ? "tokens.on.done" : "tokens.off.done"),
+                            NotificationType.INFORMATION);
+            }
+        }.queue();
     }
 
     private static void confirmRemove(Project project, ClaudeSetupService.Preview preview) {
-        ClaudeHookSettings.Plan plan = ClaudeSetupService.plan(preview, ClaudeSetupState.getInstance(project).serverName());
+        ClaudeSetupState state = ClaudeSetupState.getInstance(project);
+        ClaudeHookSettings.Plan plan = ClaudeSetupService.plan(preview, state.serverName(), LeanContext.Wanted.NOTHING, state.leanPrior());
         if (plan.problem() != null) {
             error(project, AgentDebugRecorderBundle.message("setup.dialog.file.invalid", plan.problem()));
             return;
@@ -160,7 +198,8 @@ public final class ClaudeSetupFlow {
                 AgentDebugRecorderBundle.message("setup.remove.ok"), Messages.getCancelButton(),
                 Messages.getQuestionIcon());
         if (answer != Messages.OK) return;
-        write(project, preview, plan, skill, ClaudeSetupState.getInstance(project).serverName());
+        state.lean(LeanContext.Wanted.NOTHING, state.leanKept(), java.util.List.of());   // REC-179: nothing of ours left
+        write(project, preview, plan, skill, state.serverName());
     }
 
     /** Writes after one more check on the UI thread: the file must not be open with unsaved changes. */

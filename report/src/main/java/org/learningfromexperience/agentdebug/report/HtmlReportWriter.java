@@ -88,6 +88,11 @@ public final class HtmlReportWriter implements DebugReportListener {
         feed(ActivityEvents.json(event));
     }
 
+    /** REC-162: the agent's model usage so far (not part of {@code DebugReportListener}: only the IntelliJ recorder sends it). */
+    public void usageRecorded(ReportEvent.UsageRecorded event) {
+        feed(ActivityEvents.json(event));
+    }
+
     @Override
     public void investigationFinished(ReportEvent.InvestigationFinished event) throws IOException {
         feed(ActivityEvents.json(event));
@@ -130,8 +135,14 @@ public final class HtmlReportWriter implements DebugReportListener {
         for (ActivityStore.Investigation candidate : store.investigations())
             if (candidate.id().equals(id)) inv = candidate;
         if (inv == null) return;
-        Path file = chosen != null ? chosen.toAbsolutePath().normalize() : ReportFiles.reserve(folder, target(inv),
-                start(inv), zone, taken);
+        // REC-160: an IntelliJ recording's report is named by its kind. One that was written as debug and then has code
+        // changed gets a new -fix name from then on; the -debug file stays as it was at the earlier answer.
+        String kind = ActivityPage.reportKind(inv);
+        String chosenKind = chosen == null ? null : ReportFiles.kindOf(chosen);
+        Path file = chosen != null && (kind == null || chosenKind == null || kind.equals(chosenKind))
+                ? chosen.toAbsolutePath().normalize()
+                : kind != null ? ReportFiles.reserve(folder, target(inv), kind, taken)
+                : ReportFiles.reserve(folder, target(inv), start(inv), zone, taken);
         taken.add(file);
         if (file.getParent() != null) Files.createDirectories(file.getParent());
         Files.writeString(file, ActivityApp.report(inv, store.droppedEvents(), zone, projectName, IdeLook.dark()), StandardCharsets.UTF_8);

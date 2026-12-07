@@ -15,6 +15,7 @@ import java.util.List;
  *   <li>{@code investigationStarted}: investigationId, at, mode, client, request, requestExact, skill, model, effort;</li>
  *   <li>{@code stepStarted}: investigationId, at, kind, title;</li>
  *   <li>{@code stepRecorded}: investigationId, at, kind, status, title, details (array), durationMs;</li>
+ *   <li>{@code stepProgress}: investigationId, at, title, details (array): a running step's details so far;</li>
  *   <li>{@code investigationFinished}: investigationId, at, outcome, conclusion, cleanup (array), reportFile;</li>
  *   <li>{@code eventsDropped}: count.</li>
  * </ul>
@@ -44,6 +45,21 @@ public final class ActivityEvents {
         return new Writer("stepRecorded").field("investigationId", e.investigationId()).field("at", e.at().toString())
                 .field("kind", e.kind().name()).field("status", e.status().name()).field("title", e.title())
                 .list("details", e.details()).number("durationMs", e.durationMs()).toString();
+    }
+
+    /**
+     * REC-170: a running step's details so far (live view only; the finished step carries them all): the tests of an
+     * IntelliJ test run as they pass or fail. Applied to the newest running step with this title.
+     */
+    public static String progress(String investigationId, String at, String title, List<String> details) {
+        return new Writer("stepProgress").field("investigationId", investigationId).field("at", at).field("title", title)
+                .list("details", details).toString();
+    }
+
+    /** REC-162: the model usage so far, a JSON object kept as text. */
+    public static String json(ReportEvent.UsageRecorded e) {
+        return new Writer("usage").field("investigationId", e.investigationId()).field("at", e.at().toString())
+                .field("usage", e.usage()).toString();
     }
 
     public static String json(ReportEvent.InvestigationFinished e) {

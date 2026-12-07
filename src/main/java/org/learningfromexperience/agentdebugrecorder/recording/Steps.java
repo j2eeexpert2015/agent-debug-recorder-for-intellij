@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,6 +39,20 @@ public final class Steps {
     private static final int MAX_TITLE_ARGUMENT = 40;
     /** Results longer than this are cut in the report (marked); the agent's variables fit easily. */
     static final int MAX_RESULT = 3000;
+    /**
+     * REC-150 (D11, Ayan 7 Dec 15:54): Claude Code's editing tools. Their texts are kept uncut up to these limits, so the
+     * report can show whole lines and one net change per file; the rest of a call stays within the live view's event
+     * limit ({@code ActivityStore.MAX_EVENT_CHARS}).
+     */
+    static final Set<String> EDIT_TOOLS = Set.of("Edit", "MultiEdit", "Write");
+    /** An edit's own text ({@code old_string}, {@code new_string}, {@code content}, {@code edits}). */
+    static final int MAX_EDIT_TEXT = 20_000;
+    /** The whole file before an edit, as Claude Code returns it ({@code originalFile}). */
+    // with two texts of 20 000, escaped and Base64-encoded, still under the live view's event limit
+    static final int MAX_ORIGINAL_FILE = 30_000;
+    private static final Set<String> EDIT_TEXT_KEYS = Set.of("old_string", "new_string", "content", "edits");
+    /** Result fields of an editing tool that repeat the arguments or are not used; left out to keep the step small. */
+    private static final Set<String> EDIT_RESULT_KEPT = Set.of("filePath", "type", "originalFile");
     private static final int TITLE_ARGUMENTS = 2;
 
     private Steps() {
@@ -511,20 +526,28 @@ public final class Steps {
             // Claude Code's shell tool (v0.3-33): the command itself, on one line
             case "Bash" -> {
                 String command = string(input.get("command"), "").strip().replaceAll("\\s+", " ");
-                yield command.isEmpty() ? "Shell command" : "Shell: " + (command.length() > 90 ? command.substring(0, 90) + "\u2026" : command);
+                String wait = waitTitle(command);
+                yield command.isEmpty() ? "Shell command" : wait != null ? "Shell: " + wait
+                        : "Shell: " + (command.length() > 90 ? command.substring(0, 90) + "\u2026" : command);
             }
             // REC-114: Claude Code's other own tools (inputs as its tools reference and hooks reference document them;
             // PowerShell's command is in tool_input.command, as Bash's). Monitor and LSP inputs are not documented: the
             // command when there is one, otherwise the tool and its first arguments (rawTitle).
             case "PowerShell" -> {
                 String command = string(input.get("command"), "").strip().replaceAll("\\s+", " ");
-                yield command.isEmpty() ? "PowerShell command" : "PowerShell: " + cut(command, 90);
+                String wait = waitTitle(command);
+                yield command.isEmpty() ? "PowerShell command" : "PowerShell: " + (wait != null ? wait : cut(command, 90));
             }
             case "Monitor" -> {
                 String command = string(input.get("command"), "").strip().replaceAll("\\s+", " ");
                 yield command.isEmpty() ? null : "Monitor: " + cut(command, 90);
             }
             case "Read" -> file == null ? null : "Read " + file;
+            // REC-179: Claude Code's Skill tool (its input names the skill)
+            case "Skill" -> {
+                String skill = string(input.get("skill"), "").strip();
+                yield skill.isEmpty() ? "Load a skill" : "Load skill " + skill;
+            }
             // REC-111: Claude Code's editing tools (file_path, or notebook_path for NotebookEdit)
             case "Edit" -> file == null ? "Edit a file" : "Edit " + file;
             case "MultiEdit" -> {
@@ -697,12 +720,17 @@ public final class Steps {
         List<String> details = new ArrayList<>();
         if (interrupted) details.add("Interrupted by the user.");
         if (error != null && !error.isBlank()) details.add("Error: " + cut(error.strip(), 1000));
+        boolean edit = name.server() == null && EDIT_TOOLS.contains(name.tool());
         if (!input.isEmpty()) {
             details.add("Arguments:");
-            for (Map.Entry<String, Object> argument : input.entrySet())
-                details.add("  " + argument.getKey() + ": " + Redaction.value(argument.getKey(), text(argument.getValue())));
+            for (Map.Entry<String, Object> argument : input.entrySet()) {
+                String key = argument.getKey();
+                String value = text(argument.getValue());
+                if (edit && EDIT_TEXT_KEYS.contains(key) && !Redaction.secretName(key)) details.addAll(block(key, keep(value, MAX_EDIT_TEXT)));
+                else details.add("  " + key + ": " + Redaction.value(key, value));
+            }
         }
-        if (response != null) details.addAll(resultLines(responseText(response)));
+        if (response != null) details.addAll(edit ? editResultLines(response) : resultLines(responseText(response)));
         List<String> changed = response == null ? List.of() : changedByCommand(responseText(response));
         if (!changed.isEmpty())
             details.add("Changed files (Claude Code's note on the command): " + String.join(", ", changed));
@@ -745,6 +773,46 @@ public final class Steps {
         int at = tool >= 0 ? tool + 1 : details.size();
         details.add(at, "Command: " + Redaction.value("command", command.strip().replaceAll("\\s+", " ")));
         details.add(at, "Called through: " + RouterCall.TOOL + " (IntelliJ IDEA's router mode)");
+    }
+
+    /**
+     * REC-150: an editing tool's result with only the fields the report uses ({@link #EDIT_RESULT_KEPT}); the whole file
+     * before the edit is kept up to {@link #MAX_ORIGINAL_FILE} characters, so the report can place the change in whole
+     * lines and add up the changes to one file.
+     */
+    static @NotNull List<String> editResultLines(@NotNull Object response) {
+        if (!(response instanceof Map<?, ?> fields)) return resultLines(responseText(response));
+        List<String> lines = new ArrayList<>();
+        lines.add("Result:");
+        for (Map.Entry<?, ?> field : fields.entrySet()) {
+            String key = String.valueOf(field.getKey());
+            if (!EDIT_RESULT_KEPT.contains(key) || field.getValue() == null) continue;
+            String value = text(field.getValue());
+            if ("originalFile".equals(key)) {
+                lines.addAll(block(key, keep(value, MAX_ORIGINAL_FILE)));
+            } else {
+                lines.add("  " + key + ": " + Redaction.value(key, value));
+            }
+        }
+        return lines.size() == 1 ? List.of() : lines;
+    }
+
+    /**
+     * A named text as reader lines: {@code "  name: text"} when it is one line, otherwise {@code "  name:"} and each line
+     * indented under it, so its lines (and their own indentation) can be read back whole.
+     */
+    static @NotNull List<String> block(@NotNull String name, @NotNull String text) {
+        String t = text.replace("\r\n", "\n");
+        if (!t.contains("\n")) return List.of("  " + name + ": " + t);
+        List<String> lines = new ArrayList<>();
+        lines.add("  " + name + ":");
+        for (String part : t.split("\n", -1)) lines.add("    " + part);
+        return lines;
+    }
+
+    /** The text up to {@code max} characters, longer text cut with the marker the report already knows. */
+    static @NotNull String keep(@NotNull String text, int max) {
+        return text.length() <= max ? text : text.substring(0, max) + "... (" + (text.length() - max) + " more characters)";
     }
 
     /**
@@ -881,6 +949,12 @@ public final class Steps {
     }
 
     /** Whether the agent reported the tool result as an error ({@code isError} in an MCP result). */
+    /** REC-174: IntelliJ answered a breakpoint removal with "removed": false (no matching breakpoint). */
+    public static boolean nothingRemoved(@Nullable String tool, @Nullable Object response) {
+        return "xdebug_remove_breakpoint".equals(tool)
+                && responseText(response).replaceAll("\\s+", "").matches("(?s).*\"?removed\"?:false.*");
+    }
+
     public static boolean failed(@Nullable Object response) {
         return response instanceof Map<?, ?> m
                 && (Boolean.TRUE.equals(m.get("isError")) || Boolean.TRUE.equals(m.get("is_error")));
@@ -964,6 +1038,54 @@ public final class Steps {
             }
         }
         out.append('"');
+    }
+
+    // B10 (Ayan 8 Dec 2026 00:19): a loop that asks a web address until it answers, with a pause between the tries, is
+    // titled by what it does ("wait until localhost:8081 answers (up to 20 checks)") instead of its first 90
+    // characters; the command itself stays in the step's arguments. A loop that sends data (POST, -d, -Body) is not a
+    // wait and keeps its command as the title.
+    private static final Pattern WAIT_LOOP = Pattern.compile(
+            "(^|[\\s;&|(])(for|while|until)\\s|(^|[\\s;{}])(while|for|foreach)\\s*\\(|(^|[\\s;}])do\\s*\\{", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WAIT_ASK = Pattern.compile("\\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WAIT_PAUSE = Pattern.compile("\\b(sleep|Start-Sleep)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WAIT_SENDS = Pattern.compile(
+            "(-X\\s*(POST|PUT|PATCH|DELETE)\\b|\\s(-d|--data[\\w-]*|-F|--form|-Body|-InFile)\\s|-Method\\s+(Post|Put|Patch|Delete)\\b)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WAIT_HOST = Pattern.compile("https?://([^/\\s\"'`$)]+)");
+    private static final Pattern WAIT_SEQ = Pattern.compile("\\bseq\\s+(\\d+)(?:\\s+(\\d+))?");
+    private static final Pattern WAIT_RANGE = Pattern.compile("\\{(\\d+)\\.\\.(\\d+)}");
+    private static final Pattern WAIT_PS = Pattern.compile("-(lt|le)\\s+(\\d+)", Pattern.CASE_INSENSITIVE);
+    // REC-181 (8 Dec, run v2 #13): a written-out list ("for i in 1 2 3 ... 12") counts too, and requests after the loop
+    private static final Pattern WAIT_LIST = Pattern.compile("\\bfor\\s+\\w+\\s+in\\s+((?:\\d+\\s+)*\\d+)\\s*;?\\s*do\\b");
+    private static final Pattern WAIT_DONE = Pattern.compile("\\bdone\\b");
+
+    /** "wait until host:port answers (up to N checks)" for a readiness loop, otherwise null. */
+    static @Nullable String waitTitle(@NotNull String command) {
+        if (!WAIT_LOOP.matcher(command).find() || !WAIT_ASK.matcher(command).find() || !WAIT_PAUSE.matcher(command).find()
+                || WAIT_SENDS.matcher(command).find()) return null;
+        Matcher host = WAIT_HOST.matcher(command);
+        if (!host.find()) return null;
+        String checks = null;
+        Matcher m = WAIT_SEQ.matcher(command);
+        if (m.find()) checks = m.group(2) == null ? m.group(1)
+                : Long.toString(Long.parseLong(m.group(2)) - Long.parseLong(m.group(1)) + 1);
+        else if ((m = WAIT_RANGE.matcher(command)).find())
+            checks = Long.toString(Long.parseLong(m.group(2)) - Long.parseLong(m.group(1)) + 1);
+        else if ((m = WAIT_LIST.matcher(command)).find()) checks = Integer.toString(m.group(1).trim().split("\\s+").length);
+        else if ((m = WAIT_PS.matcher(command)).find()) checks = m.group(2);
+        String what = "wait until " + host.group(1) + " answers";
+        if (checks != null && !checks.startsWith("-") && !checks.equals("0"))
+            what += " (up to " + checks + (checks.equals("1") ? " check)" : " checks)");
+        // requests after the loop's last "done" (shell): said, so the title does not hide them
+        Matcher done = WAIT_DONE.matcher(command);
+        int end = -1;
+        while (done.find()) end = done.end();
+        if (end > 0) {
+            Matcher more = WAIT_ASK.matcher(command.substring(end));
+            int n = 0;
+            while (more.find()) n++;
+            if (n > 0) what += ", then " + n + (n == 1 ? " more request" : " more requests");
+        }
+        return what;
     }
 
     private static String cut(String text, int max) {
