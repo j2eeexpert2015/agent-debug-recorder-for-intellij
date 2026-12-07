@@ -132,6 +132,8 @@ public final class RecorderService implements Disposable {
     /** The Claude conversation (hook session ID) the open investigation belongs to. */
     private @Nullable String openSession;
     private final List<ReportEvent> forReport = new ArrayList<>();
+    /** REC-162: the open investigation's model usage, from Claude Code's telemetry (empty without it). */
+    private ModelUsage.Tally modelUsage = new ModelUsage.Tally();
     private @Nullable String openId;
     private @Nullable Instant openStartedAt;
     private @Nullable String request;
@@ -299,6 +301,23 @@ public final class RecorderService implements Disposable {
     public void buildFinished(@NotNull Object key, boolean aborted, boolean errors) {
         Instant at = Instant.now();
         submit(() -> apply(launches.buildFinished(key, aborted, errors, at)));
+    }
+
+    /**
+     * REC-162: model calls from Claude Code's telemetry (any session on this machine); those of the open investigation's
+     * Claude Code session are added up and shown, the others are ignored. A call reported again is counted once.
+     */
+    public void usage(@NotNull List<ModelUsage.Call> calls) {
+        submit(() -> {
+            if (openId == null || openSession == null) return;
+            boolean changed = false;
+            for (ModelUsage.Call c : calls) if (openSession.equals(c.sessionId())) changed |= modelUsage.add(c);
+            if (!changed) return;
+            ReportEvent.UsageRecorded event = new ReportEvent.UsageRecorded(openId, Instant.now(), modelUsage.json());
+            feed(json(event));
+            forReport.removeIf(e -> e instanceof ReportEvent.UsageRecorded);   // only the newest counts
+            forReport.add(event);
+        });
     }
 
     /** REC-152 (G1): a finished test run in IntelliJ IDEA, as a step of the open investigation. */
@@ -525,7 +544,10 @@ public final class RecorderService implements Disposable {
                 holdTurn = false;
             }
             switch (event.event()) {
-                case "UserPromptSubmit" -> prompt(event.prompt(), event.sessionId(), at);
+                case "UserPromptSubmit" -> {
+                    prompt(event.prompt(), event.sessionId(), at);
+                    modelUsage.prompt(event.promptId(), Steps.withoutPasteTags(event.prompt()));   // REC-162
+                }
                 // IntelliJ's router mode: an execute_tool call is recorded as the tool it runs (REC-87)
                 case "PreToolUse" -> {
                     RouterCall.Read call = RouterCall.read(event);
@@ -850,6 +872,7 @@ public final class RecorderService implements Disposable {
         openSession = session;
         reportFile = null;
         request = prompt;
+        modelUsage = new ModelUsage.Tally();
         effort = null;
         debugged = activeSessions > 0;
         sessionDuringRecording = false;
@@ -1025,6 +1048,7 @@ public final class RecorderService implements Disposable {
         if (event instanceof ReportEvent.StepStarted e) return ActivityEvents.json(e);
         if (event instanceof ReportEvent.StepRecorded e) return ActivityEvents.json(e);
         if (event instanceof ReportEvent.InvestigationFinished e) return ActivityEvents.json(e);
+        if (event instanceof ReportEvent.UsageRecorded e) return ActivityEvents.json(e);
         throw new IllegalArgumentException("Not an event the recorder sends: " + event.getClass().getSimpleName());
     }
 
@@ -1032,6 +1056,7 @@ public final class RecorderService implements Disposable {
         if (event instanceof ReportEvent.InvestigationStarted e) w.investigationStarted(e);
         else if (event instanceof ReportEvent.StepStarted e) w.stepStarted(e);
         else if (event instanceof ReportEvent.StepRecorded e) w.stepRecorded(e);
+        else if (event instanceof ReportEvent.UsageRecorded e) w.usageRecorded(e);
     }
 
     private void feed(String json) {

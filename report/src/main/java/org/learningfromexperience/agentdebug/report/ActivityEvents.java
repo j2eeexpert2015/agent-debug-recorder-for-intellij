@@ -46,6 +46,12 @@ public final class ActivityEvents {
                 .list("details", e.details()).number("durationMs", e.durationMs()).toString();
     }
 
+    /** REC-162: the model usage so far, a JSON object kept as text. */
+    public static String json(ReportEvent.UsageRecorded e) {
+        return new Writer("usage").field("investigationId", e.investigationId()).field("at", e.at().toString())
+                .field("usage", e.usage()).toString();
+    }
+
     public static String json(ReportEvent.InvestigationFinished e) {
         return finished(e.investigationId(), e.at().toString(), e.outcome().name(), e.conclusion(), e.cleanup(),
                 e.reportFile() == null ? null : e.reportFile().toString(), e.analysis());

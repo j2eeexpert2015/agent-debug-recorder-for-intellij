@@ -276,4 +276,17 @@ class DebugSkillTest {
         assertTrue(skill.contains("say at once that IntelliJ IDEA's MCP server is not reachable"));
         assertTrue(skill.contains("and stop: do not debug, change or check the code in another way."));
     }
+
+    @Test
+    @DisplayName("U-83 (REC-161): after the change, the regression test once and the whole suite once; a test the change does not touch that fails only in the suite is named and not investigated further")
+    void fewerTestRuns() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int at = skill.indexOf("Each test run starts the tests anew, which can take long.");
+        assertTrue(at > skill.indexOf("## When you are asked to fix the bug") && at < skill.indexOf("## When you are done"),
+                "in the fix rule");
+        assertTrue(skill.contains("run the regression test once, and when it\npasses, the whole test suite once"));
+        assertTrue(skill.contains("name it under `## How to check` as failing only in the whole suite and do not\ninvestigate it further unless the user asks"));
+        assertTrue(skill.contains("If it fails on its own too, find out whether your change caused it."),
+                "a real failure is still investigated, never hidden");
+    }
 }

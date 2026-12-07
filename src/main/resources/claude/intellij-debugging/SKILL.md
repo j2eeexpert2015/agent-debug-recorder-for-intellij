@@ -105,6 +105,12 @@ validate, say why under `## How to check`.
 When you run tests through IntelliJ IDEA, exit code 0 means the run passed. With any other exit code, search the full
 output file that the result names once, for the failure message, instead of looking through IntelliJ IDEA's folders.
 
+Each test run starts the tests anew, which can take long. After the change, run the regression test once, and when it
+passes, the whole test suite once; the suite already contains the regression test, so do not run it on its own again
+unless the code changes again. If a test fails in the whole suite that your change does not touch, run that test once
+on its own. If it passes on its own, name it under `## How to check` as failing only in the whole suite and do not
+investigate it further unless the user asks. If it fails on its own too, find out whether your change caused it.
+
 ## When you are done
 
 Clean up after yourself, unless the user asks you to keep things:

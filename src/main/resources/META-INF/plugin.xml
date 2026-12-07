@@ -115,6 +115,10 @@
             <action id="AgentDebugRecorder.CopyClaudeHooks"
                     class="org.learningfromexperience.agentdebugrecorder.actions.CopyClaudeHookConfigAction"
                     icon="AllIcons.Actions.Copy"/>
+            <!-- REC-162: the agent's tokens and cost, from Claude Code's telemetry (user settings, on request only) -->
+            <action id="AgentDebugRecorder.ShowTokensAndCost"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.ShowTokensAndCostAction"
+                    icon="AllIcons.Debugger.Db_watch"/>
         </group>
     </actions>
 </idea-plugin>

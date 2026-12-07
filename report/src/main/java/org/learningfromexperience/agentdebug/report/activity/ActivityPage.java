@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.learningfromexperience.agentdebug.report.format.Json;
 import org.learningfromexperience.agentdebug.report.format.ReportFormat;
 
 /**
@@ -924,6 +925,48 @@ public final class ActivityPage {
     }
 
     /** "Debugging OrdersApplication" from the first launch step, as in the report; "Debugging session" before it. */
+    /** REC-162: the agent's model usage, from Claude Code's telemetry, as a Markdown line; "" without it. */
+    static String usageMarkdown(ActivityStore.Investigation inv) {
+        if (inv.usage() == null) return "";
+        try {
+            Map<String, Object> u = Json.obj(Json.parse(inv.usage()));
+            double calls = u.get("calls") instanceof Double d ? d : 0;
+            if (calls <= 0) return "";
+            return "\n**Tokens and cost** (from Claude Code's telemetry; the cost is Claude Code's own estimate): "
+                    + usageText(u) + "\n";
+        } catch (RuntimeException unreadable) {
+            return "";
+        }
+    }
+
+    private static String usageText(Map<String, Object> u) {
+        double input = num(u.get("input")), read = num(u.get("cacheRead")), write = num(u.get("cacheWrite"));
+        return tokens(input + read + write) + " input (" + tokens(input) + " new, " + tokens(read) + " read from cache, "
+                + tokens(write) + " written to cache) · " + tokens(num(u.get("output"))) + " output · "
+                + (long) num(u.get("calls")) + " model calls · about $" + String.format(Locale.ROOT, "%.2f", num(u.get("costUsd")));
+    }
+
+    private static double num(Object o) {
+        return o instanceof Double d ? d : o instanceof String s ? Double.parseDouble(s) : 0;
+    }
+
+    private static String tokens(double n) {
+        return n >= 1e6 ? String.format(Locale.ROOT, "%.2fM", n / 1e6) : n >= 1e4 ? Math.round(n / 1e3) + "k"
+                : n >= 1e3 ? String.format(Locale.ROOT, "%.1fk", n / 1e3) : String.valueOf((long) n);
+    }
+
+    /**
+     * REC-160 (Ayan, 7 Dec 17:47): what kind of work an IntelliJ recording holds, for its file name, title and chip:
+     * {@code "fix"} once the agent changed code, {@code "debug"} before; null for Eclipse recordings.
+     */
+    public static String reportKind(ActivityStore.Investigation inv) {
+        if (!ActivityKinds.applies(inv)) return null;
+        for (ActivityStore.Step s : inv.steps())
+            if (ActivityKinds.EDIT.equals(ActivityKinds.kind(s)) && "OK".equals(s.status()))
+                return org.learningfromexperience.agentdebug.report.ReportFiles.FIX;
+        return org.learningfromexperience.agentdebug.report.ReportFiles.DEBUG;
+    }
+
     public static String title(ActivityStore.Investigation inv) {
         for (ActivityStore.Step step : inv.steps()) {
             if (!"LAUNCH".equals(step.kind()) || step.running() || step.title() == null) continue;
@@ -1170,6 +1213,7 @@ public final class ActivityPage {
         }
         if (inv.conclusion() != null && !inv.conclusion().isBlank())
             out.append("\n## From the agent\n\n").append(inv.conclusion().strip()).append('\n');
+        out.append(usageMarkdown(inv));   // REC-162
         out.append(ChangeValidation.markdown(inv));   // REC-154: the Overview and Changes & validation, in short
         out.append(ActivityKinds.codeChangesMarkdown(inv));
         if (inv.reportFile() != null) out.append("\nReport: ").append(inv.reportFile()).append('\n');

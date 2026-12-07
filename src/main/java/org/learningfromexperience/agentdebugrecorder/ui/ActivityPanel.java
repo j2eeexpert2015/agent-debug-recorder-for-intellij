@@ -134,7 +134,7 @@ final class ActivityPanel implements Disposable {
         return new ActivityStore.Investigation(inv.id(), inv.mode(), inv.client(), inv.request(), inv.requestExact(),
                 inv.startedAt(), inv.steps(), inv.droppedSteps(), inv.outcome(), inv.conclusion(), inv.cleanup(),
                 report.toString(), inv.finishedAt(), inv.program(), inv.programWhere(), inv.lastActivity(), inv.analysis(),
-                inv.skill(), inv.model(), inv.effort());
+                inv.skill(), inv.model(), inv.effort(), inv.usage());
     }
 
     /**

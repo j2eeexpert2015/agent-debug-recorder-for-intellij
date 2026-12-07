@@ -67,4 +67,20 @@ class ReportFilesTest {
                 ReportFiles.reserve(folder.resolve("not-there-yet"), "Billing", START, KOLKATA, new HashSet<>())
                         .getFileName().toString());
     }
+
+    @Test
+    @DisplayName("RM-U12 (REC-160): IntelliJ reports name their kind, -debug or -fix, each with its own versions; plain names stay apart")
+    void rmU12() throws Exception {
+        assertEquals("ShopFlow-debug-v1.html", ReportFiles.fileName("ShopFlow", ReportFiles.DEBUG, 1));
+        assertEquals("ShopFlow-fix-v2.html", ReportFiles.fileName("ShopFlow", ReportFiles.FIX, 2));
+        Files.writeString(folder.resolve("ShopFlow-v7.html"), "x");                    // before REC-160: ignored
+        Files.writeString(folder.resolve("ShopFlow-debug-v2.html"), "x");
+        Set<Path> taken = new HashSet<>();
+        assertEquals("ShopFlow-debug-v3.html", ReportFiles.reserve(folder, "ShopFlow", ReportFiles.DEBUG, taken).getFileName().toString());
+        assertEquals("ShopFlow-fix-v1.html", ReportFiles.reserve(folder, "ShopFlow", ReportFiles.FIX, taken).getFileName().toString());
+        assertEquals("ShopFlow-v8.html", ReportFiles.reserve(folder, "ShopFlow", START, KOLKATA, taken).getFileName().toString());
+        assertEquals(ReportFiles.FIX, ReportFiles.kindOf(Path.of("ShopFlow-Fix-v12.html")));
+        assertEquals(ReportFiles.DEBUG, ReportFiles.kindOf(Path.of("C:/r/ShopFlow-debug-v1.html")));
+        assertEquals(null, ReportFiles.kindOf(Path.of("ShopFlow-v1.html")));
+    }
 }

@@ -21,6 +21,12 @@
   validated, step by step; one net change per file; the same check before and after the change; every check after
   it. The "✎ N FILES CHANGED" chip shows the result and opens the tab. The Markdown report has the same in short.
   Built from the recording: it costs the agent no tokens.
+- Tokens and cost: Tools > Agent Debug Recorder > Show Tokens and Cost (Claude Code) turns on Claude Code's own
+  telemetry in your user settings, sent only to this IntelliJ IDEA; the Overview then shows the agent's tokens (new,
+  read from cache, written to cache, output), its model calls and Claude Code's cost estimate, in total and per
+  prompt, live; also in the Markdown report. Turn it off with the same action.
+- Report names say what kind of work they hold: `ShopFlow-debug-v1.html` when no code was changed, `ShopFlow-fix-v1.html`
+  when the agent changed code; the page title starts "Debug:" or "Fix:", and a DEBUG or FIX chip is in the top bar.
 
 ### Changed
 
@@ -30,8 +36,10 @@
   test (unless you ask), adds the regression test to the project, restarts a program it started before the change,
   and after the change reads the result and, if it can, the deciding value again, and runs the other ways into the
   broken code. Its answer says when the fix was applied and gives the result before and after. Every change to the
-  code is checked again before the agent finishes, or it says why it could not. If IntelliJ IDEA's tools are not
-  available, the agent says so at once and stops. Run Set Up Agent Recording again to update it.
+  code is checked again before the agent finishes, or it says why it could not. After the change it runs the
+  regression test once and then the whole test suite once; a test unrelated to the change that fails only in the whole
+  suite is named, not investigated further unless you ask. If IntelliJ IDEA's tools are not available, the agent says
+  so at once and stops. Run Set Up Agent Recording again to update it.
 - The agent's code edits are kept whole in the recording (up to 20 000 characters, the file as it was up to 30 000),
   not cut after 300 characters.
 - The refused-calls chip says "N CALLS REFUSED" and opens a list: which step, why, what it means and what the agent did

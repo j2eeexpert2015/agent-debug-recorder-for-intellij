@@ -23,4 +23,14 @@ public final class HookProtocol {
     public static @NotNull String url(int port) {
         return "http://" + HOST + ":" + port + PATH;
     }
+
+    /**
+     * REC-162: where Claude Code's OpenTelemetry logs (its {@code api_request} events with tokens and cost) are sent,
+     * as OTLP/HTTP JSON, with the same token header as the hooks. Used only after Show Tokens and Cost.
+     */
+    public static final String OTEL_PATH = "/agent-debug-recorder/otel/v1/logs";
+
+    public static @NotNull String otelLogsUrl(int port) {
+        return "http://" + HOST + ":" + port + OTEL_PATH;
+    }
 }

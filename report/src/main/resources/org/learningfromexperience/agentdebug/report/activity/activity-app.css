@@ -863,6 +863,8 @@ body.av-cc #cc{display:block!important}
 body.av-pr #hd,body.av-ag #hd,body.av-ov #hd{display:block!important}
 body.av-pr #hd #ag{display:none!important}
 body.av-ag #hd .prompt,body.av-ov #hd .prompt{display:none!important}
+/* Overview: Agent details on top, the stages right under it (no full-height #hd in between) */
+body.av-ov #hd{min-height:0!important}
 body.av-ag #ag .phd{pointer-events:none}body.av-ag #ag .phd .fold{display:none}
 body.av-cc #cc:empty::after{content:'The agent has not finished yet; its conclusion appears here.';display:block;padding:14px;color:var(--muted)}
 body.av-cc #cc:empty{display:block!important}
@@ -1019,3 +1021,10 @@ pre.cvdiff .cvln{display:inline-block;min-width:34px;color:var(--muted);text-ali
 pre.cvdiff .cvgap{color:var(--muted);text-align:center}
 table.cvtab{border-collapse:collapse;width:100%;font-size:var(--f-small,13px)}table.cvtab td,table.cvtab th{border:1px solid var(--line2,#d0d7de);padding:4px 7px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 table.cvtab th{background:var(--panel)}table.cvtab td:nth-child(-n+3),table.cvtab th:nth-child(-n+3){white-space:nowrap}.cvsame{color:var(--muted)}.cvdiffers{color:#d97706;font-weight:600}tr.cvoldr td{opacity:.7}
+/* REC-160: DEBUG or FIX, the kind of work (as in the report's file name) */
+.nowbar .chip.kindc{background:transparent!important;color:var(--accent)!important;border:1px solid var(--accent)}
+.nowbar .chip.kindc.fix{color:#b45309!important;border-color:#b45309}
+/* REC-162: tokens and cost in the Overview */
+.cvuse{border:1px solid var(--line2,#d0d7de);border-radius:8px;padding:8px 12px;margin:0 0 14px;font-size:var(--f-small,13px)}
+.cvuse .cvuh{font-weight:600;margin-bottom:3px}.cvuse .cvus{font-weight:400;color:var(--muted);font-size:12px}
+.cvuse ul{margin:4px 0 2px;padding-left:18px}.cvuse .cvup{color:var(--muted)}

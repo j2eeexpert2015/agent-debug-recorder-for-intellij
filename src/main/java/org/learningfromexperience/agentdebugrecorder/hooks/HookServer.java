@@ -102,6 +102,7 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
             settings.port = http.getAddress().getPort();
             portChanged = saved > 0 && saved != settings.port;
             http.createContext(PATH, this::handle);
+            http.createContext(HookProtocol.OTEL_PATH, this::handleTelemetry);   // REC-162
             http.setExecutor(executor);
             http.start();
             server = http;
@@ -190,9 +191,57 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
         }
     }
 
+    /**
+     * REC-162: Claude Code's OpenTelemetry logs (OTLP/HTTP JSON), with the token header. Answered at once with an empty
+     * OTLP response; the model calls are then added to the recording of their Claude Code session, if one is open.
+     */
+    private void handleTelemetry(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            int status = check(exchange.getRequestURI().getPath(), HookProtocol.OTEL_PATH, exchange.getRequestMethod(),
+                    exchange.getRequestHeaders().getFirst(TOKEN_HEADER_DISPLAY));
+            byte[] body = null;
+            if (status == 204) {
+                try {
+                    InputStream in = exchange.getRequestBody();
+                    if ("gzip".equalsIgnoreCase(exchange.getRequestHeaders().getFirst("Content-Encoding")))
+                        in = new java.util.zip.GZIPInputStream(in);
+                    body = readBody(in, MAX_BODY);
+                } catch (TooLarge e) {
+                    status = 413;
+                }
+            }
+            exchange.getResponseHeaders().set("Connection", "close");
+            if (status != 204 || body == null) {
+                exchange.sendResponseHeaders(status == 204 ? 400 : status, -1);
+                return;
+            }
+            byte[] ok = "{}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, ok.length);
+            exchange.getResponseBody().write(ok);
+            usage(new String(body, StandardCharsets.UTF_8));
+        } catch (RuntimeException e) {
+            LOG.info("Agent Debug Recorder: telemetry request not read: " + e);
+        }
+    }
+
+    /** REC-162: hands the model calls to every open project's recorder; each keeps only its own session's. */
+    private static void usage(String body) {
+        List<org.learningfromexperience.agentdebugrecorder.recording.ModelUsage.Call> calls =
+                org.learningfromexperience.agentdebugrecorder.recording.ModelUsage.calls(body);
+        if (calls.isEmpty()) return;
+        for (Project p : ProjectManager.getInstance().getOpenProjects())
+            if (!p.isDisposed()) RecorderService.getInstance(p).usage(calls);
+    }
+
     /** 204 for a POST to our path with the right token; otherwise the HTTP status that says what is wrong. */
     int check(@Nullable String path, @Nullable String method, @Nullable String givenToken) {
-        if (!PATH.equals(path)) return 404;
+        return check(path, PATH, method, givenToken);
+    }
+
+    /** As above, for the given path of ours (hooks or telemetry). */
+    int check(@Nullable String path, @NotNull String ours, @Nullable String method, @Nullable String givenToken) {
+        if (!ours.equals(path)) return 404;
         if (!"POST".equals(method)) return 405;
         byte[] expected = token().getBytes(StandardCharsets.UTF_8);
         if (givenToken == null || expected.length == 0

@@ -151,4 +151,17 @@ public sealed interface ReportEvent {
             this(investigationId, at, outcome, conclusion, cleanup, null, null);
         }
     }
+
+    /**
+     * REC-162 (Ayan, 7 Dec 18:11): the agent's model usage so far in this investigation, as a JSON object (tokens by
+     * kind, model calls, Claude Code's own cost estimate, per prompt), from Claude Code's OpenTelemetry events. Each one
+     * replaces the one before; recordings without telemetry never have one.
+     */
+    record UsageRecorded(String investigationId, Instant at, String usage) implements ReportEvent {
+        public UsageRecorded {
+            Objects.requireNonNull(investigationId, "investigationId");
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(usage, "usage");
+        }
+    }
 }

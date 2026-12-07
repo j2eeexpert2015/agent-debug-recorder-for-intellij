@@ -21,6 +21,10 @@ import java.util.stream.Stream;
  * not reused while a higher one exists. Files named the old way ({@code OrdersApplication_2026-11-24_10-39-31.html})
  * are left alone and do not count. The date and time are in the report itself.
  *
+ * <p>REC-160 (Ayan, 7 Dec 17:47): recordings of the IntelliJ plugin also say what kind of work they hold,
+ * {@code <application>-debug-v<n>.html} when no code was changed and {@code <application>-fix-v<n>.html} when the agent
+ * changed code; each kind has its own versions. Eclipse reports keep the plain name.
+ *
  * <p>Part of the event model on purpose: the MCP server decides the path, so it can print it and tell the agent,
  * and the writer only writes there (ADR-009, the model knows nothing about any writer).
  *
@@ -35,9 +39,28 @@ public final class ReportFiles {
 
     private ReportFiles() { }
 
+    /** REC-160: the two kinds of report, in their file names. */
+    public static final String DEBUG = "debug", FIX = "fix";
+
     /** {@code OrdersApplication-v3.html}. */
     public static String fileName(String target, int version) {
-        return safe(target) + VERSION + version + EXTENSION;
+        return fileName(target, null, version);
+    }
+
+    /** {@code ShopFlow-debug-v1.html}, {@code ShopFlow-fix-v2.html}; without a kind as {@link #fileName(String, int)}. */
+    public static String fileName(String target, String kind, int version) {
+        return stem(target, kind) + version + EXTENSION;
+    }
+
+    private static String stem(String target, String kind) {
+        return safe(target) + (kind == null ? "" : "-" + kind) + VERSION;
+    }
+
+    /** The kind in a report's file name ({@value #DEBUG} or {@value #FIX}), or null for a plain name. */
+    public static String kindOf(Path file) {
+        String name = file == null || file.getFileName() == null ? "" : file.getFileName().toString();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i).*-(debug|fix)-v[0-9]{1,9}\\.html$").matcher(name);
+        return m.matches() ? m.group(1).toLowerCase(java.util.Locale.ROOT) : null;
     }
 
     /**
@@ -47,17 +70,26 @@ public final class ReportFiles {
      * they are.
      */
     public static Path reserve(Path folder, String target, Instant start, ZoneId zone, Set<Path> taken) {
-        int version = highestVersion(folder, target, taken) + 1;
-        Path candidate = folder.resolve(fileName(target, version)).toAbsolutePath().normalize();
+        return reserve(folder, target, null, taken);
+    }
+
+    /** As above, with the kind in the name (REC-160); null: the plain name. */
+    public static Path reserve(Path folder, String target, String kind, Set<Path> taken) {
+        int version = highestVersion(folder, target, kind, taken) + 1;
+        Path candidate = folder.resolve(fileName(target, kind, version)).toAbsolutePath().normalize();
         while (Files.exists(candidate) || taken.contains(candidate))
-            candidate = folder.resolve(fileName(target, ++version)).toAbsolutePath().normalize();
+            candidate = folder.resolve(fileName(target, kind, ++version)).toAbsolutePath().normalize();
         taken.add(candidate);
         return candidate;
     }
 
     /** The highest {@code n} of {@code <target>-v<n>.html} in the folder and in {@code taken}; 0 when none. */
     static int highestVersion(Path folder, String target, Set<Path> taken) {
-        String stem = safe(target) + VERSION;
+        return highestVersion(folder, target, null, taken);
+    }
+
+    static int highestVersion(Path folder, String target, String kind, Set<Path> taken) {
+        String stem = stem(target, kind);
         int highest = 0;
         List<String> names = new ArrayList<>();
         if (Files.isDirectory(folder)) {

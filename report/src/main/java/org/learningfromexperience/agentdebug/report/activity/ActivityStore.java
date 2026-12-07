@@ -66,7 +66,17 @@ public final class ActivityStore {
                                 String startedAt, List<Step> steps, int droppedSteps, String outcome,
                                 String conclusion, List<String> cleanup, String reportFile, String finishedAt,
                                 String program, String programWhere, String lastActivity, String analysis,
-                                String skill, String model, String effort) {
+                                String skill, String model, String effort, String usage) {
+        /** Without model usage (REC-162: only recordings with Claude Code's telemetry have it). */
+        public Investigation(String id, String mode, String client, String request, boolean requestExact,
+                             String startedAt, List<Step> steps, int droppedSteps, String outcome,
+                             String conclusion, List<String> cleanup, String reportFile, String finishedAt,
+                             String program, String programWhere, String lastActivity, String analysis,
+                             String skill, String model, String effort) {
+            this(id, mode, client, request, requestExact, startedAt, steps, droppedSteps, outcome, conclusion, cleanup,
+                    reportFile, finishedAt, program, programWhere, lastActivity, analysis, skill, model, effort, null);
+        }
+
         public boolean finished() {
             return outcome != null;
         }
@@ -270,6 +280,11 @@ public final class ActivityStore {
                 inv.finishedAt = at;
                 inv.endRunning("FINISHED".equals(inv.outcome));
             }
+            case "usage" -> {
+                // REC-162: replaces the usage before; arrives seconds after the model calls, so it is not activity
+                known(id, at).usage = Json.str(e.get("usage"));
+                return id;
+            }
             default -> throw new IllegalArgumentException("type");
         }
         inv.lastActivity = Instant.now().toString();
@@ -335,7 +350,8 @@ public final class ActivityStore {
     /** The store's own, changeable form of an investigation. */
     private static final class Mutable {
         final String id;
-        String mode, client, request, startedAt, outcome, conclusion, reportFile, finishedAt, analysis, skill, model, effort;
+        String mode, client, request, startedAt, outcome, conclusion, reportFile, finishedAt, analysis, skill, model, effort,
+                usage;
         String program, programWhere, lastActivity;
         boolean requestExact;
         List<String> cleanup = List.of();
@@ -422,7 +438,7 @@ public final class ActivityStore {
         Investigation snapshot() {
             return new Investigation(id, mode, client, request, requestExact, startedAt, List.copyOf(steps),
                     droppedSteps, outcome, conclusion, cleanup, reportFile, finishedAt, program, programWhere,
-                    lastActivity, analysis, skill, model, effort);
+                    lastActivity, analysis, skill, model, effort, usage);
         }
     }
 }

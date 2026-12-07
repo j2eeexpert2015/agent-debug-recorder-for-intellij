@@ -126,6 +126,9 @@ public final class AsyncReportRecorder implements ReportRecorder {
             case ReportEvent.StepStarted started -> call(() -> writer.stepStarted(started));
             case ReportEvent.StepRecorded step -> call(() -> writer.stepRecorded(step));
             case ReportEvent.InvestigationFinished finished -> call(() -> writer.investigationFinished(finished));
+            case ReportEvent.UsageRecorded usage -> {
+                if (writer instanceof HtmlReportWriter html) call(() -> html.usageRecorded(usage));
+            }
         }
     }
 

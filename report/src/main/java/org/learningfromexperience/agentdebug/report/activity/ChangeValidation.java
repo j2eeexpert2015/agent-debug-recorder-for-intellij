@@ -26,6 +26,7 @@ final class ChangeValidation {
             "(^|[\\s;&|(])(curl|wget|http|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)(\\.exe)?\\s", Pattern.CASE_INSENSITIVE);
     private static final Pattern URL = Pattern.compile("https?://[^\\s'\"`()|;&]+");
     private static final Pattern METHOD = Pattern.compile("(?:-X|--request|-Method)\\s+['\"]?(\\w+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FAILED_TEST = Pattern.compile("^Failed: (.+?)(: |$)");
     private static final Pattern HTTP_STATUS = Pattern.compile("HTTP/[\\d.]+\\s+(\\d{3})");
 
     /** One check: its step number (1 = first recorded step), kind, what was checked, passed or not (null: no verdict). */
@@ -53,7 +54,13 @@ final class ChangeValidation {
         if (m.matches()) {
             String counts = ActivityKinds.line(d.technical(), "Tests: ");
             boolean failed = counts != null && !counts.contains("failed=0");
-            return new Check(n, "test", m.group(1), "OK".equals(s.status()) && !failed, m.group(2));
+            List<String> names = new ArrayList<>();
+            for (String l : d.reader()) {
+                Matcher f = FAILED_TEST.matcher(l == null ? "" : l);
+                if (f.find()) names.add(f.group(1));
+            }
+            return new Check(n, "test", m.group(1), "OK".equals(s.status()) && !failed,
+                    m.group(2) + (names.isEmpty() ? "" : " \u00b7 failed: " + String.join(", ", names)));
         }
         if ("execute_run_configuration".equals(tool) && !ijTests) {
             String target = first(ActivityKinds.block(d.reader(), "configurationName"), ActivityKinds.block(d.reader(), "filePath"), t);

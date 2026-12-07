@@ -50,6 +50,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | C12 | Edited files seen at once | When the agent edits or writes a file of an open project, IntelliJ is made to see the change before the agent's next call (up to 1 s), so a build or test run right after uses the new code; a file with unsaved changes in an editor is left alone; registry key `agent.debug.recorder.refresh.edited.files` turns it off (REC-151) | unit G4-1..G4-3; manual |
 | C13 | Test runs in IntelliJ | Each finished test run in IntelliJ (JUnit, TestNG, Maven or Gradle tests shown as a test tree), started by the agent or by you, is a step "IntelliJ test run: <name> (2 passed, 1 failed)" with each failed test and its message (REC-152) | unit TR-1..TR-3; manual |
 | C14 | Edits kept whole | The agent's Edit, MultiEdit and Write calls keep their old and new text and the file as it was, up to 20 000 / 30 000 characters, instead of 300 (REC-150) | unit ST-E1 |
+| C15 | Tokens and cost (opt-in) | Show Tokens and Cost (Claude Code) turns on Claude Code's official telemetry in the user settings, sent only to this IDE (127.0.0.1, private token); the recorder keeps the model calls of the conversation it records. Turn Off takes out only its own entries; telemetry you set up yourself is left alone (REC-162) | unit MU-1, MU-2, TS-1, TS-2; manual |
 
 ## D. Live view
 
@@ -72,7 +73,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 
 | ID | Feature | What it does | Tested by |
 |---|---|---|---|
-| E1 | A report per investigation | One self-contained HTML file in the project's `debug-reports` folder, written at each answer of the agent and once more when the recording ends | platform R-01, R-03 |
+| E1 | A report per investigation | One self-contained HTML file in the project's `debug-reports` folder, written at each answer of the agent and once more when the recording ends; named by its kind, `ShopFlow-debug-v1.html` or `ShopFlow-fix-v1.html` (the agent changed code), with the same kind in the page title and a DEBUG / FIX chip (REC-160) | platform R-01, R-03; unit RM-U12; browser BR-37 |
 | E2 | Replay | The report replays every step (Play, Next, Restart, speed) | unit (report module, HW-U6); manual |
 | E3 | Recent reports, Open report | The tool window lists the newest 8 reports; a notification and the live view offer Open report; Open Reports Folder | unit UI-02, UI-03 |
 | E4 | No report without debugging | A conversation in which nothing was debugged writes no report | platform R-03 |
@@ -88,6 +89,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | E14 | Refused calls by cause | The refused-calls count in the status line has a tooltip with the causes ("3 × missing projectPath · 1 × timed out"), also in Agent details (REC-135) Drawn in the top bar (chip) and Agent details (OBSERVED line), in the report and the live view (REC-137) A missing argument has its own cause (REC-143). The chip, "N CALLS REFUSED", opens a list of the refused calls: the step (a link to it), the cause, what it means and what the agent did next; also a "Refused calls" section in the Markdown report. "Cannot access file" is "file not found" (REC-153) | unit CF-05, BR-33, CF-06, CF-07 |
 | E15 | Overview | IntelliJ recordings: the first tab, updated live: Reproduce, Find the cause, Change the code, Validate, Result, each with what happened and its step numbers; the stage going on glows and its running step has a moving mark; a debugging-only run says "No code changed"; Agent details is shown under the stages, not as a tab (REC-157). Built from the recording, no agent tokens (REC-154) | browser BR-37 |
 | E16 | Changes & validation | When the agent changed code: the result decided from the recorded test results (PASSED, FAILED, MIXED, checked with no test result, not validated, changed again after the last check, checked the old program) and the agent's own verdict (AGENT); how the change was validated; one net change per file; the same check before and after; every check after the change. The "✎ N FILES CHANGED" chip shows the result and opens the tab; also in the Markdown report (REC-154) | browser BR-38, unit CV-1..CV-3 |
+| E17 | Tokens and cost in the Overview | With C15 on: tokens (new, read from cache, written to cache, output), model calls, Claude Code's cost estimate and the model, in total and per prompt, live; also in the Markdown report (REC-162) | unit US-1; browser BR-39 |
 
 ## F. Control
 
