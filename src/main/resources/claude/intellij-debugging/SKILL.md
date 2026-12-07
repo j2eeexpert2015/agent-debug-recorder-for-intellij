@@ -50,9 +50,9 @@ A program such as a web application can need minutes before it answers requests:
 
 If a launch fails, read why before you go on. If the port is held by another process, say which process holds it and
 ask the user whether to stop it or to start the application on another port. If requests succeed but your breakpoints
-are never hit, check that the requests reach the application you started.
+or logpoints are never hit, check that the requests reach the application you started.
 
-## Reading values at a pause
+## Reading values at a pause or from a logpoint
 
 If an expression does not compile because a method or field does not exist, look it up in the class's source and try
 once more. If you report a different value instead, say what it stands for.
@@ -71,8 +71,8 @@ without naming endpoints, test classes or data.
 3. Start the program or test in debug mode and trigger the problem yourself, the way the user did.
 4. Say exactly what you sent or ran. If the description fits more than one way, use the one closest to the user's
    words and say which you chose, and carry on: do not stop to ask.
-5. Put your breakpoints where the wrong thing happens, so that you can read the value that proves the cause at that
-   moment, not only before or after it.
+5. Put your breakpoints or logpoints where the wrong thing happens, whichever suits the problem, so that you can read
+   the value that proves the cause at that moment, not only before or after it.
 
 ## When you are asked to fix the bug
 
@@ -80,18 +80,29 @@ Before you change any code, see the reported failure yourself, for example by le
 to its end, so the result before the fix can be compared with the result after it. If you could not, say so under
 `## How to check`.
 
+If the cause was already found earlier in this conversation, do not debug it again: run the failing test or request
+once to see that it still fails (the code may have changed since), then fix and verify. Under `## Root cause` you may
+refer to your earlier answer instead of repeating it.
+
+Change the code under test, not the failing test, unless the user asks you to change the test. Add the regression test
+from `## Test` to the project, next to the existing tests.
+
 After changing code, build the project in IntelliJ IDEA before you run anything again; otherwise the old classes run.
+A program you started before the change still runs the old code: restart it before you send requests again.
 Then run the same test or request again and read its result (how many tests passed and failed, or the response
-itself), not only the exit code.
+itself), not only the exit code. If you can, read the deciding value again at the same place (a pause or a logpoint)
+and say what it is now; if you could not, say so. Also run the other ways into the broken code that you named under
+`## Fix`.
 
 ## When you are done
 
 Clean up after yourself, unless the user asks you to keep things:
 
 - stop the program or debug session you started;
-- remove the breakpoints you added.
+- remove the breakpoints and logpoints you added.
 
-Leave what was there before you started as it is: breakpoints the user had set, and a program the user started.
+Leave what was there before you started as it is: breakpoints and logpoints the user had set, and a program the user
+started.
 
 ## Your final answer
 
@@ -106,24 +117,24 @@ it.
      where (`File.java:line`, with its project-relative path if you can) and why.
   2. **What happened**: the failing request, test or run as a short numbered list, in the order it ran, each step
      with its `File.java:line` and the values you read there.
-  3. **Deciding value**: the value you read at a pause that proves the cause, not only what the code or the call stack
-     suggests. If you could not read one, say so.
+  3. **Deciding value**: the value you read at a pause or from a logpoint that proves the cause, not only what the
+     code or the call stack suggests. If you could not read one, say so.
 
   Keep what you observed at runtime apart from what you infer. Say if any uncertainty remains; if you are not sure of
   the cause, say so and do not present a fix as certain.
-- `## Fix`: the smallest safe change, as one decision, not a choice. For each changed file: its project-relative path,
-  then one code block that starts with a line `// before`, followed by the lines as they are now, then a line
-  `// after`, followed by the changed lines (in a file whose comments start with `#` or `--`, write `# before` and
-  `# after`, or `-- before` and `-- after`). Write complete lines; do not put `...` inside a line you change. Name any
-  imports or configuration it needs. If another fix is reasonable, mention it in one sentence after the code. Mention
-  the main regression risk, if any. Before you suggest the fix, check its key expression at the pause if you can (for
-  example the changed condition or call, with the value you read) and say what it gave; if you could not, say that the
-  fix is not checked. Look at where else the broken code is reached (other callers of the method you change, other
-  entry points) and say whether your fix covers them.
+- `## Fix`: the smallest safe change, as one decision, not a choice. If you applied it, say so in its first sentence.
+  For each changed file: its project-relative path, then one code block that starts with a line `// before`, followed by
+  the lines as they were before the fix, then a line `// after`, followed by the changed lines (in a file whose comments
+  start with `#` or `--`, write `# before` and `# after`, or `-- before` and `-- after`). Write complete lines; do not
+  put `...` inside a line you change. Name any imports or configuration it needs. If another fix is reasonable, mention
+  it in one sentence after the code. Mention the main regression risk, if any. Before you suggest the fix, check its key
+  expression at a pause or with a logpoint if you can (for example the changed condition or call, with the value you
+  read) and say what it gave; if you could not, say that the fix is not checked. Look at where else the broken code is
+  reached (other callers of the method you change, other entry points) and say whether your fix covers them.
 - `## Test`: a focused regression test that should fail before the fix and pass after it, if one fits. Say whether you
   actually ran it. If a test does not fit, describe a better check.
 - `## How to check`: what to run again (the requests or commands you used) and what to expect before and after the fix.
-  Keep recorded outcomes apart from predicted ones.
+  If you applied the fix, give the result you saw before and after it. Keep recorded outcomes apart from predicted ones.
 - `## Evidence`: only values you actually read during this investigation, each with its `File.java:line`, and briefly
   how they support the root cause.
 

@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The debugging skill, for fixing as well as debugging: the agent uses breakpoints or logpoints, whichever suits, and
+  cleans up both. When you ask for a fix after it has already debugged in the same conversation, it does not debug
+  again: it checks once that the failure is still there, then fixes and verifies. It changes the code, not the failing
+  test (unless you ask), adds the regression test to the project, restarts a program it started before the change,
+  and after the change reads the result and, if it can, the deciding value again, and runs the other ways into the
+  broken code. Its answer says when the fix was applied and gives the result before and after. Run Set Up Agent
+  Recording again to update it.
+
 ## [0.4.8] - 2026-12-07
 
 ### Added

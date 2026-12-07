@@ -163,7 +163,7 @@ class DebugSkillTest {
         assertTrue(skill.contains("Say exactly what you sent or ran."));
         assertTrue(skill.contains("**What happened**") && skill.contains("**Deciding value**"));
         assertTrue(skill.contains("as one decision, not a choice"));
-        assertTrue(skill.contains("a line `// before`") && skill.contains("a line\n  `// after`"), "the shape the report draws as before and after");
+        assertTrue(skill.contains("a line `// before`") && skill.contains("a line `// after`"), "the shape the report draws as before and after");
         assertTrue(skill.contains("how to reproduce a problem the user describes in words"), "the description says so");
         // REC-140 (fix6, the three automated runs of 6 Dec): the port is looked up, not guessed; no stopping to ask;
         // projectPath on every call, a real start target, router arguments, tool names from IntelliJ's own list
@@ -189,19 +189,19 @@ class DebugSkillTest {
                 "after the fix rule, before the final answer");
         assertTrue(skill.contains("Clean up after yourself, unless the user asks you to keep things:"));
         assertTrue(skill.contains("- stop the program or debug session you started;"));
-        assertTrue(skill.contains("- remove the breakpoints you added."));
-        assertTrue(skill.contains("breakpoints the user had set, and a program the user started"));
+        assertTrue(skill.contains("- remove the breakpoints and logpoints you added."));
+        assertTrue(skill.contains("breakpoints and logpoints the user had set, and a program the user\nstarted"));
         // S2: the fix's key expression checked at the pause, or said not checked
-        assertTrue(skill.contains("check its key expression at the pause if you can"));
-        assertTrue(skill.contains("say that the\n  fix is not checked"));
+        assertTrue(skill.contains("check its key\n  expression at a pause or with a logpoint if you can"));
+        assertTrue(skill.contains("say that the fix is not checked"));
         // S3, S4: build after a change, then read the result, not only the exit code
         assertTrue(skill.contains("After changing code, build the project in IntelliJ IDEA before you run anything again"));
         assertTrue(skill.contains("not only the exit code"));
         assertFalse(skill.contains("build_project"), "no tool name for the build: it can differ by version");
         // S5: the fix covers every way into the broken code
-        assertTrue(skill.contains("Look at where else the broken code is reached (other callers of the method you change, other\n  entry points) and say whether your fix covers them."));
+        assertTrue(skill.contains("Look at where else the broken code is\n  reached (other callers of the method you change, other entry points) and say whether your fix covers them."));
         // S6: an expression that does not compile is looked up and tried once more; a stand-in value is named as such
-        int read = skill.indexOf("## Reading values at a pause");
+        int read = skill.indexOf("## Reading values at a pause or from a logpoint");
         assertTrue(skill.indexOf("## After the debug session has started") < read
                 && read < skill.indexOf("## When the user describes the problem in words"));
         assertTrue(skill.contains("look it up in the class's source and try\nonce more. If you report a different value instead, say what it stands for."));
@@ -213,12 +213,41 @@ class DebugSkillTest {
         String skill = DebugSkill.render(5, 5, false, "idea");
         int web = skill.indexOf("## Starting a web application");
         assertTrue(skill.indexOf("## After the debug session has started") < web
-                && web < skill.indexOf("## Reading values at a pause"), "after the readiness rule, before reading values");
+                && web < skill.indexOf("## Reading values at a pause or from a logpoint"), "after the readiness rule, before reading values");
         assertTrue(skill.contains("If a launch fails, read why before you go on."));
         assertTrue(skill.contains("If the port is held by another process, say which process holds it and\nask the user whether to stop it or to start the application on another port."));
-        assertTrue(skill.contains("If requests succeed but your breakpoints\nare never hit, check that the requests reach the application you started."));
+        assertTrue(skill.contains("If requests succeed but your breakpoints\nor logpoints are never hit, check that the requests reach the application you started."));
         assertFalse(skill.contains("work with the application that is running"), "an instance not started by the debugger cannot be debugged");
         assertTrue(skill.contains("(for example `server.port` for Spring Boot, otherwise the framework's default)"));
         assertFalse(skill.contains("8080"), "no port number in the skill");
+    }
+
+    @Test
+    @DisplayName("U-80 (REC-148): breakpoints or logpoints, no preference; a fix found earlier is not debugged again; the test is not weakened and the regression test is added; after the change: build, restart, read the result and the deciding value again, run the other ways in; the applied fix says so")
+    void fixAndVerifyRoutes() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        // S8: both named, the agent chooses
+        assertTrue(skill.contains("5. Put your breakpoints or logpoints where the wrong thing happens, whichever suits the problem"));
+        assertTrue(skill.contains("the value you read at a pause or from a logpoint that proves the cause"));
+        assertFalse(skill.toLowerCase(java.util.Locale.ROOT).contains("prefer logpoints")
+                || skill.toLowerCase(java.util.Locale.ROOT).contains("prefer breakpoints"), "no preference");
+        int fix = skill.indexOf("## When you are asked to fix the bug");
+        int done = skill.indexOf("## When you are done");
+        // S11: a follow-up reuses the investigation
+        int again = skill.indexOf("If the cause was already found earlier in this conversation, do not debug it again: run the failing test or request\nonce to see that it still fails (the code may have changed since), then fix and verify.");
+        assertTrue(fix < again && again < done, "in the fix rule");
+        assertTrue(skill.contains("Under `## Root cause` you may\nrefer to your earlier answer instead of repeating it."));
+        // S9: no weakened test; the regression test goes into the project; an applied fix says so
+        int test = skill.indexOf("Change the code under test, not the failing test, unless the user asks you to change the test.");
+        assertTrue(fix < test && test < done);
+        assertTrue(skill.contains("Add the regression test\nfrom `## Test` to the project, next to the existing tests."));
+        assertTrue(skill.contains("If you applied it, say so in its first sentence."));
+        assertTrue(skill.contains("the lines as they were before the fix"), "not \"as they are now\": after the fix they are the new lines");
+        assertTrue(skill.contains("If you applied the fix, give the result you saw before and after it."));
+        // S12, S10: restart, then read the deciding value again and run the other ways in
+        int restart = skill.indexOf("A program you started before the change still runs the old code: restart it before you send requests again.");
+        assertTrue(fix < restart && restart < done);
+        assertTrue(skill.contains("If you can, read the deciding value again at the same place (a pause or a logpoint)\nand say what it is now; if you could not, say so."));
+        assertTrue(skill.contains("Also run the other ways into the broken code that you named under\n`## Fix`."));
     }
 }
