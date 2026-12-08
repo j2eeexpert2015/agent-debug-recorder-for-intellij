@@ -6,6 +6,13 @@
 
 ### Changed
 
+- Report: a separator between the parts of a joined expression the agent evaluated is no longer shown as a label
+  (`deliveryRegion / → EAST` is now `deliveryRegion → EAST`).
+- The debugging skill asks the agent to pass `projectPath` from its very first call to IntelliJ IDEA (its first status
+  check was refused without it), to leave breakpoints and logpoints it did not set alone while it debugs, to check the
+  debugger status once more before its answer and stop a debug session that started after it stopped waiting, and,
+  when IntelliJ's build or a launch times out after a code change, to test with the project's build tool instead of
+  waiting again.
 - The debugging skill names IntelliJ IDEA 2026.3's debugger tools and their arguments, which the agent cannot list in
   router mode: tools start with `xdebug_` or `jvm_debug_`; breakpoints are set and removed as lists
   (`xdebug_set_breakpoints`, `xdebug_remove_breakpoints`); exception breakpoints with
@@ -39,6 +46,13 @@
 
 ### Added
 
+- Report and live view (IntelliJ recordings): filter and search the Timeline. A chip per tag with its count (pause,
+  breakpoint, debugger, request, command, code, code change, IntelliJ, …) and a search box; while a filter is on, the
+  matching steps are one list under the pause they happened at, with "N of M steps" and Show all.
+- Each pause in the Timeline shows the variables IntelliJ's debugger reported when it paused, and the agent's other
+  reads there ("Also read here": call stack, another frame's variables, refused evaluations) with their times.
+- The Runtime sequence shows up to two values under each pause: what the agent checked there, or else the variables
+  when it paused.
 - "Checked while paused here" says what each value is: an "Expression → result" header, each result right after its
   expression, and the type in words ("2999.00 (BigDecimal)") instead of IntelliJ's `{BigDecimal@17476}`.
 - Breakpoints that were set before the prompt are marked "ALREADY SET · not by the agent" on the Timeline's first step,

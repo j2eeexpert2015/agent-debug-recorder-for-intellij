@@ -71,3 +71,33 @@ body.light .cvres.r11 a{color:#2563eb;text-decoration:none}
 body.light .tlchk .r12v{color:#15803d}
 .tlchk .r12t{color:var(--muted);font-family:var(--sans,inherit);font-size:12px}
 table.c .tlchk td.cx.r12,#tcb table.c .tlchk td.cx.r12{width:100%!important}
+/* REC-195, REC-196: variables when it paused; the agent's other reads at a pause */
+.tlv{margin:6px 0 2px;border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12.5px}
+.tlv .tlvh{color:var(--muted);margin-bottom:3px}.tlv .tlvw{font-size:12px}
+details.tlv summary{cursor:pointer;color:var(--muted)}
+.tlvr{padding:3px 0;border-top:1px solid var(--line);line-height:1.5;font-size:12.5px}
+.tlvn,.tlvv{font-family:var(--mono,monospace);font-size:12.5px}.tlvv{overflow-wrap:anywhere}
+.tlvr .r12a{color:var(--muted);margin:0 2px}.tlvy{color:var(--muted);font-size:12px}
+.tlrd{margin-top:6px}.tlrd .rdn{margin-left:6px;font-size:12px}
+.tlrd .rdbad{color:#f87171}body.light .tlrd .rdbad{color:#b91c1c}
+details.rdd summary{cursor:pointer}details.rdd .rdv{padding-left:18px}details.rdd .rdv .tlvr{border-top:none;padding:1px 0}
+/* REC-198: the Timeline's filter and search */
+.tlf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 2px 8px;font-size:12.5px}
+#dbg.folded #tlf{display:none}
+.tlf .tlfl{color:var(--muted);margin-right:2px}
+.tlf #tlfc{display:contents}
+.tlf .tlfc{font:inherit;cursor:pointer;border:1px solid var(--akc,var(--line));color:var(--akt,var(--akc,var(--text)));background:transparent;border-radius:12px;padding:1px 9px}
+.tlf .tlfc .tlfn{opacity:.7;margin-left:3px}
+.tlf .tlfc.on{background:var(--akc);color:#111;font-weight:600}body.light .tlf .tlfc.on{color:#fff}
+.tlf .tlfs{margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--muted)}
+.tlf .tlfs input{font:inherit;width:190px;padding:2px 7px;border-radius:5px;border:1px solid var(--line);background:transparent;color:var(--text)}
+.tlf #tlfr{display:flex;align-items:center;gap:6px}.tlf .tlfk{color:var(--muted)}
+.tlf .tlfx{font:inherit;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:5px;padding:1px 8px}
+div.tlfg{font-size:12px;color:var(--muted);padding:10px 8px 3px;font-weight:600}div.tlfg .m{font-family:var(--mono,monospace)}
+.tlfe{color:var(--muted);padding:10px}
+/* REC-199: values under each pause in the Runtime sequence */
+.map .rsv text{font:500 10.5px var(--mono,monospace);white-space:pre}
+.map .rsv rect{fill:var(--panel);opacity:.92}
+.map .rsv.chk text{fill:#4ade80}body.light .map .rsv.chk text{fill:#15803d}
+.map .rsv.var text{fill:var(--muted);font-style:italic}.map .rsv .more{fill:var(--muted);font-style:normal}
+.leg .rsl{font-family:var(--mono,monospace)}.leg .rsl.chk{color:#4ade80}body.light .leg .rsl.chk{color:#15803d}.leg .rsl.var{color:var(--muted);font-style:italic}
