@@ -748,7 +748,7 @@ function ovTop(st){if(!isIJ()||!D)return '';var a=agentName(),u=M&&M.usage,model
   var notes='';
   if(M&&M.mcpRouter>0&&M.refusedCount)notes+='<div class="ovnote">In router mode the '+esc(agT())+' does not see IntelliJ&#39;s tool list: '+M.refusedCount+' call'
     +(M.refusedCount===1?' was':'s were')+' refused ('+esc(M.refusedCauses||'')+').</div>';
-  var pre=preBreakpoints();if(pre)notes+='<div class="ovnote">'+pre+'</div>';
+  notes+=preBreakpoints();   // REC-190: a callout of its own (Ayan 9 Dec 01:31-01:34, option A, blue)
   return '<div class="ovtop">'+(ag?'<div class="ovln"><span class="ovlab">Agent</span>'+ag+' <span class="ovtg">AS REPORTED</span></div>':'')
     +(run?'<div class="ovln"><span class="ovlab">Run</span>'+run+' <span class="ovtg">OBSERVED</span></div>':'')+notes
     +(u&&u.calls?cvTiles(u,st||{fin:D.finish!=null})+cvPrompts(u):'')+'</div>';}
@@ -761,17 +761,19 @@ function preStart(){if(!D||!D.steps)return null;for(var i=0;i<D.steps.length;i++
   var m=/^Breakpoints at start: (\d+) active/.exec(s.title||'');if(m)return +m[1]>0?s:null;}return null;}
 function preBreakpoints(){if(!isIJ())return '';var s0=preStart();if(!s0)return '';
   var bps=(s0.reader||[]).map(function(l){var m=/^Line: ([^\s:]+\.\w+):(\d+)(\s+if\s+.*)?$/.exec(l);return m&&!/\(disabled\)\s*$/.test(l)?{file:m[1],line:m[2],cond:!!m[3]}:null;}).filter(Boolean);
-  if(!bps.length)return '';
-  var where=function(b){return b.file+':'+b.line;},cls=function(b){return b.file.replace(/\.\w+$/,'');},paused=[],changed=[];
-  bps.forEach(function(b){var n=0,ch=false;D.steps.forEach(function(s){var t=s.title||'';
-      var p=/^Paused at ([\w$]+)\.[\w$<>]+:(\d+)/.exec(t);if(p&&p[1].split('$')[0]===cls(b)&&p[2]===b.line)n++;
-      if(s.n>s0.n&&s.kind==='BREAKPOINT'&&/^Breakpoint (changed|removed)/.test(t)&&t.indexOf(where(b))>=0)ch=true;});
-    if(n)paused.push((n>1?n+'&#215; ':'1&#215; ')+'at <b>'+esc(where(b))+'</b>');if(ch)changed.push('<b>'+esc(where(b))+'</b>');});
-  var names=bps.map(function(b){return esc(where(b));}),allCond=bps.every(function(b){return b.cond;});
-  var did=[paused.length?'paused '+paused.join(' and '):'',changed.length?'changed '+changed.join(' and '):''].filter(Boolean).join(' and ');
-  return '<b>'+bps.length+' breakpoint'+(bps.length>1?'s were':' was')+' already set, not by the '+esc(agT())+':</b> '+names.join(bps.length>2?', ':' and ')
-    +(allCond?(bps.length>1?', all with a condition':', with a condition'):'')+'. '+(did?'The '+esc(agT())+' '+did+'. ':'')
-    +'They can steer what the '+esc(agT())+' finds; remove them before a run you want to compare.';}
+  if(!bps.length)return '';var A=esc(agT());
+  var where=function(b){return b.file+':'+b.line;},cls=function(b){return b.file.replace(/\.\w+$/,'');};
+  // the agent's own breakpoint at the same place: pauses after it are not counted as the old one's (Ayan 9 Dec 01:31, 8×)
+  var rows=bps.map(function(b){var own=null,n=0,ch=false;
+    D.steps.forEach(function(s){var t=s.title||'';if(own==null&&s.n>s0.n&&s.kind==='BREAKPOINT'&&/^(Set breakpoint|Breakpoint added)/.test(t)&&t.indexOf(where(b))>=0)own=s.start;});
+    D.steps.forEach(function(s){var t=s.title||'',p=/^Paused at ([\w$]+)\.[\w$<>]+:(\d+)/.exec(t);
+      if(p&&p[1].split('$')[0]===cls(b)&&p[2]===b.line&&(own==null||s.start<own))n++;
+      if(s.n>s0.n&&s.kind==='BREAKPOINT'&&/^Breakpoint (changed|removed)/.test(t)&&t.indexOf(where(b))>=0&&(own==null||s.start<own))ch=true;});
+    var did=[n?'paused there <span class="r4n">'+n+'&#215;</span>':'',ch?'changed it':'',own!=null?'later set its own breakpoint there':''].filter(Boolean);
+    return '<li><code>'+esc(where(b))+'</code>'+(b.cond?' <span class="r4m">with a condition</span>':'')
+      +' &#8212; '+(did.length?'the '+A+' '+did.join(', '):'the '+A+' did not pause there')+'</li>';});
+  return '<div class="r4c"><div class="r4h"><span class="r4i">!</span>'+bps.length+' breakpoint'+(bps.length>1?'s were':' was')+' already set before your prompt, not by the '+A+'</div>'
+    +'<ul>'+rows.join('')+'</ul><div class="r4tip">Breakpoints you leave behind can steer what the '+A+' finds. Remove them before a run you want to compare.</div></div>';}
 function preTag(s){return isIJ()&&preStart()===s?' <span class="r4t" title="Set before the prompt: they can steer what the agent finds">ALREADY SET &#183; not by the agent</span>':'';}
 function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,A=esc(agT());
   var chk=function(m,text){return '<li class="cvk '+m+'"><span class="cvkm">'+{ok:'✓',warn:'!',todo:'○'}[m]+'</span>'+text+'</li>';};
@@ -1182,8 +1184,16 @@ function tlChecks(st){if(st.__chk)return st.__chk;var by={},fold={},L=st.seen;
   return st.__chk={by:by,fold:fold};}
 function tlChecksBox(list,from,pe){var all=[].concat.apply([],list),n=all.length;
   return '<div class="tlchk"><div class="tlchh">Checked while paused here <span class="tag obs">OBSERVED</span>'
-    +(pe&&from!=null?' <span class="tlchw">&#183; paused '+clk(from)+' – '+clk(pe.at)+(pe.how?', '+esc(pe.how):'')+'</span>':'')+'</div><table>'
-    +all.map(function(p){return '<tr><td class="cx">'+(p.at!=null?'<span class="cat">'+clk(p.at)+' &#183;</span> ':'')+esc(p.code)+(p.label&&p.label!==p.code?' <span class="cl">'+esc(p.label)+'</span>':'')+'</td><td class="cv">'+esc(p.value)+'</td></tr>';}).join('')+'</table></div>';}
+    +(pe&&from!=null?' <span class="tlchw">&#183; paused '+clk(from)+' – '+clk(pe.at)+(pe.how?', '+esc(pe.how):'')+'</span>':'')+'</div>'
+    // REC-193 (Ayan, 9 Dec 01:11-01:15: "we show the value but value of what?"): each result right after its expression,
+    // under a header that says so; the type in words instead of IntelliJ's {Type@id}
+    +'<div class="r12h">Expression &#8594; result</div><table>'
+    +all.map(function(p){var r=tlValue(String(p.value));return '<tr><td class="cx r12">'+(p.at!=null?'<span class="cat">'+clk(p.at)+' &#183;</span> ':'')+'<span class="r12x">'+esc(p.code)+'</span>'
+      +(p.label&&p.label!==p.code?' <span class="cl">'+esc(p.label)+'</span>':'')+' <span class="r12a">&#8594;</span> <b class="cv r12v">'+esc(r.v)+'</b>'+(r.t?' <span class="r12t">('+esc(r.t)+')</span>':'')+'</td></tr>';}).join('')+'</table></div>';}
+// IntelliJ shows an object's value with its type and id, "2999.00" {BigDecimal@17476}: the value, and the type in words
+// (quotes kept only for a String)
+function tlValue(v){var m=/^"(.*)" \{([\w.$]+)@\d+\}$/.exec(v)||/^(.*?) \{([\w.$]+)@\d+\}$/.exec(v);
+  if(!m)return {v:v,t:''};var type=m[2].split('.').pop();return {v:type==='String'?'"'+m[1]+'"':m[1],t:type==='String'?'':type};}
 // Timeline rows with a code place open it in the editor (REC-126, Ayan 6 Dec 02:03-02:06): breakpoints and logpoints
 // by File.java:line, pauses by class and line. Live view only; the saved report keeps the text.
 function tlOpen(e,f,n){if(e){e.preventDefault();e.stopPropagation();}return adCall('openSource',f,n);}

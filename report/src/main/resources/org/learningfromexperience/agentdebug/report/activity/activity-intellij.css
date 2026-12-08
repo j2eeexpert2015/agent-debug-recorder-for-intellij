@@ -44,7 +44,16 @@ body.still .stage .nd::before{animation:none!important;opacity:.8}
 body.light .ovtop .ovnote{color:#b45309}
 .ovtop .cvtiles{margin-top:8px}
 .ovtop .ovps{margin:6px 0 0;padding-left:18px;font-size:12px}
-.r4t{display:inline-block;margin-left:8px;padding:0 6px;border-radius:4px;background:#b45309;color:#fff;font-size:11px;font-weight:700;vertical-align:1px}
+.r4t{display:inline-block;margin-left:8px;padding:0 6px;border-radius:4px;background:#2563eb;color:#fff;font-size:11px;font-weight:700;vertical-align:1px}
+/* REC-190 callout, option A (blue, information; Ayan 9 Dec 01:34) */
+.r4c{margin:8px 0 2px;border:1px solid color-mix(in srgb,#3b82f6 45%,transparent);border-left:4px solid #3b82f6;border-radius:8px;padding:8px 12px;background:color-mix(in srgb,#3b82f6 10%,transparent)}
+.r4c .r4h{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--text);font-size:13.5px}
+.r4c .r4i{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border-radius:50%;background:#3b82f6;color:#fff;font-size:12px;font-weight:800}
+.r4c ul{margin:6px 0 4px 26px;padding:0;font-size:13px;color:var(--text)}.r4c li{margin:2px 0}
+.r4c code{font-family:var(--mono,monospace);font-size:12.5px;background:color-mix(in srgb,var(--text) 8%,transparent);padding:0 4px;border-radius:4px}
+.r4c .r4m{color:var(--muted);font-size:12px}
+.r4c .r4n{font-weight:700;color:#60a5fa}body.light .r4c .r4n{color:#1d4ed8}
+.r4c .r4tip{margin-left:26px;font-size:12px;color:var(--muted)}
 .cvres.r11{display:block;background:var(--rc);padding:8px 14px}
 .cvres.r11 .r11m,.cvres.r11 b{font-size:15px}
 .cvres.r11 .r11s{font-size:13px;opacity:.9}
@@ -53,3 +62,12 @@ body.light .cvres.r11{background:transparent;border:1px solid var(--line);color:
 body.light .cvres.r11 .r11m,body.light .cvres.r11 b{color:var(--rc)}
 body.light .cvres.r11 .r11s{color:var(--muted);opacity:1}
 body.light .cvres.r11 a{color:#2563eb;text-decoration:none}
+/* REC-193: "Checked while paused here", each result right after its expression */
+.tlchk .r12h{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:2px 0 2px}
+.tlchk td.r12{white-space:normal}
+.tlchk .r12x{white-space:pre-wrap;overflow-wrap:anywhere}
+.tlchk .r12a{color:var(--muted);margin:0 2px}
+.tlchk .r12v{font-weight:700;color:#4ade80}
+body.light .tlchk .r12v{color:#15803d}
+.tlchk .r12t{color:var(--muted);font-family:var(--sans,inherit);font-size:12px}
+table.c .tlchk td.cx.r12,#tcb table.c .tlchk td.cx.r12{width:100%!important}

@@ -39,9 +39,11 @@
 
 ### Added
 
+- "Checked while paused here" says what each value is: an "Expression → result" header, each result right after its
+  expression, and the type in words ("2999.00 (BigDecimal)") instead of IntelliJ's `{BigDecimal@17476}`.
 - Breakpoints that were set before the prompt are marked "ALREADY SET · not by the agent" on the Timeline's first step,
-  and the Overview names them, says whether the agent paused at them or changed them, and that they can steer what
-  it finds.
+  and a blue callout in the Overview names each one, says whether the agent paused there or changed it (pauses after
+  the agent set its own breakpoint at the same place are not counted), and that they can steer what it finds.
 - Check Setup shows, for information, whether IntelliJ's `ij-debugger` skill is installed for Claude Code and on.
 
 ## [0.5.0] - 2026-12-08

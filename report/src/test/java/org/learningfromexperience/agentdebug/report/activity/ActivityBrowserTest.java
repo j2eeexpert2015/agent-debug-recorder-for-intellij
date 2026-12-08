@@ -1413,7 +1413,7 @@ class ActivityBrowserTest {
             evaluate("\"a=\" + a + \" b=\" + b", "\"something else\"", "2026-11-30T17:25:07Z"));
 
     @Test
-    @DisplayName("BR-29 (REC-125): the values the agent evaluated while paused, under that pause: code without package names, value as recorded, a text built from parts split by its labels, else shown whole; the Evaluate rows fold in; Eclipse recordings as before")
+    @DisplayName("BR-29 (REC-125, REC-193): the values the agent evaluated while paused, under that pause: code without package names, then \u2192 and its result (the type in words, not {Type@id}), a text built from parts split by its labels, else shown whole; the Evaluate rows fold in; Eclipse recordings as before")
     void valuesCheckedAtPause() {
         List<String> problems = new ArrayList<>();
         Page page = page(problems);
@@ -1421,9 +1421,14 @@ class ActivityBrowserTest {
             page.setContent(ActivityApp.report(answered("RECORDED", CHECKS, FIX_ANSWER, null), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
             page.click(tab("Timeline"));
             String box = (String) page.evaluate("() => [...document.querySelectorAll('.tlchk tr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim()).join(' | ')");
-            assertTrue(box.contains("rate rate 0.05") || box.contains("rate 0.05"), "the first part with its label: " + box);
-            assertTrue(box.contains("order.tier() tier GOLD"), "the second part with the agent's label: " + box);
-            assertTrue(box.contains("Arrays.toString(order.tier().chars().toArray()) [71, 79, 76, 68, 160]") && !box.contains("java.util."),
+            assertTrue(box.contains("rate rate \u2192 0.05") || box.contains("rate \u2192 0.05"), "the first part with its label: " + box);
+            assertTrue(box.contains("order.tier() tier \u2192 GOLD"), "the second part with the agent's label: " + box);
+            assertTrue(((String) page.evaluate("() => document.querySelector('.tlchk .r12h').innerText")).equalsIgnoreCase("Expression \u2192 result"),
+                    "REC-193: the header says what the values are");
+            assertEquals(List.of("2999.00", "BigDecimal", "\"GOLD\"", "", "true", ""), page.evaluate(
+                    "() => [tlValue('\"2999.00\" {BigDecimal@17476}'), tlValue('\"GOLD\" {java.lang.String@12}'), tlValue('true')].flatMap(r => [r.v, r.t])"),
+                    "REC-193: IntelliJ's {Type@id} becomes the type in words; quotes kept only for a String");
+            assertTrue(box.contains("Arrays.toString(order.tier().chars().toArray()) \u2192 [71, 79, 76, 68, 160]") && !box.contains("java.util."),
                     "package names dropped from the code, the value as recorded: " + box);
             assertTrue(box.contains("something else"), "parts that can't be matched: shown whole: " + box);
             String rows = (String) page.evaluate("() => [...document.querySelectorAll('td.n')].map(t => t.parentNode.children[2].innerText.split('\\n')[0]).join(' | ')");
@@ -1687,6 +1692,38 @@ class ActivityBrowserTest {
             assertEquals(Boolean.FALSE, page.evaluate("() => document.querySelector('#cv .cvbody') === null"), "one click opens it");
         } finally {
             page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-42 (REC-190): breakpoints set before the prompt: the Timeline's first step is tagged ALREADY SET, the Overview has a callout naming each one and what the agent did there; none without them")
+    void breakpointsAlreadySet() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> steps = new ArrayList<>();
+        steps.add(new ActivityStore.Step("BREAKPOINT", "Breakpoints at start: 1 active (1 line, 0 other; 1 disabled)", "INFO",
+                List.of("Java Exception Breakpoints: Any exception (disabled)", "Line: BatchPricingService.java:11 if rate > 0",
+                        ReportFormat.TECHNICAL_DETAILS, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"), 0,
+                "2026-11-30T17:24:59Z", "2026-11-30T17:24:59Z"));
+        steps.addAll(fixSteps(true));
+        Page page = conclusion(problems, answered("RECORDED", steps, FIX_ANSWER, null));
+        try {
+            page.click(tab("Timeline"));
+            assertEquals("ALREADY SET \u00b7 not by the agent", page.evaluate("() => document.querySelector('.r4t').textContent"));
+            page.click(tab("Overview"));
+            String box = (String) page.evaluate("() => document.querySelector('#ov .r4c').innerText");
+            assertTrue(box.startsWith("!") && box.contains("1 breakpoint was already set before your prompt, not by the agent (Claude)")
+                    && box.contains("BatchPricingService.java:11") && box.contains("with a condition")
+                    && box.contains("Remove them before a run you want to compare"), box);
+        } finally {
+            page.close();
+        }
+        Page none = conclusion(problems, answered("RECORDED", fixSteps(true), FIX_ANSWER, null));
+        try {
+            none.click(tab("Overview"));
+            assertEquals(0, ((Number) none.evaluate("() => document.querySelectorAll('.r4c, .r4t').length")).intValue(), "nothing without them");
+        } finally {
+            none.close();
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
