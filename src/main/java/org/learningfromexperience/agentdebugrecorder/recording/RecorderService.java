@@ -27,6 +27,7 @@ import org.learningfromexperience.agentdebug.report.ReportEvent.StepStatus;
 import org.learningfromexperience.agentdebug.report.ReportSettings;
 import org.learningfromexperience.agentdebug.report.activity.ActivityStore;
 import org.learningfromexperience.agentdebugrecorder.AgentDebugRecorderBundle;
+import org.learningfromexperience.agentdebugrecorder.changes.CodeChangeProbe;
 import org.learningfromexperience.agentdebugrecorder.debugger.BreakpointTracker;
 import org.learningfromexperience.agentdebugrecorder.debugger.FrameNamer;
 import org.learningfromexperience.agentdebugrecorder.hooks.CaptureRedaction;
@@ -161,9 +162,12 @@ public final class RecorderService implements Disposable {
     private @Nullable FailedLaunch lastFailedLaunch;
     /** What IntelliJ does between a launch request and the debug session: launch, build, indexing (v0.3-31). */
     private final LaunchActivityTracker launches = new LaunchActivityTracker();
+    /** TEMPORARY spike for the "Code changes" feature: off unless its Registry key is on. */
+    private final CodeChangeProbe probe;
 
     public RecorderService(@NotNull Project project) {
         this.project = project;
+        this.probe = new CodeChangeProbe(project, this);
         this.staleCheck = AppExecutorUtil.getAppScheduledExecutorService()
                 .scheduleWithFixedDelay(() -> submit(() -> closeStaleCalls(Instant.now())), 5, 5, TimeUnit.SECONDS);
     }
@@ -624,6 +628,7 @@ public final class RecorderService implements Disposable {
         }
         agentConclusion = RecordingLimits.conclusion(Steps.conclusion(replies));
         answered(at);
+        if (probe.active()) probe.write(reportFolder());
     }
 
     /**
@@ -738,6 +743,8 @@ public final class RecorderService implements Disposable {
                     "Debug session: " + (programName == null ? "unknown" : programName) + ". Started before this prompt.")), at, at);
             store.program(programState == null ? ActivityStore.PROGRAM_RUNNING : programState, programWhere);
         }
+        if (CodeChangeProbe.enabled()) probe.start(openId);
+        else probe.stop();
     }
 
     /** Sends the investigation's start; again whenever its request or effort becomes known (same ID, same start). */
@@ -823,6 +830,10 @@ public final class RecorderService implements Disposable {
     }
 
     private void forget() {
+        if (probe.active()) {
+            probe.write(reportFolder());
+            probe.stop();
+        }
         openId = null;
         openStartedAt = null;
         openSession = null;

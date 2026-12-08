@@ -158,7 +158,12 @@ function fresh(st,i){return i===st.seen.length-1&&st.idle<GLOW_MS;}
 // page's own (it redraws every second); no progress is made up: IntelliJ reports none for a build here.
 // The agent's shell tool (Claude Code's Bash) (Agent Debug Recorder for IntelliJ v0.3-33, Ayan 2 Dec 13:10): its calls are steps
 // titled "Shell: <command>"; they are not MCP messages, so they are not in the call log or the diagram's message flow.
-function isShell(s){return /^Shell(: | command$)/.test(s.title);}
+// REC-114 (Ayan, 5 Dec 2026): PowerShell and Monitor commands too ("PowerShell: ...", "Monitor: ..."), and the agent's
+// other own tools (Read, Grep, Glob, LSP; the names Claude Code gives them, as in HookConfig.AGENT_TOOLS): its own work
+// outside the debugger, never an MCP message.
+var OWN_TOOLS=/^(Bash|PowerShell|Monitor|Read|Grep|Glob|LSP)$/;
+function isShell(s){return /^(Shell|PowerShell|Monitor)(: | command$)/.test(s.title);}
+function isLocal(s){return !!s&&(isShell(s)||OWN_TOOLS.test(s.tool||''));}
 var ACT_RX=/^(IntelliJ launch: |Build before launch: |Project build|Indexing \(IntelliJ)/;
 function actKind(s){return !ACT_RX.test(s.title)?'':/^IntelliJ launch/.test(s.title)?'launch':/^Indexing/.test(s.title)?'indexing':'build';}
 function launchNow(st){var L=st.seen,T=st.T,call=null,i;
@@ -209,8 +214,10 @@ function nowLine(st){
   if(isIJ()){var lnow=launchNow(st);if(lnow)return lnow;}
   var c=st.cur;
   if(c){
-    if(isShell(c))return {c:'work',chip:'SHELL',live:1,what:AgT()+' is running a command: '+c.title.replace(/^Shell: /,''),
+    if(isShell(c))return {c:'work',chip:'SHELL',live:1,what:AgT()+' is running a command: '+c.title.replace(/^(Shell|PowerShell|Monitor): /,''),
       why:'Running for '+dur(st.T-c.start)+(st.program==='paused'?' \u00b7 the program is paused at '+st.where:'')+'. Shell commands run outside the debugger.'};
+    if(isLocal(c))return {c:'work',chip:'AGENT',live:1,what:AgT()+' is working outside the debugger: '+c.title,
+      why:'For '+dur(st.T-c.start)+(st.program==='paused'?' \u00b7 the program is paused at '+st.where:'')+'.'};
     if(c.kind==='STOP')return {c:'wait',chip:'WAITING',live:1,what:st.pauses.length?'Program running, waiting for the next pause':'Program running, waiting for the first pause',
       why:'It pauses when the code reaches a breakpoint ('+bpl+'). Waiting '+dur(st.T-c.start)+'.'};
     if(c.kind==='BREAKPOINT')return {c:'work',chip:'SETTING UP',live:1,what:c.title,why:c.args.purpose?'Why: '+c.args.purpose:''};
@@ -455,8 +462,9 @@ function setTl(m){tlMode=m;draw(window.__T);return false;}
 // ---------- render ----------
 var LAYOUT='__LAYOUT__',rightTab='seq';
 function toolOf(s){return s.tool||(s.kind==='INSPECT'?'expand_frame_variable':s.kind==='CLEANUP'?'finish_debug_investigation':'');}
-function parts(st){var c=st.cur,P={};if(c&&isShell(c))c=null;   // a shell command is the agent's own work, not a message
-  if(st.fin)P.agent=['Finished','',''];else if(st.cur&&isShell(st.cur))P.agent=['Running a command','busy',dur(st.T-st.cur.start)];else if(c)P.agent=['Waiting for response','busy',dur(st.T-c.start)];
+function parts(st){var c=st.cur,P={};if(c&&isLocal(c))c=null;   // a shell command or another own tool is the agent's own work, not a message
+  if(st.fin)P.agent=['Finished','',''];else if(st.cur&&isShell(st.cur))P.agent=['Running a command','busy',dur(st.T-st.cur.start)];
+  else if(st.cur&&isLocal(st.cur))P.agent=['Working outside the debugger','busy',dur(st.T-st.cur.start)];else if(c)P.agent=['Waiting for response','busy',dur(st.T-c.start)];
   else if(st.seen.length)P.agent=st.idle<1500?['Response received','','']:['Idle · no request','busy',dur(st.idle)];else P.agent=['Starting','',''];
   P.mcp=c&&!st.fin?['Forwarding '+toolOf(c),'busy','']:['Ready','',''];
   P.plugin=c&&!st.fin?(c.kind==='STOP'?['Waiting for a stop','busy',dur(st.T-c.start)]:['Processing '+toolOf(c),'busy',dur(st.T-c.start)]):['Ready','',''];
@@ -475,7 +483,7 @@ function rows(st){var R=[],S=D.steps,mm=D.model||{};
   if(mm.id&&!isIJ()){var ba=[];['mode','skill','model','effort'].forEach(function(x){if(mm[x])ba.push(x+': '+mm[x]);});if(mm.request)ba.push('request: '+mm.request);
     R.push({si:-1,at:-0.5,k:'req',dir:'&#8594;',kl:'Request',m:'begin_debug_investigation',route:'MCP client → MCP server → Eclipse plugin',src:'<span class="tag obs">OBSERVED</span> <span class="tag agent">FROM THE AGENT: request, skill, model, effort</span>',body:ba.join('\n'),d:''});
     R.push({si:-1,at:-0.25,k:'res',dir:'&#8592;',kl:'Response',m:'begin_debug_investigation',route:'Eclipse plugin → MCP server → MCP client',src:'<span class="tag obs">OBSERVED</span>',body:'investigationId: '+mm.id,d:''});}
-  S.forEach(function(s,k){if(s.start>st.T||msgOf(s)||isShell(s))return;var tool=toolOf(s),args=s.args,a=[];
+  S.forEach(function(s,k){if(s.start>st.T||msgOf(s)||isLocal(s))return;var tool=toolOf(s),args=s.args,a=[];
     Object.keys(args).forEach(function(x){if(x!=='Tool'&&x!=='Result')a.push(x+': '+args[x]);});
     var ag=Object.keys(args).filter(function(x){return ['purpose','title','rootCause','fix','notObserved'].indexOf(x)>=0;});
     R.push({si:k,at:s.start,k:'req',dir:'&#8594;',kl:'Request',m:tool,route:'MCP client → MCP server → Eclipse plugin',src:'<span class="tag obs">OBSERVED</span>'+(ag.length?' <span class="tag agent">FROM THE AGENT: '+ag.join(', ')+'</span>':''),body:a.join('\n')||'(no arguments recorded)',d:''});
@@ -788,11 +796,21 @@ function cleanupText(){var out=[],ended=D.cleanup.some(function(c){return /^JVM 
   D.cleanup.forEach(function(c){var m=c.match(/^Own launch: (.*)$/);if(m)launch=m[1];
     if(!/^(Action|Own launch|JVM ended|Termination|Finished by the MCP server|Ended by Eclipse)\b/.test(c))out.push(c);});
   if(ended)out.push((launch||D.title)+' ended');return out;}
+// REC-113 (Ayan, 5 Dec 2026): the time spent waiting for you, as in the report (ActivityPage.waitingForYou): from the
+// agent's message that ends its turn (answer, failed turn; not a permission request, which comes while its call is
+// open) through the debugger's and the recorder's own steps, until any other step (your reply, the agent's next call).
+function waitedForYou(){var L=D.steps||[],w=false,t=0;
+  L.forEach(function(s,k){if(w&&k>0&&L[k-1].end!=null){var g=s.start-L[k-1].end;if(g>0)t+=g;}
+    var mg=msgOf(s),src=String(s.args&&s.args.Source||'');
+    if(mg)w=mg.claude&&/waiting for you|turn failed$/.test(mg.kind);
+    else if(!(/observed by/.test(src)||src==='Agent Debug Recorder'))w=false;});
+  return t;}
 function endNotice(){if(!D||D.finish==null||!M||!M.live)return;var old=document.getElementById('endn');if(old)old.remove();
   var oc=D.outcome,a=an(),rc=a.rootCause||{},at=new Date(M.finishedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
     pauses=D.steps.filter(function(s){return s.kind==='STOP'&&s.cls;}).length,cl=cleanupText(),why=D.cleanup[0]||(isIJ()?String(D.conclusion||''):''),c,ic,title,sub,body,main;
   var ncalls=isIJ()?D.steps.filter(agentCall).length:D.steps.length;
-  var stats='<div class="stats"><div><b>'+dur(D.finish)+'</b><span>took</span></div><div><b>'+ncalls+'</b><span>tool call'+(ncalls===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
+  var waited=Math.min(waitedForYou(),D.finish),took=waited>=1000?D.finish-waited:D.finish;
+  var stats='<div class="stats"><div><b>'+dur(took)+'</b><span>took'+(waited>=1000?' &#183; recording '+dur(D.finish):'')+'</span></div><div><b>'+ncalls+'</b><span>tool call'+(ncalls===1?'':'s')+'</span></div><div><b>'+pauses+'</b><span>pause'+(pauses===1?'':'s')+'</span></div></div>';
   var clean=cl.length?'<div class="cl"><div class="lbl">Cleaned up <span class="tag obs">OBSERVED</span></div><ul>'+cl.map(function(x){return '<li>'+esc(x.replace(/^Removed own breakpoint /,'breakpoint '))+'</li>';}).join('')+'</ul></div>':'';
   var rp=M.reportPath?String(M.reportPath):'',rn=rp.split(/[\/\\]/).pop();
   var rep=M.hasReport&&rp?'<div class="rep"><div class="f" title="'+esc(rp)+'">'+esc(rn)+'<small>HTML report of this investigation</small></div><button onclick="endClose();return adCall(\'openReport\')">Open</button><button onclick="return adCall(\'copyReportPath\')">Copy path</button></div>':'';

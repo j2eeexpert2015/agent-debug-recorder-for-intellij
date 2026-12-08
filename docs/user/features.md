@@ -23,7 +23,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 |---|---|---|---|
 | B1 | Set Up Agent Recording (Claude Code) | Writes the recorder's hooks into the project's `.claude/settings.local.json` after showing every change; keeps everything else in the file; running it twice changes nothing | unit SET-01…SET-21 |
 | B2 | Kept out of git | Adds `.claude/settings.local.json` to `.git/info/exclude`; refuses when git already tracks the file | unit SET-17 |
-| B3 | Debugging skill | Writes `.claude/skills/intellij-debugging/SKILL.md`: how the agent waits for a slow debug launch, router mode, build first; a skill you edited is never changed or removed | unit U-47…U-49, U-53 |
+| B3 | Debugging skill | Writes `.claude/skills/intellij-debugging/SKILL.md`: how the agent waits for a slow debug launch and for the started program to be ready (5 minutes each by default), router mode, build first; a skill you edited is never changed or removed | unit U-47…U-49, U-53 |
 | B4 | Remove Agent Recording Setup (Claude Code) | Takes only the recorder's entries and skill out; the file is never deleted | unit SET-08 |
 | B5 | Copy Agent Recording Hooks (Claude Code) | Copies the hook entries, to add them to a settings file by hand | unit (same entries as B1) |
 | B6 | Setup out of date | At startup, offers to update a setup made by an older version or for another receiver port | unit SET-24 |
@@ -35,7 +35,8 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | C1 | Recording starts with your prompt | Your prompt to the agent (Claude) starts a recording; a reply in the same conversation continues it; a prompt from another conversation starts a new one; debugging without a prompt is not recorded | platform R-06 |
 | C2 | The agent's tool calls | Every call to IntelliJ's MCP tools, with arguments, result, error and duration, in the order the agent made them; plain titles ("Set breakpoint ConfirmationService.java:29") and kinds | unit U-23…U-27, U-30, U-60; platform R-02 |
 | C3 | Router mode | Calls made through IntelliJ's `execute_tool` are recorded as the tool they run | unit U-56…U-59; platform R-28 |
-| C4 | Shell commands | The agent's shell commands (`curl`, `mvn`, …) as steps with result or exit code | unit U-51; platform R-26 |
+| C4 | Shell commands | The agent's shell commands (`curl`, `mvn`, …) as steps with result or exit code; also PowerShell and Monitor (REC-114) | unit U-51, U-68; platform R-26; browser BR-14, BR-24 |
+| C4a | Code the agent reads | Claude Code's own Read, Grep, Glob and LSP calls as steps ("Read OrderService.java", "Search for …", "Find files …"), outside the call log, which holds only MCP messages | unit U-68; browser BR-24 |
 | C5 | Debug sessions and pauses | Each session start and end; each pause with class, method, line and thread; the method named by the running JVM | platform R-01, R-07…R-09; unit U-20…U-22, U-29 |
 | C6 | Call stack and variables | Up to 20 frames (JDK and framework frames counted) and the top frame's variables, read from the JVM without running program code; BigDecimal, enums, java.time and UUID as values | unit J-01…J-03, U-31, U-34, U-35 |
 | C7 | Breakpoints | Breakpoints at start by kind (disabled marked); changes made by the agent's call shown inside that call; a moved breakpoint says so | unit U-32, U-33; platform R-04, R-10, R-12 |
@@ -54,7 +55,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | D4 | Follows the newest step | On Timeline the page follows new rows while you are at the bottom (Follow) | browser BR-19, BR-20 |
 | D5 | IntelliJ's look | IntelliJ's backgrounds and fonts (Inter, JetBrains Mono embedded), light or dark as the IDE | browser BR-12 |
 | D6 | The conversation | Your messages and the agent's in the Timeline; the agent's answer as Markdown; long messages fold at 8 lines | browser BR-10, BR-17, BR-18 |
-| D7 | End window | When a recording ends: how long it took, tool calls, pauses and why it ended ("Recording stopped" after Stop Recording) | browser BR-22 |
+| D7 | End window | When a recording ends: how long it took (without the time it waited for you; the recording's length beside it), tool calls, pauses and why it ended ("Recording stopped" after Stop Recording) | browser BR-22, BR-23 |
 | D8 | Tool window and menu icon | The recorder's mark (also beside Tools > Agent Debug Recorder); IntelliJ's green badge while recording; grey when recording is off | unit U-54, U-55, U-61, U-63, U-64, U-66 |
 | D9 | Laid out for IDE sizes | From a split editor tab (510 × 418) to a maximized window, nothing cut off, no sideways scrolling | browser BR-04, BR-09 |
 
@@ -67,6 +68,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | E3 | Recent reports, Open report | The tool window lists the newest 8 reports; a notification and the live view offer Open report; Open Reports Folder | unit UI-02, UI-03 |
 | E4 | No report without debugging | A conversation in which nothing was debugged writes no report | platform R-03 |
 | E5 | Recorded wording | A recorded investigation never shows the Eclipse plugin's wording | browser BR-03, BR-15 |
+| E6 | Your time apart from the agent's | After the agent's answer the time until your reply or the end is "Waiting for you", not "Agent thinking"; "took" leaves it out and gives the recording's length beside it ("took 1 min 17 s · recording 18 min 27 s"); the thinking shown between two pauses leaves it out too | unit (report module, SQ-U7); browser BR-23 |
 
 ## F. Control
 
@@ -74,7 +76,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 |---|---|---|---|
 | F1 | Stop Recording | The red square in the tool window's title bar and the red button in the live view end the recording now; the agent keeps working | platform R-21; browser BR-18, BR-22 |
 | F2 | Recording on or off per project | Settings > Tools > Agent Debug Recorder; off: the agent debugs as before, nothing is recorded, the tool window says so with Turn on; kept across restarts | platform R-29; unit U-61 |
-| F3 | Settings page | Recording; the debugging skill, minutes to wait for a slow launch, build before debugging; Reset to Defaults | manual (3 Dec) |
+| F3 | Settings page | Recording; the debugging skill, minutes to wait for a slow launch and for the program to be ready, build before debugging; Reset to Defaults | manual (3 Dec) |
 
 ## G. Safety and privacy
 

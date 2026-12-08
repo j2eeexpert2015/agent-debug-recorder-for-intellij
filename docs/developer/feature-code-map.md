@@ -50,7 +50,7 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 |---|---|---|---|---|
 | B1 | `actions/SetUpClaudeCodeAction`, `setup/ClaudeSetupFlow` (background work, dialog), `setup/ClaudeSetupDialog` (with `ui/WrappedLabel`), `setup/ClaudeHookSettings` (merge rules), `setup/SettingsFile` (read, write in one step), `setup/StrictJson`, `hooks/HookConfig` (the wanted entries: events, matcher `^(mcp__idea__.*\|Bash)$`) | `ClaudeSetupState.serverName` | SET-01…SET-21 (`ClaudeHookSettingsTest`, `SettingsFileTest`, `StrictJsonTest`) | `docs/design/research/agent-setup.md` |
 | B2 | `setup/GitExclude` | | SET-17 (`GitExcludeTest`) | same |
-| B3 | `setup/DebugSkill`, template `src/main/resources/claude/intellij-debugging/SKILL.md` | `installSkill`, `launchWaitMinutes`, `buildFirst` | U-47…U-49, U-53 (`DebugSkillTest`) | `docs/design/research/launch-timeout.md`, `router-mode.md` |
+| B3 | `setup/DebugSkill`, template `src/main/resources/claude/intellij-debugging/SKILL.md` | `installSkill`, `launchWaitMinutes`, `readyWaitMinutes`, `buildFirst` | U-47…U-49, U-53, U-67 (`DebugSkillTest`) | `docs/design/research/launch-timeout.md`, `router-mode.md` |
 | B4 | `actions/RemoveClaudeCodeSetupAction`, same `setup/*` | | SET-08 | |
 | B5 | `actions/CopyClaudeHookConfigAction`, `hooks/HookConfig` | | via B1's entries | |
 | B6 | `startup/RecorderStartupActivity`, `hooks/HookServer` (saved port taken) | | SET-24 | `docs/design/research/agent-lifecycle.md` |
@@ -62,7 +62,7 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 | C1 | `recording/RecorderService` (`hook()`, investigations by `session_id`), `hooks/HookServer` (routing by `cwd`), `hooks/HookEvents`, `hooks/HookEvent`, `hooks/HookProtocol` | R-06, U-14 | `docs/design/research/claude-code-hook-payloads.md` |
 | C2 | `recording/Steps` (titles, kinds of IntelliJ's MCP tools), `recording/ToolName`, `RecorderService` (PreToolUse opens, PostToolUse completes) | U-23…U-27, U-30, U-60, R-02 (`StepsTest`, `RecorderServiceTest`, fixture in `src/test/resources/fixtures`) | |
 | C3 | `recording/RouterCall` | U-56…U-59, R-28 | `docs/design/research/router-mode.md` |
-| C4 | `RecorderService` (Bash hooks), `Steps.shell…` | U-51, R-26; browser BR-14 | |
+| C4, C4a | `hooks/HookConfig.AGENT_TOOLS` (matcher), `RecorderService` (tool hooks), `Steps.plainTitle` (Bash, PowerShell, Monitor, Read, Grep, Glob); report `activity-app.js` `isShell`, `isLocal` | U-51, U-68, SET-19, R-26; browser BR-14, BR-24 | |
 | C5 | `debugger/DebugSessionTracker`, `debugger/DebugSessionWatcher` (extension point), `java/JvmPauseWatcher`, `java/JavaFrameNamer`, `debugger/FrameNamer` | R-01, R-07…R-09, U-20…U-22, U-29 | `docs/design/research/pause-method-name.md` |
 | C6 | `java/JvmPauseWatcher` (stack, variables through JDI), `java/KnownValues` | J-01…J-03, U-31, U-34, U-35 | same |
 | C7 | `debugger/BreakpointTracker`, `RecorderService` (merge into the agent's call) | U-32, U-33, R-04, R-10, R-12; browser BR-05 | |
@@ -90,6 +90,7 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 | E3 | `ui/RecentReports`, `actions/OpenReportsFolderAction`, notification in `RecorderService` | UI-02, UI-03 (`RecentReportsTest`) |
 | E4 | `RecorderService` | R-03 |
 | E5 | report: `ActivityPage` (mode `RECORDED`), `activity-app.js` | BR-03, BR-15 |
+| E6 | report: `ActivityPage.waitingForYou`, `took`; `SequencePage.timeline`, `model`; `activity-app.js` `waitedForYou` | SQ-U7, BR-23 |
 
 ### F. Control
 
@@ -138,7 +139,8 @@ below; README if users need to know.
 |---|---|---|---|
 | Record agent debugging in this project | `ClaudeSetupState.recording` (`.idea/workspace.xml`, component `AgentDebugRecorderClaudeSetup`) | on | F2 |
 | Install the debugging skill | `ClaudeSetupState.installSkill` | on | B3 |
-| Wait for a slow debug launch (minutes) | `ClaudeSetupState.launchWaitMinutes` (1–15) | 3 | B3 |
+| Wait for a slow debug launch (minutes) | `ClaudeSetupState.launchWaitMinutes` (1–15) | 5 (3 before REC-116) | B3 |
+| Wait for the program to be ready (minutes) | `ClaudeSetupState.readyWaitMinutes` (1–30) | 5 | B3 |
 | Build the project before debugging | `ClaudeSetupState.buildFirst` | off | B3 |
 | MCP server name | `ClaudeSetupState.serverName` | `idea` | B1 |
 | Hook receiver port and token | `agentDebugRecorder.xml` (application, not roaming), `HookServer` | free port, random token | G2 |

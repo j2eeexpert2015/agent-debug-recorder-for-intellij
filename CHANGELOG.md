@@ -4,9 +4,46 @@
 
 ## [Unreleased]
 
+### Added
+
+- How long the agent waits for the started program to be ready (for example a web application starting in debug
+  mode), in Settings > Tools > Agent Debug Recorder and in Set Up: 5 minutes by default. The debugging skill tells the
+  agent to check the readiness you name, never with a fixed sleep; a time limit in your prompt takes its place
+
+- The recording also shows the agent's PowerShell and Monitor commands and the code it reads with Claude Code's own
+  tools (Read, Grep, Glob, LSP). Run Set Up Agent Recording again once to add them to the hooks
+
+### Changed
+
+- A command's long output is cut in the report, as other long results already are
+- The agent waits up to 5 minutes for a slow debug launch by default (was 3). Run Set Up Agent Recording again (or
+  change a minute value in Settings) to update an installed debugging skill
+
+## [0.4.3] - 2026-12-05
+
+### Fixed
+
+- The report's program flow no longer says "the program did not pause at any breakpoint here" at the program's end
+  when the program did pause before; it says the program ran to its end after the last pause. In the Runtime
+  sequence list the program's end is no longer drawn like a wait for a pause
+- After the agent's answer, the time until your reply or the end of the recording is shown as "Waiting for you", not
+  "Agent thinking"; "took" leaves it out and shows the recording's length beside it
+  ("took 1 min 17 s · recording 18 min 27 s")
+
+## [0.4.2] - 2026-12-04
+
 ### Changed
 
 - Tools > Agent Debug Recorder shows the recorder's icon beside the menu entry
+
+### Fixed
+
+- The report's program flow no longer says "the program did not pause at any breakpoint here" at the program's end
+  when the program did pause before; it says the program ran to its end after the last pause. In the Runtime
+  sequence list the program's end is no longer drawn like a wait for a pause
+- After the agent's answer, the time until your reply or the end of the recording is shown as "Waiting for you", not
+  "Agent thinking"; "took" leaves it out and shows the recording's length beside it
+  ("took 1 min 17 s · recording 18 min 27 s")
 
 ## [0.4.1] - 2026-12-04
 
@@ -68,6 +105,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.2...v0.4.3
+[0.4.2]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/commits/v0.4.0

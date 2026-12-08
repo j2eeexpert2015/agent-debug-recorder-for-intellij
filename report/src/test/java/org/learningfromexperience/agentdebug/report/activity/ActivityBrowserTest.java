@@ -906,4 +906,57 @@ class ActivityBrowserTest {
             live.close();
         }
     }
+
+    @Test
+    @DisplayName("BR-23 (REC-113): the end window's 'took' leaves out the time the agent waited for you, and names the recording's length")
+    void tookLeavesOutYourTime() {
+        List<String> problems = new ArrayList<>();
+        // Answer at 17:25:10, the debugger's event at 17:30, your reply at 17:40:10: 15 minutes were yours.
+        ActivityStore.Investigation inv = with(List.of(
+                messageStep(true, "Found it.", "INFO", "answer, waiting for you", "2026-11-30T17:25:10Z"),
+                observed("Program ended: App", "Exit code 0", "2026-11-30T17:30:00Z"),
+                messageStep(false, "Thanks.", "INFO", "your reply", "2026-11-30T17:40:10Z")), false);
+        Page live = liveView(problems, inv);
+        try {
+            assertEquals(900000.0, ((Number) live.evaluate("() => waitedForYou()")).doubleValue(), "17:25:10 to 17:40:10");
+            live.evaluate("() => { D.outcome='FINISHED'; D.finish=D.steps[D.steps.length-1].end+5000; endNotice(); }");
+            String card = (String) live.evaluate("() => document.getElementById('endn').innerText");
+            assertTrue(card.contains("recording 17 min"), card);
+            assertTrue(card.contains("2 min"), "17 min 10 s of recording, 15 min of it yours: " + card);
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
+
+    @Test
+    @DisplayName("BR-24 (REC-114): PowerShell is a command like Bash; the agent's other own tools (Read, ...) are work outside the debugger, not MCP messages in the call log")
+    void agentOwnToolsAreNotMcpMessages() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        ActivityStore.Step read = new ActivityStore.Step("OTHER", "Read OrderService.java", "OK",
+                List.of("Arguments:", "  file_path: OrderService.java", ReportFormat.TECHNICAL_DETAILS, "Tool: Read",
+                        "Agent: Claude Code", "Source: agent hook, reported by the agent"), 0,
+                now.minusSeconds(70).toString(), now.minusSeconds(69).toString());
+        ActivityStore.Step poll = new ActivityStore.Step("OTHER", "PowerShell: Invoke-WebRequest http://localhost:8081/api/demo/ready", "RUNNING",
+                List.of(ReportFormat.TECHNICAL_DETAILS, "Tool: PowerShell", "Agent: Claude Code", "Source: agent hook, reported by the agent"),
+                -1, now.minusSeconds(40).toString(), null);
+        Page live = liveView(problems, with(List.of(read, poll), false));
+        try {
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.querySelector('.nowbar .chip').innerText.includes('SHELL')"),
+                    "a PowerShell command is a running command, like Bash");
+            String bar = (String) live.evaluate("() => document.querySelector('.nowbar').innerText");
+            assertTrue(bar.contains("Invoke-WebRequest http://localhost:8081/api/demo/ready") && !bar.contains("PowerShell: Invoke"), bar);
+            String log = (String) live.evaluate("() => document.getElementById('p1log').innerText");
+            assertFalse(log.contains("PowerShell") || log.contains("Read OrderService.java") || log.contains("file_path"),
+                    "neither is an MCP message: " + log);
+            assertEquals(Boolean.FALSE, live.evaluate("() => document.getElementById('n-mcp').classList.contains('busy')"));
+            assertEquals(Boolean.TRUE, live.evaluate("() => isLocal(D.steps.filter(function(s){return s.tool==='Read';})[0])"));
+            assertEquals(Boolean.FALSE, live.evaluate("() => isLocal(D.steps.filter(function(s){return s.tool==='xdebug_set_breakpoint';})[0])"),
+                    "IntelliJ's tools stay MCP messages");
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            live.close();
+        }
+    }
 }

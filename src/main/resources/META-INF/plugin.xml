@@ -54,6 +54,9 @@
         <notificationGroup id="Agent Debug Recorder" displayType="BALLOON" key="notification.group.recorder"/>
         <registryKey key="agent.debug.recorder.capture.hooks" defaultValue="false" restartRequired="false"
                      description="Agent Debug Recorder: keep every Claude Code hook event in debug-reports/capture (for diagnosis; local paths removed)."/>
+        <!-- TEMPORARY spike for the "Code changes" feature (changes/CodeChangeProbe); removed before merging -->
+        <registryKey key="agent.debug.recorder.probe.code.changes" defaultValue="false" restartRequired="false"
+                     description="Agent Debug Recorder: TEMPORARY spike. Write debug-reports/probe/code-changes-*.txt (files changed during a recording, before and after) at each answer of the agent."/>
         <registryKey key="agent.debug.recorder.receiver.enabled" defaultValue="true" restartRequired="true"
                      description="Agent Debug Recorder: listen on 127.0.0.1 for Claude Code hook events. Off: only IntelliJ's own debugger events are recorded."/>
     </extensions>

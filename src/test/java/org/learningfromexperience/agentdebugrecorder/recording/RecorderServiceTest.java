@@ -115,6 +115,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertEquals(1, reports().size());
         assertTrue(Files.readString(reports().get(0)).contains("\"outcome\":\"FINISHED\""));
         assertFalse("capture is off by default", Files.exists(folder.resolve("capture")));
+        assertFalse("the code changes probe is off by default", Files.exists(folder.resolve("probe")));
     }
 
     /** R-02: Test B of 1 Dec 2026, replayed: Claude's answer, the calls in order, error text and effort. */
