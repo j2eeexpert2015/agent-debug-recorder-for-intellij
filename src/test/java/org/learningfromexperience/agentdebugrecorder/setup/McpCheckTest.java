@@ -37,7 +37,7 @@ class McpCheckTest {
     void lineAndVerdict() {
         SetupCheck.Row ok = McpCheck.row(new McpCheck.Found(McpCheck.State.CONNECTED, ""), "idea");
         assertEquals(SetupCheck.Level.OK, ok.level());
-        assertEquals("Claude Code reaches IntelliJ IDEA's MCP server \"idea\"", ok.text());
+        assertEquals("A new Claude Code session connects to IntelliJ IDEA's MCP server \"idea\"", ok.text(), "REC-184: says what was tested");
         SetupCheck.Row bad = McpCheck.row(new McpCheck.Found(McpCheck.State.FAILED, "ECONNREFUSED"), "idea");
         assertEquals(SetupCheck.Level.BAD, bad.level());
         assertTrue(bad.text().startsWith("Claude Code can't reach IntelliJ IDEA's MCP server \"idea\" (ECONNREFUSED): the agent gets none"));
@@ -57,6 +57,7 @@ class McpCheckTest {
         assertTrue(!r.update(), "Set Up can't fix it, so no Update button");
         SetupCheck.Result good = SetupCheck.evaluate(ClaudeHookSettings.State.CONFIGURED, 64512, false, SetupCheck.Skill.CURRENT,
                 GitExclude.Exclude.ALREADY_LISTED, GitExclude.Tracked.NOT_TRACKED, now, now, ok);
-        assertEquals("Agent recording is set up for this project: nothing to do", good.verdict());
+        assertEquals("Agent recording is set up for this project: nothing to do. Start Claude Code after IntelliJ IDEA has finished loading the project",
+                good.verdict(), "REC-184");
     }
 }

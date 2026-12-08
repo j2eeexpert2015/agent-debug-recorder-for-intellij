@@ -169,14 +169,14 @@ class DebugSkillTest {
         // projectPath on every call, a real start target, router arguments, tool names from IntelliJ's own list
         assertTrue(skill.contains("If you need to send requests to the program, find the address it listens on (host and port)"));
         assertTrue(skill.contains("carry on: do not stop to ask"));
-        assertTrue(skill.contains("Pass `projectPath` (the project's folder) with every call to IntelliJ's tools"));
+        assertTrue(skill.contains("Pass `projectPath` (the project's folder) with this first call and with every call after it"));
         // fix6c: general wording (any program, not only the demo's web shop)
         assertTrue(skill.contains("If the user names none, check the program's\n   console for its own \"started\" line"));
         assertTrue(skill.contains("If nothing in the project matches the description, say what you looked for and stop."));
         assertTrue(skill.contains("Start the program or test in debug mode"));
         assertFalse(skill.contains("Ravi"), "no example from the demo project in the skill");
-        assertTrue(skill.contains("In router mode, give the arguments as\n  `--name value`."));
-        assertTrue(skill.contains("take the right one from the list in its error message"));
+        assertTrue(skill.contains("In router mode give each argument as `--name value`"));
+        assertTrue(skill.contains("or take the right name from the list in it; do not guess another name"));
     }
 
     @Test
@@ -188,7 +188,7 @@ class DebugSkillTest {
         assertTrue(skill.indexOf("## When you are asked to fix the bug") < done && done < skill.indexOf("## Your final answer"),
                 "after the fix rule, before the final answer");
         assertTrue(skill.contains("Clean up after yourself, unless the user asks you to keep things:"));
-        assertTrue(skill.contains("- stop the program or debug session you started;"));
+        assertTrue(skill.contains("- check the debugger status once more and stop any debug session you started"));
         assertTrue(skill.contains("- remove the breakpoints and logpoints you added."));
         assertTrue(skill.contains("breakpoints and logpoints the user had set, and a program the user\nstarted"));
         // S2: the fix's key expression checked at the pause, or said not checked
@@ -278,6 +278,22 @@ class DebugSkillTest {
     }
 
     @Test
+    @DisplayName("U-91 (REC-182): the tool names and arguments of IntelliJ IDEA 2026.3: breakpoints as lists, exception breakpoints, both prefixes, lists as JSON text in router mode")
+    void toolNames() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        assertTrue(skill.contains("xdebug_* and jvm_debug_*"), "the description names both prefixes");
+        assertTrue(skill.contains("The debugger tools start with `xdebug_` or `jvm_debug_`."));
+        assertTrue(skill.contains("`xdebug_set_breakpoints` with `breakpoints`, a list such as"));
+        assertTrue(skill.contains("`xdebug_remove_breakpoints` and `breakpoints`, a list such as\n  `[{\"breakpointId\": \"bp#6\"}]`"));
+        assertTrue(skill.contains("`jvm_debug_set_exception_breakpoint` with `exceptionClass`, `notifyCaught` and\n  `notifyUncaught`"));
+        assertTrue(skill.contains("--breakpoints '[{"));
+        assertFalse(skill.contains("`xdebug_set_breakpoint` "), "the singular name IntelliJ 2026.3 refuses");
+        assertFalse(skill.contains("`xdebug_remove_breakpoint` "));
+        int names = skill.indexOf("## Tool names and arguments");
+        assertTrue(names > 0 && names < skill.indexOf("## Starting a debug session"));
+    }
+
+    @Test
     @DisplayName("U-83 (REC-161): after the change, the regression test once and the whole suite once; a test the change does not touch that fails only in the suite is named and not investigated further")
     void fewerTestRuns() {
         String skill = DebugSkill.render(5, 5, false, "idea");
@@ -299,7 +315,7 @@ class DebugSkillTest {
         int args = skill.indexOf("## Tool names and arguments");
         assertTrue(args > 0 && args < skill.indexOf("## Starting a debug session"), "before the first call");
         assertTrue(skill.contains("`xdebug_start_debugger_session` with `configurationName`, or with `filePath` and `line`"));
-        assertTrue(skill.contains("`xdebug_set_breakpoint` with `filePath` and `line`"));
+        assertTrue(skill.contains("`xdebug_set_breakpoints` with `breakpoints`"), "REC-182: the list form of IntelliJ IDEA 2026.3");
         assertTrue(skill.contains("`xdebug_control_session` with `sessionId` and `action`"));
         assertTrue(skill.contains("If IntelliJ refuses a call, read its error message"), "a renamed argument is corrected, not guessed");
         assertTrue(skill.contains("## Resuming and stepping"));
@@ -354,5 +370,42 @@ class DebugSkillTest {
         assertTrue(skill.contains("list the breakpoints and remove the ones you added by the id IntelliJ IDEA gives"));
         assertTrue(skill.contains("do not wait for its\nanswer in a loop without checking the debugger status"));
         assertFalse(skill.contains("ShopFlow"), "the skill stays generic");
+    }
+
+    @Test
+    @DisplayName("U-93 (REC-194): projectPath from the very first call; the user's breakpoints left alone while debugging; a late session stopped at the end; no second wait after a build or launch timeout; each rule said once")
+    void part5Rules() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        // the 8 Dec runs: every refusal was the first status check without projectPath
+        assertTrue(skill.contains("for example\n`xdebug_get_debugger_status` with `projectPath`."), "the example the agent copies first");
+        int first = skill.indexOf("Pass `projectPath` (the project's folder) with this first call");
+        assertTrue(first > 0 && first < skill.indexOf("## Tool names and arguments"), "said before the first call");
+        assertEquals(1, count(skill, "Pass `projectPath`"), "said once");
+        assertEquals(1, count(skill, "`--name value`"), "said once");
+        // a logpoint of the user's overwritten mid-run
+        int step5 = skill.indexOf("5. Put your breakpoints or logpoints where the wrong thing happens");
+        int own = skill.indexOf("Do not change or remove a breakpoint or\n   logpoint you did not set.");
+        assertTrue(step5 > 0 && own > step5 && own < skill.indexOf("## When you are asked to fix the bug"), "while debugging, not only at cleanup");
+        // failed-order: a session that started late was left running
+        assertTrue(skill.contains("including one that started after you\n  stopped waiting for it"));
+        // a 12-minute build_project
+        int build = skill.indexOf("If IntelliJ's build or a new launch times out, do not wait for it again");
+        assertTrue(build > skill.indexOf("After changing code, build the project in IntelliJ IDEA"));
+        assertFalse(skill.contains("build_project"), "still no tool name for the build");
+    }
+
+    @Test
+    @DisplayName("U-94 (REC-200): a fix is checked with requests to a program started normally, not in debug mode, unless a pause is needed there")
+    void checkFixWithoutDebugger() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int at = skill.indexOf("To check the change with requests, start the program normally, not in debug mode, unless you need a pause there");
+        assertTrue(at > skill.indexOf("## When you are asked to fix the bug") && at < skill.indexOf("## When you are done"), "in the fix rule");
+        assertTrue(skill.contains("any\nbreakpoint, yours or the user's, holds a request until you resume."));
+    }
+
+    private static int count(String text, String part) {
+        int n = 0;
+        for (int at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) n++;
+        return n;
     }
 }

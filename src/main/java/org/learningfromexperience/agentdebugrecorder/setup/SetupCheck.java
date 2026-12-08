@@ -88,9 +88,22 @@ public final class SetupCheck {
                                            @NotNull Skill skill, @NotNull GitExclude.Exclude exclude,
                                            @NotNull GitExclude.Tracked tracked, @Nullable Instant lastHook,
                                            @NotNull Instant now, @Nullable Row mcp, @Nullable Row lean) {
+        return evaluate(hooks, port, portChanged, skill, exclude, tracked, lastHook, now, mcp, lean, null);
+    }
+
+    /**
+     * The check with IntelliJ's debugger skill (REC-183) as one more information line after the agent context's.
+     *
+     * @param ij the line for IntelliJ's debugger skill, or null when it was not checked
+     */
+    public static @NotNull Result evaluate(@NotNull ClaudeHookSettings.State hooks, int port, boolean portChanged,
+                                           @NotNull Skill skill, @NotNull GitExclude.Exclude exclude,
+                                           @NotNull GitExclude.Tracked tracked, @Nullable Instant lastHook,
+                                           @NotNull Instant now, @Nullable Row mcp, @Nullable Row lean, @Nullable Row ij) {
         List<Row> rows = new ArrayList<>();
         if (mcp != null) rows.add(mcp);
         if (lean != null) rows.add(lean);
+        if (ij != null) rows.add(ij);
         rows.add(switch (hooks) {
             case CONFIGURED -> new Row(Level.OK, "Hooks", "Set up for this IntelliJ (port " + port + "), with every event the recorder uses");
             case NEEDS_UPDATE -> new Row(Level.BAD, "Hooks", portChanged
@@ -141,7 +154,11 @@ public final class SetupCheck {
         }
         if (warn) return new Result(Level.WARN, skill == Skill.OLDER ? "The debugging skill is out of date: Update to get the current one"
                 : "Recording works; something can be updated", rows, update);
-        return new Result(Level.OK, "Agent recording is set up for this project: nothing to do", rows, false);
+        // REC-184: the MCP check ran its own new Claude Code session; a session started while IntelliJ IDEA was still
+        // loading the project may not have reached it
+        return new Result(Level.OK, "Agent recording is set up for this project: nothing to do"
+                + (mcp != null && mcp.level() == Level.OK ? ". Start Claude Code after IntelliJ IDEA has finished loading the project" : ""),
+                rows, false);
     }
 
     static @NotNull String ago(@NotNull Duration d) {

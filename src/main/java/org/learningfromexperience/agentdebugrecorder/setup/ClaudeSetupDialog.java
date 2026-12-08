@@ -97,6 +97,11 @@ final class ClaudeSetupDialog extends DialogWrapper {
         JBCheckBox ours = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.lean.ours", LeanContext.OURS), true);
         ours.setEnabled(false);
         leanPanel.add(ours);
+        if (preview.ij()) {   // REC-183: IntelliJ's debugger skill is never turned off either
+            JBCheckBox ij = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.lean.ours", LeanContext.IJ), true);
+            ij.setEnabled(false);
+            leanPanel.add(ij);
+        }
         String group = null;
         for (LeanContext.Skill skill : preview.skills()) {
             if (!skill.where().equals(group)) {   // fix21-2: grouped as in the mockup (yours, claude.ai, this project)

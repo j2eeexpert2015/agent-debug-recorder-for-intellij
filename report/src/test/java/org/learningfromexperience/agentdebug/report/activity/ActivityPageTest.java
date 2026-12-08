@@ -142,6 +142,20 @@ class ActivityPageTest {
                 ActivityPage.statusLine(closed.current()));
     }
 
+    @Test @DisplayName("AP-U16 (REC-186): no launch, but a debug session that was already running: the title names that session, not \"session\"")
+    void apU16() {
+        ActivityStore store = started("Why?");
+        step(store, "stepRecorded", "STOP", "OK", "Paused at PricingService.priceFor:29", List.of("Session: ShopFlow", "Source: IntelliJ IDEA debugger"));
+        assertEquals("Debugging ShopFlow", ActivityPage.title(store.current()));
+        ActivityStore none = started("Why?");
+        step(none, "stepRecorded", "BREAKPOINT", "OK", "Set breakpoint Order.java:31", List.of("Tool: xdebug_set_breakpoints"));
+        assertEquals("Debugging session", ActivityPage.title(none.current()), "no session at all: the report stays Investigation");
+        ActivityStore launched = started("Why?");
+        step(launched, "stepRecorded", "LAUNCH", "OK", "Debug session started: Discount batch", List.of("Session: Discount batch"));
+        step(launched, "stepRecorded", "STOP", "OK", "Paused at A.b:1", List.of("Session: Other"));
+        assertEquals("Debugging Discount batch", ActivityPage.title(launched.current()), "a launch comes first");
+    }
+
     @Test @DisplayName("AP-U3 header: short title from the launch, request cut to a preview that expands, local start time")
     void apU3() {
         String longRequest = "x".repeat(ActivityPage.REQUEST_PREVIEW + 50);

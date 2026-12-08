@@ -33,3 +33,71 @@ body.still .stage .nd::before{animation:none!important;opacity:.8}
 /* The tab row wraps to a second line instead of scrolling sideways (with Inter it no longer fit at about 880 px and a
    scroll bar appeared, Ayan 2 Dec 12:57). */
 #avbar .avtabs{flex-wrap:wrap;overflow:visible}
+/* 0.5.1 (Ayan, 8 Dec 23:04-23:50, mockups r5-overview-not-first, r3-r6-r10-r11-overview-top, r4-breakpoints-before-prompt):
+   REC-189 the agent's and the run's details at the top of the Overview; REC-188/REC-190 the notes under them;
+   REC-192 the result as one line (dark: a filled box with white text, as before; light: colour on the mark and words). */
+.ovtop{margin:4px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.ovtop .ovln{margin:2px 0;font-size:13px;color:var(--text)}
+.ovtop .ovlab{display:inline-block;min-width:64px;font-weight:700;letter-spacing:.04em;font-size:11px;text-transform:uppercase;color:var(--muted)}
+.ovtop .ovtg{font-size:10px;border:1px solid var(--line2);border-radius:4px;padding:0 4px;margin-left:6px;color:var(--muted)}
+.ovtop .ovnote{margin-top:6px;font-size:13px;color:#d97706}
+body.light .ovtop .ovnote{color:#b45309}
+.ovtop .cvtiles{margin-top:8px}
+.ovtop .ovps{margin:6px 0 0;padding-left:18px;font-size:12px}
+.r4t{display:inline-block;margin-left:8px;padding:0 6px;border-radius:4px;background:#2563eb;color:#fff;font-size:11px;font-weight:700;vertical-align:1px}
+/* REC-190 callout, option A (blue, information; Ayan 9 Dec 01:34) */
+.r4c{margin:8px 0 2px;border:1px solid color-mix(in srgb,#3b82f6 45%,transparent);border-left:4px solid #3b82f6;border-radius:8px;padding:8px 12px;background:color-mix(in srgb,#3b82f6 10%,transparent)}
+.r4c .r4h{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--text);font-size:13.5px}
+.r4c .r4i{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border-radius:50%;background:#3b82f6;color:#fff;font-size:12px;font-weight:800}
+.r4c ul{margin:6px 0 4px 26px;padding:0;font-size:13px;color:var(--text)}.r4c li{margin:2px 0}
+.r4c code{font-family:var(--mono,monospace);font-size:12.5px;background:color-mix(in srgb,var(--text) 8%,transparent);padding:0 4px;border-radius:4px}
+.r4c .r4m{color:var(--muted);font-size:12px}
+.r4c .r4n{font-weight:700;color:#60a5fa}body.light .r4c .r4n{color:#1d4ed8}
+.r4c .r4tip{margin-left:26px;font-size:12px;color:var(--muted)}
+.cvres.r11{display:block;background:var(--rc);padding:8px 14px}
+.cvres.r11 .r11m,.cvres.r11 b{font-size:15px}
+.cvres.r11 .r11s{font-size:13px;opacity:.9}
+.cvres.r11 a{color:inherit;text-decoration:underline}
+body.light .cvres.r11{background:transparent;border:1px solid var(--line);color:var(--text)}
+body.light .cvres.r11 .r11m,body.light .cvres.r11 b{color:var(--rc)}
+body.light .cvres.r11 .r11s{color:var(--muted);opacity:1}
+body.light .cvres.r11 a{color:#2563eb;text-decoration:none}
+/* REC-193: "Checked while paused here", each result right after its expression */
+.tlchk .r12h{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:2px 0 2px}
+.tlchk td.r12{white-space:normal}
+.tlchk .r12x{white-space:pre-wrap;overflow-wrap:anywhere}
+.tlchk .r12a{color:var(--muted);margin:0 2px}
+.tlchk .r12v{font-weight:700;color:#4ade80}
+body.light .tlchk .r12v{color:#15803d}
+.tlchk .r12t{color:var(--muted);font-family:var(--sans,inherit);font-size:12px}
+table.c .tlchk td.cx.r12,#tcb table.c .tlchk td.cx.r12{width:100%!important}
+/* REC-195, REC-196: variables when it paused; the agent's other reads at a pause */
+.tlv{margin:6px 0 2px;border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12.5px}
+.tlv .tlvh{color:var(--muted);margin-bottom:3px}.tlv .tlvw{font-size:12px}
+details.tlv summary{cursor:pointer;color:var(--muted)}
+.tlvr{padding:3px 0;border-top:1px solid var(--line);line-height:1.5;font-size:12.5px}
+.tlvn,.tlvv{font-family:var(--mono,monospace);font-size:12.5px}.tlvv{overflow-wrap:anywhere}
+.tlvr .r12a{color:var(--muted);margin:0 2px}.tlvy{color:var(--muted);font-size:12px}
+.tlrd{margin-top:6px}.tlrd .rdn{margin-left:6px;font-size:12px}
+.tlrd .rdbad{color:#f87171}body.light .tlrd .rdbad{color:#b91c1c}
+details.rdd summary{cursor:pointer}details.rdd .rdv{padding-left:18px}details.rdd .rdv .tlvr{border-top:none;padding:1px 0}
+/* REC-198: the Timeline's filter and search */
+.tlf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 2px 8px;font-size:12.5px}
+#dbg.folded #tlf{display:none}
+.tlf .tlfl{color:var(--muted);margin-right:2px}
+.tlf #tlfc{display:contents}
+.tlf .tlfc{font:inherit;cursor:pointer;border:1px solid var(--akc,var(--line));color:var(--akt,var(--akc,var(--text)));background:transparent;border-radius:12px;padding:1px 9px}
+.tlf .tlfc .tlfn{opacity:.7;margin-left:3px}
+.tlf .tlfc.on{background:var(--akc);color:#111;font-weight:600}body.light .tlf .tlfc.on{color:#fff}
+.tlf .tlfs{margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--muted)}
+.tlf .tlfs input{font:inherit;width:190px;padding:2px 7px;border-radius:5px;border:1px solid var(--line);background:transparent;color:var(--text)}
+.tlf #tlfr{display:flex;align-items:center;gap:6px}.tlf .tlfk{color:var(--muted)}
+.tlf .tlfx{font:inherit;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:5px;padding:1px 8px}
+div.tlfg{font-size:12px;color:var(--muted);padding:10px 8px 3px;font-weight:600}div.tlfg .m{font-family:var(--mono,monospace)}
+.tlfe{color:var(--muted);padding:10px}
+/* REC-199: values under each pause in the Runtime sequence */
+.map .rsv text{font:500 10.5px var(--mono,monospace);white-space:pre}
+.map .rsv rect{fill:var(--panel);opacity:.92}
+.map .rsv.chk text{fill:#4ade80}body.light .map .rsv.chk text{fill:#15803d}
+.map .rsv.var text{fill:var(--muted);font-style:italic}.map .rsv .more{fill:var(--muted);font-style:normal}
+.leg .rsl{font-family:var(--mono,monospace)}.leg .rsl.chk{color:#4ade80}body.light .leg .rsl.chk{color:#15803d}.leg .rsl.var{color:var(--muted);font-style:italic}

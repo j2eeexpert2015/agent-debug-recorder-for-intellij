@@ -537,4 +537,50 @@ class StepsTest {
         assertEquals("Load skill intellij-debugging", Steps.toolTitle(ToolName.of("Skill"), Map.of("skill", "intellij-debugging")));
         assertEquals("Load a skill", Steps.toolTitle(ToolName.of("Skill"), Map.of()));
     }
+
+    @Test
+    @DisplayName("U-92 (REC-185): IntelliJ IDEA 2026.3's breakpoint tools: lists of breakpoints (also as JSON text in router mode), exception breakpoints; their kind is BREAKPOINT")
+    void listBreakpointTools() {
+        ToolName set = ToolName.of("mcp__idea__xdebug_set_breakpoints");
+        assertEquals("Set breakpoint LoyaltyPointsCalculator.java:24", Steps.toolTitle(set, Map.of("projectPath", "C:/p",
+                "breakpoints", List.of(Map.of("filePath", "C:/p/shopflow/src/main/java/LoyaltyPointsCalculator.java", "line", 24.0)))));
+        assertEquals("Set breakpoint DiscountCalculator.java:15 if customer.customerId().equals(\"CUST-0427\")",
+                Steps.toolTitle(set, Map.of("breakpoints", List.of(Map.of("filePath", "src/DiscountCalculator.java", "line", 15.0,
+                        "condition", "customer.customerId().equals(\"CUST-0427\")")))));
+        assertEquals("Set 2 breakpoints: A.java:3, B.java:7", Steps.toolTitle(set,
+                Map.of("breakpoints", "[{\"filePath\":\"src/A.java\",\"line\":3},{\"filePath\":\"src/B.java\",\"line\":7}]")), "router mode: JSON text");
+        assertEquals("Set breakpoint Order.java:31", Steps.toolTitle(set, Map.of("filePath", "src/Order.java", "line", 31.0)),
+                "the refused form, with filePath and line at the top");
+        ToolName remove = ToolName.of("mcp__idea__xdebug_remove_breakpoints");
+        assertEquals("Remove breakpoints bp#6, bp#7", Steps.toolTitle(remove, Map.of("breakpoints",
+                List.of(Map.of("breakpointId", "bp#6", "owner", "agent"), Map.of("breakpointId", "bp#7", "owner", "agent")))));
+        assertEquals("Remove breakpoint bp#9", Steps.toolTitle(remove, Map.of("breakpointIds", List.of("bp#9"))));
+        assertEquals("Set exception breakpoint DateTimeParseException (caught)", Steps.toolTitle(
+                ToolName.of("mcp__idea__jvm_debug_set_exception_breakpoint"), Map.of("exceptionClass", "java.time.format.DateTimeParseException",
+                        "notifyCaught", true, "notifyUncaught", false)));
+        assertEquals("List exception breakpoints", Steps.toolTitle(ToolName.of("mcp__idea__jvm_debug_list_exception_breakpoints"), Map.of()));
+        for (String tool : List.of("xdebug_set_breakpoints", "xdebug_remove_breakpoints", "jvm_debug_set_exception_breakpoint",
+                "jvm_debug_list_exception_breakpoints", "jvm_debug_remove_exception_breakpoint"))
+            assertEquals(StepKind.BREAKPOINT, Steps.kind(tool, Map.of()), tool);
+    }
+
+    @Test
+    @DisplayName("U-95 (REC-201): a logpoint's output in a debugger result is kept whole, one line per output with the place it came from, not one JSON line cut at 300 characters; an empty list stays as it was")
+    void logpointOutputKept() {
+        StringBuilder outputs = new StringBuilder();
+        String[] products = {"P-SPEAKER", "P-MOUSE", "P-WEBCAM", "P-BACKPACK", "P-KEYBOARD", "P-WATCH", "P-HUB", "P-HEADPHONES"};
+        for (String p : products) {
+            if (outputs.length() > 0) outputs.append(',');
+            outputs.append("{\"type\":\"TRACEPOINT_OUTPUT\",\"sessionId\":\"ShopFlow\",\"message\":\"Breakpoint reached at ")
+                    .append("org.learningfromexperience.shopflow.pricing.PricingService.priceFor(PricingService.java:31)\\nPRICE COMPUTED key=PriceKey[")
+                    .append(p).append(", EAST] list=2999.00\"}");
+        }
+        List<String> lines = Steps.resultLines("{\"status\":\"running\",\"breakpointErrorsTail\":[],\"tracepointOutputsTail\":[" + outputs + "]}");
+        assertEquals("  breakpointErrorsTail: []", lines.get(2), "an empty list as before");
+        assertEquals("  logpoint output (8):", lines.get(3));
+        assertEquals("    PricingService.java:31 \u00b7 PRICE COMPUTED key=PriceKey[P-SPEAKER, EAST] list=2999.00", lines.get(4));
+        assertEquals("    PricingService.java:31 \u00b7 PRICE COMPUTED key=PriceKey[P-HEADPHONES, EAST] list=2999.00", lines.get(11));
+        assertEquals(12, lines.size(), "all eight, nothing cut");
+        assertEquals(List.of("plain text"), Steps.logpointOutput(List.of("plain text")), "a message without the place: as it is");
+    }
 }

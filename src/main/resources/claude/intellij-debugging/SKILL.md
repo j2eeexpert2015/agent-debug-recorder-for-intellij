@@ -1,27 +1,38 @@
 ---
 name: intellij-debugging
-description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, never to start a second one, how long to wait for the program to be ready, how to reproduce a problem the user describes in words, and how to write the final answer so a developer sees what happened and the fix can be applied and checked.
+description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_* and jvm_debug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, never to start a second one, how long to wait for the program to be ready, how to reproduce a problem the user describes in words, and how to write the final answer so a developer sees what happened and the fix can be applied and checked.
 ---
 
 # Debugging with IntelliJ IDEA's debugger tools
 
-The tools are named below as IntelliJ IDEA lists them directly (`mcp__{{SERVER}}__xdebug_...`). In IntelliJ's router
-mode they are not listed: call each one through `mcp__{{SERVER}}__execute_tool`, with the tool name and its parameters
-as the command, for example `xdebug_get_debugger_status`. The rules below are the same in both modes.
+The debugger tools start with `xdebug_` or `jvm_debug_`. They are named below as IntelliJ IDEA lists them directly
+(`mcp__{{SERVER}}__xdebug_...`). In IntelliJ's router mode they are not listed: call each one through
+`mcp__{{SERVER}}__execute_tool`, with the tool name and its parameters as the command, for example
+`xdebug_get_debugger_status` with `projectPath`. The rules below are the same in both modes.
 
 Check this first. If neither the `xdebug_` tools nor `mcp__{{SERVER}}__execute_tool` are available, or your first call
 to them cannot reach IntelliJ IDEA, say at once that IntelliJ IDEA's MCP server is not reachable (IntelliJ IDEA must be
 open on this project with its MCP server on) and stop: do not debug, change or check the code in another way.
+Pass `projectPath` (the project's folder) with this first call and with every call after it: without it IntelliJ
+refuses the call when it cannot tell which project you mean.
 
 ## Tool names and arguments
 
-In router mode IntelliJ does not list the arguments of its tools. If IntelliJ's own `ij-debugger` skill is installed,
-take the commands and arguments from it. These are the ones used most:
+In router mode IntelliJ does not list its tools or their arguments. If IntelliJ's own `ij-debugger` skill is
+installed, take the commands and arguments from it. These are the ones used most (IntelliJ IDEA 2026.3):
 - Start debugging: `xdebug_start_debugger_session` with `configurationName`, or with `filePath` and `line`.
-- Set a breakpoint: `xdebug_set_breakpoint` with `filePath` and `line`; remove it with `xdebug_remove_breakpoint`.
+- Line breakpoints: `xdebug_set_breakpoints` with `breakpoints`, a list such as
+  `[{"filePath": "src/main/java/com/example/Order.java", "line": 31}]`; add `"condition": "..."` to an entry for a
+  conditional breakpoint. Remove your own with `xdebug_remove_breakpoints` and `breakpoints`, a list such as
+  `[{"breakpointId": "bp#6"}]`, with the ids IntelliJ gave when it set them.
+- Exception breakpoint: `jvm_debug_set_exception_breakpoint` with `exceptionClass`, `notifyCaught` and
+  `notifyUncaught`.
 - Resume, step, pause or stop: `xdebug_control_session` with `sessionId` and `action`.
-In router mode give each argument as `--name value`. If IntelliJ refuses a call, read its error message: it names the
-tool or the arguments it expects. Correct the call from it; do not guess another name.
+- Read: `xdebug_get_debugger_status`, and `xdebug_evaluate_expression` with `sessionId` and `expression`.
+In router mode give each argument as `--name value`, and a list as JSON text in
+single quotes, for example `--breakpoints '[{"filePath": "src/main/java/com/example/Order.java", "line": 31}]'`.
+If IntelliJ refuses a call, read its error message: it names the tool or the arguments it expects. Correct the call from
+it, or take the right name from the list in it; do not guess another name.
 
 ## Starting a debug session
 
@@ -30,12 +41,8 @@ tool or the arguments it expects. Correct the call from it; do not guess another
   may first finish loading or indexing the project. This can take minutes.
 - The call can end with a timeout, often after about 60 seconds, while IntelliJ is still building or starting the
   program. A timeout does not mean the launch failed: IntelliJ carries on.
-- Pass `projectPath` (the project's folder) with every call to IntelliJ's tools: without it IntelliJ can refuse the
-  call when it cannot tell which project you mean.
 - Start either with the exact name of a run configuration that exists (list them first), or with the file and line of
-  what to run: the program's main class, or the test class or method. In router mode, give the arguments as
-  `--name value`.
-- If IntelliJ refuses a tool name, take the right one from the list in its error message; do not guess another name.
+  what to run: the program's main class, or the test class or method.
 
 ## After a timeout, or a result without a running session
 
@@ -93,7 +100,9 @@ without naming endpoints, test classes or data.
 4. Say exactly what you sent or ran. If the description fits more than one way, use the one closest to the user's
    words and say which you chose, and carry on: do not stop to ask.
 5. Put your breakpoints or logpoints where the wrong thing happens, whichever suits the problem, so that you can read
-   the value that proves the cause at that moment, not only before or after it.
+   the value that proves the cause at that moment, not only before or after it. Do not change or remove a breakpoint or
+   logpoint you did not set. If you need something else on that line, add your own on the line next to it, or tell the
+   user.
 
 ## When you are asked to fix the bug
 
@@ -109,7 +118,11 @@ Change the code under test, not the failing test, unless the user asks you to ch
 from `## Test` to the project, next to the existing tests.
 
 After changing code, build the project in IntelliJ IDEA before you run anything again; otherwise the old classes run.
+If IntelliJ's build or a new launch times out, do not wait for it again: run the test with the project's build tool as
+described below.
 A program you started before the change still runs the old code: restart it before you send requests again.
+To check the change with requests, start the program normally, not in debug mode, unless you need a pause there: any
+breakpoint, yours or the user's, holds a request until you resume.
 An edit can move a breakpoint to another line, so removing it by its old line can remove nothing. Before you run the
 program again to check the change, list the breakpoints and remove the ones you added by the id IntelliJ IDEA gives,
 unless you want it to pause there: a request that reaches a breakpoint waits until you resume, so do not wait for its
@@ -147,7 +160,8 @@ investigate it further unless the user asks. If it fails on its own too, find ou
 
 Clean up after yourself, unless the user asks you to keep things:
 
-- stop the program or debug session you started;
+- check the debugger status once more and stop any debug session you started, including one that started after you
+  stopped waiting for it, and the program you started;
 - remove the breakpoints and logpoints you added.
 
 Leave what was there before you started as it is: breakpoints and logpoints the user had set, and a program the user

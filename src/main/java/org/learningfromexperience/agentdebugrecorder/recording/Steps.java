@@ -478,7 +478,10 @@ public final class Steps {
     public static @NotNull StepKind kind(@NotNull String tool, @NotNull Map<String, Object> input) {
         String action = String.valueOf(input.getOrDefault("action", "")).toUpperCase(Locale.ROOT);
         return switch (tool) {
-            case "xdebug_set_breakpoint", "xdebug_remove_breakpoint", "xdebug_list_breakpoints" -> StepKind.BREAKPOINT;
+            // REC-185: IntelliJ IDEA 2026.3 sets and removes breakpoints as lists, and has jvm_debug_ tools
+            case "xdebug_set_breakpoint", "xdebug_remove_breakpoint", "xdebug_list_breakpoints",
+                 "xdebug_set_breakpoints", "xdebug_remove_breakpoints",
+                 "jvm_debug_set_exception_breakpoint", "jvm_debug_list_exception_breakpoints" -> StepKind.BREAKPOINT;
             case "xdebug_start_debugger_session" -> StepKind.LAUNCH;
             case "xdebug_control_session" -> action.startsWith("STEP") || action.equals("RESUME")
                     || action.startsWith("RUN_TO") || action.equals("FORCE_STEP_INTO") ? StepKind.STEP : StepKind.OTHER;
@@ -491,7 +494,7 @@ public final class Steps {
             case "get_run_configurations", "build_project", "read_file", "search_text", "search_in_files_by_text",
                  "find_files_by_name_keyword", "get_file_text_by_path", "list_directory_tree", "get_project_modules",
                  "get_file_problems", "execute_run_configuration", "execute_tool" -> StepKind.OTHER;
-            default -> tool.startsWith("xdebug_") ? kind(tool) : StepKind.OTHER;
+            default -> tool.startsWith("xdebug_") || tool.startsWith("jvm_debug_") ? kind(tool) : StepKind.OTHER;
         };
     }
 
@@ -579,6 +582,50 @@ public final class Steps {
                 yield "Remove breakpoint" + (at == null ? "s" : " " + at);
             }
             case "xdebug_list_breakpoints" -> "List breakpoints";
+            // REC-185: IntelliJ IDEA 2026.3's list forms (8 Dec 2026 runs): breakpoints=[{filePath, line, condition}],
+            // breakpoints=[{breakpointId}] or breakpointIds=[...]; in router mode the list arrives as JSON text
+            case "xdebug_set_breakpoints" -> {
+                List<Map<String, Object>> entries = entries(input.get("breakpoints"));
+                if (entries.isEmpty()) {   // the refused form with filePath and line at the top
+                    String condition = string(input.get("condition"), null);
+                    yield "Set breakpoint" + (where == null ? "" : " " + where)
+                            + (condition == null || condition.isBlank() ? "" : " if " + cut(condition, 60));
+                }
+                if (entries.size() == 1) {
+                    Map<String, Object> e = entries.get(0);
+                    String at = entryWhere(e);
+                    String condition = string(e.get("condition"), null);
+                    yield "Set breakpoint" + (at == null ? "" : " " + at)
+                            + (condition == null || condition.isBlank() ? "" : " if " + cut(condition, 60));
+                }
+                List<String> at = new ArrayList<>();
+                for (Map<String, Object> e : entries) {
+                    String w = entryWhere(e);
+                    if (w != null) at.add(w);
+                }
+                yield "Set " + entries.size() + " breakpoints" + (at.isEmpty() ? "" : ": " + cut(String.join(", ", at), 80));
+            }
+            case "xdebug_remove_breakpoints" -> {
+                List<String> ids = new ArrayList<>();
+                for (Map<String, Object> e : entries(input.get("breakpoints"))) {
+                    String id = string(e.get("breakpointId"), null);
+                    if (id != null) ids.add(id);
+                }
+                for (Object id : listOf(input.get("breakpointIds"))) {
+                    if (id != null) ids.add(String.valueOf(id));
+                }
+                yield ids.isEmpty() ? "Remove breakpoints"
+                        : "Remove breakpoint" + (ids.size() == 1 ? " " : "s ") + cut(String.join(", ", ids), 60);
+            }
+            case "jvm_debug_set_exception_breakpoint" -> {
+                String exception = string(input.get("exceptionClass"), null);
+                String simple = exception == null ? null : exception.substring(exception.lastIndexOf('.') + 1);
+                boolean caught = Boolean.parseBoolean(String.valueOf(input.get("notifyCaught")));
+                boolean uncaught = Boolean.parseBoolean(String.valueOf(input.get("notifyUncaught")));
+                String when = caught && uncaught ? " (caught and uncaught)" : caught ? " (caught)" : uncaught ? " (uncaught)" : "";
+                yield "Set exception breakpoint" + (simple == null || simple.isBlank() ? "" : " " + simple) + when;
+            }
+            case "jvm_debug_list_exception_breakpoints" -> "List exception breakpoints";
             case "xdebug_start_debugger_session" -> {
                 String config = string(input.get("configurationName"), null);
                 yield "Start debugging " + (config != null ? config : where != null ? where : "");
@@ -653,6 +700,30 @@ public final class Steps {
      * Where a breakpoint ID points, as "File.java:29": IntelliJ's line-breakpoint IDs end in the file URL and the line
      * counted from 0 ({@code line|file://C:/p/ConfirmationService.java|28}); null for any other ID.
      */
+    /** REC-185: a list argument, as a list or (router mode) as JSON text; maps only. */
+    static @NotNull List<Map<String, Object>> entries(@Nullable Object value) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object o : listOf(value)) {
+            if (o instanceof Map<?, ?>) out.add(org.learningfromexperience.agentdebug.report.format.Json.obj(o));
+        }
+        return out;
+    }
+
+    /** A list argument as a list: a list as it is, JSON text parsed, anything else empty. */
+    static @NotNull List<Object> listOf(@Nullable Object value) {
+        if (value instanceof List<?>) return org.learningfromexperience.agentdebug.report.format.Json.arr(value);
+        if (value instanceof String s && s.strip().startsWith("["))
+            return org.learningfromexperience.agentdebug.report.format.Json.arr(org.learningfromexperience.agentdebug.report.format.Json.parse(s));
+        return List.of();
+    }
+
+    /** "Order.java:31" from a list entry's filePath and line. */
+    private static @Nullable String entryWhere(@NotNull Map<String, Object> e) {
+        String file = baseName(string(e.get("filePath"), string(e.get("file_path"), null)));
+        String line = e.get("line") == null ? null : text(e.get("line"));
+        return file == null ? null : line == null ? file : file + ":" + line;
+    }
+
     static @Nullable String breakpointWhere(@Nullable String id) {
         if (id == null) return null;
         int last = id.lastIndexOf('|');
@@ -831,8 +902,23 @@ public final class Steps {
                     lines.add("  ... (more fields not shown)");
                     break;
                 }
-                String value = field.getValue() instanceof String s ? s : json(field.getValue());
                 String key = String.valueOf(field.getKey());
+                // REC-201: a logpoint's output (IntelliJ's tracepoint events) is evidence the agent reads and cites: one
+                // line per output, with the place it came from, instead of one JSON line cut at 300 characters
+                if (field.getValue() instanceof List<?> outputs && !outputs.isEmpty() && LOGPOINT_OUTPUTS.equals(key)) {
+                    List<String> out = logpointOutput(outputs);
+                    lines.add("  " + LOGPOINT_LINES + " (" + out.size() + "):");
+                    for (String line : out) {
+                        if (used > MAX_RESULT) {
+                            lines.add("    ... (more output not shown)");
+                            break;
+                        }
+                        lines.add("    " + line);
+                        used += line.length();
+                    }
+                    continue;
+                }
+                String value = field.getValue() instanceof String s ? s : json(field.getValue());
                 if (value.contains("\n")) {
                     lines.add("  " + key + ":");
                     // REC-114: a long multi-line value (a command's output, a file read with Read) is cut too; since
@@ -851,6 +937,28 @@ public final class Steps {
         }
         lines.add("Result: " + (t.length() > MAX_RESULT ? t.substring(0, MAX_RESULT / 3) + " ... ("
                 + (t.length() - MAX_RESULT) + " characters not shown) ... " + t.substring(t.length() - (MAX_RESULT - MAX_RESULT / 3)) : t));
+        return lines;
+    }
+
+    /** IntelliJ's field for a logpoint's output in a debugger tool's result, and the reader's heading for it (REC-201). */
+    static final String LOGPOINT_OUTPUTS = "tracepointOutputsTail", LOGPOINT_LINES = "logpoint output";
+    private static final Pattern REACHED_AT = Pattern.compile("^Breakpoint reached at .*\\(([^()]+:\\d+)\\)\\s*$");
+
+    /**
+     * One line per logpoint output: "PricingService.java:31 · PRICE COMPUTED key=…". IntelliJ's message starts with
+     * "Breakpoint reached at Class.method(File.java:31)" and then the logged text; the text is kept up to 300 characters.
+     */
+    static @NotNull List<String> logpointOutput(@NotNull List<?> outputs) {
+        List<String> lines = new ArrayList<>();
+        for (Object o : outputs) {
+            String message = o instanceof Map<?, ?> m ? String.valueOf(m.get("message")) : String.valueOf(o);
+            String[] parts = message.replace("\r\n", "\n").strip().split("\n", 2);
+            Matcher at = REACHED_AT.matcher(parts[0]);
+            String place = at.matches() ? at.group(1) : null;
+            String text = place != null ? (parts.length > 1 ? parts[1] : "") : message;
+            text = Redaction.shorten(text.replace('\n', ' ').strip());
+            lines.add(place == null ? text : place + " \u00b7 " + text);
+        }
         return lines;
     }
 

@@ -4,6 +4,69 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-09
+
+### Changed
+
+- The debugging skill asks the agent to check a fix with requests to a program started normally, not in debug mode,
+  unless it needs a pause there: any breakpoint, its own or yours, holds a request until it resumes.
+- Report: a separator between the parts of a joined expression the agent evaluated is no longer shown as a label
+  (`deliveryRegion / → EAST` is now `deliveryRegion → EAST`).
+- The debugging skill asks the agent to pass `projectPath` from its very first call to IntelliJ IDEA (its first status
+  check was refused without it), to leave breakpoints and logpoints it did not set alone while it debugs, to check the
+  debugger status once more before its answer and stop a debug session that started after it stopped waiting, and,
+  when IntelliJ's build or a launch times out after a code change, to test with the project's build tool instead of
+  waiting again.
+- The debugging skill names IntelliJ IDEA 2026.3's debugger tools and their arguments, which the agent cannot list in
+  router mode: tools start with `xdebug_` or `jvm_debug_`; breakpoints are set and removed as lists
+  (`xdebug_set_breakpoints`, `xdebug_remove_breakpoints`); exception breakpoints with
+  `jvm_debug_set_exception_breakpoint`; in router mode a list is given as JSON text. Before, it named the singular
+  breakpoint tools, which IntelliJ IDEA 2026.3 refuses.
+- Set Up's "Keep the agent's context small" never turns off IntelliJ's own `ij-debugger` skill: it is shown as always
+  kept, like `intellij-debugging`, and an "off" an earlier Set Up wrote for it is taken out on the next Set Up. An
+  "off" you wrote yourself stays.
+- The recording knows IntelliJ IDEA 2026.3's breakpoint tools: "Set breakpoint LoyaltyPointsCalculator.java:24",
+  "Set 2 breakpoints: A.java:3, B.java:7", "Remove breakpoints bp#6, bp#7", "Set exception breakpoint
+  DateTimeParseException (caught)", "List exception breakpoints" instead of the raw call, and IntelliJ's "Breakpoint
+  added" events join the agent's call as one step. Before, only the singular breakpoint tools of 2026.2 were known.
+- A report is named after the debug session the agent used when it launched nothing itself (it used one that was
+  already running): `ShopFlow-debug-v1.html` instead of `Investigation-debug-v1.html`. `Investigation` is left for a
+  recording with no debug session at all.
+- Report and live view (IntelliJ recordings): Tabs open on the Timeline; the Overview is the last tab, after the
+  Conclusion. In One page it sits in the right column above the Conclusion, folded to one line until clicked.
+- The agent's and the run's details are at the top of the Overview instead of a separate "Agent details" box: an Agent
+  line (as the agent reported it) and a Run line (observed: model, skill, model calls, IntelliJ MCP mode, refused
+  calls), then the tokens tiles.
+- The DIRECT MODE / ROUTER MODE chip leaves the top bar; the mode is in the Overview's Run line, and in router mode
+  with refused calls a note says that the agent does not see IntelliJ's tool list.
+- The result says whose tests passed: "The agent's tests passed after its last change · … · the recorder does not
+  check the fix itself", in one line (dark theme: a filled box as before; light theme: coloured words), also in stage 5
+  and the "✎ N FILES CHANGED" chip ("AGENT'S TESTS PASSED"). The cut-off quote of the agent is gone; the Conclusion
+  has its words.
+- The cost is labelled "Estimated cost · at API prices; on a Claude subscription, this run counts toward your usage
+  limits instead", also in the Markdown report.
+- Check Setup says what its MCP check tested: "A new Claude Code session connects to IntelliJ IDEA's MCP server". When
+  everything is set up, the verdict adds "Start Claude Code after IntelliJ IDEA has finished loading the project".
+
+### Added
+
+- A logpoint's output that comes back in a debugger call is recorded whole and shown under that call in the Timeline
+  ("Logpoint output · 8 lines"), one line per output with the place it came from. Before, it was one line cut at 300
+  characters.
+- Report and live view (IntelliJ recordings): filter and search the Timeline. A chip per tag with its count (pause,
+  breakpoint, debugger, request, command, code, code change, IntelliJ, …) and a search box; while a filter is on, the
+  matching steps are one list under the pause they happened at, with "N of M steps" and Show all.
+- Each pause in the Timeline shows the variables IntelliJ's debugger reported when it paused, and the agent's other
+  reads there ("Also read here": call stack, another frame's variables, refused evaluations) with their times.
+- The Runtime sequence shows up to two values under each pause: what the agent checked there, or else the variables
+  when it paused.
+- "Checked while paused here" says what each value is: an "Expression → result" header, each result right after its
+  expression, and the type in words ("2999.00 (BigDecimal)") instead of IntelliJ's `{BigDecimal@17476}`.
+- Breakpoints that were set before the prompt are marked "ALREADY SET · not by the agent" on the Timeline's first step,
+  and a blue callout in the Overview names each one, says whether the agent paused there or changed it (pauses after
+  the agent set its own breakpoint at the same place are not counted), and that they can steer what it finds.
+- Check Setup shows, for information, whether IntelliJ's `ij-debugger` skill is installed for Claude Code and on.
+
 ## [0.5.0] - 2026-12-08
 
 ### Added
@@ -346,7 +409,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.8...v0.5.0
 [0.4.8]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.6...v0.4.7
