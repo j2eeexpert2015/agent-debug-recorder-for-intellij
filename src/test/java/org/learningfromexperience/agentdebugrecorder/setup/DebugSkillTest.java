@@ -394,6 +394,15 @@ class DebugSkillTest {
         assertFalse(skill.contains("build_project"), "still no tool name for the build");
     }
 
+    @Test
+    @DisplayName("U-94 (REC-200): a fix is checked with requests to a program started normally, not in debug mode, unless a pause is needed there")
+    void checkFixWithoutDebugger() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int at = skill.indexOf("To check the change with requests, start the program normally, not in debug mode, unless you need a pause there");
+        assertTrue(at > skill.indexOf("## When you are asked to fix the bug") && at < skill.indexOf("## When you are done"), "in the fix rule");
+        assertTrue(skill.contains("any\nbreakpoint, yours or the user's, holds a request until you resume."));
+    }
+
     private static int count(String text, String part) {
         int n = 0;
         for (int at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) n++;

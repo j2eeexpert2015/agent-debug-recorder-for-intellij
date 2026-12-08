@@ -6,6 +6,8 @@
 
 ### Changed
 
+- The debugging skill asks the agent to check a fix with requests to a program started normally, not in debug mode,
+  unless it needs a pause there: any breakpoint, its own or yours, holds a request until it resumes.
 - Report: a separator between the parts of a joined expression the agent evaluated is no longer shown as a label
   (`deliveryRegion / → EAST` is now `deliveryRegion → EAST`).
 - The debugging skill asks the agent to pass `projectPath` from its very first call to IntelliJ IDEA (its first status
@@ -46,6 +48,9 @@
 
 ### Added
 
+- A logpoint's output that comes back in a debugger call is recorded whole and shown under that call in the Timeline
+  ("Logpoint output · 8 lines"), one line per output with the place it came from. Before, it was one line cut at 300
+  characters.
 - Report and live view (IntelliJ recordings): filter and search the Timeline. A chip per tag with its count (pause,
   breakpoint, debugger, request, command, code, code change, IntelliJ, …) and a search box; while a filter is on, the
   matching steps are one list under the pause they happened at, with "N of M steps" and Show all.

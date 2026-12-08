@@ -902,8 +902,23 @@ public final class Steps {
                     lines.add("  ... (more fields not shown)");
                     break;
                 }
-                String value = field.getValue() instanceof String s ? s : json(field.getValue());
                 String key = String.valueOf(field.getKey());
+                // REC-201: a logpoint's output (IntelliJ's tracepoint events) is evidence the agent reads and cites: one
+                // line per output, with the place it came from, instead of one JSON line cut at 300 characters
+                if (field.getValue() instanceof List<?> outputs && !outputs.isEmpty() && LOGPOINT_OUTPUTS.equals(key)) {
+                    List<String> out = logpointOutput(outputs);
+                    lines.add("  " + LOGPOINT_LINES + " (" + out.size() + "):");
+                    for (String line : out) {
+                        if (used > MAX_RESULT) {
+                            lines.add("    ... (more output not shown)");
+                            break;
+                        }
+                        lines.add("    " + line);
+                        used += line.length();
+                    }
+                    continue;
+                }
+                String value = field.getValue() instanceof String s ? s : json(field.getValue());
                 if (value.contains("\n")) {
                     lines.add("  " + key + ":");
                     // REC-114: a long multi-line value (a command's output, a file read with Read) is cut too; since
@@ -922,6 +937,28 @@ public final class Steps {
         }
         lines.add("Result: " + (t.length() > MAX_RESULT ? t.substring(0, MAX_RESULT / 3) + " ... ("
                 + (t.length() - MAX_RESULT) + " characters not shown) ... " + t.substring(t.length() - (MAX_RESULT - MAX_RESULT / 3)) : t));
+        return lines;
+    }
+
+    /** IntelliJ's field for a logpoint's output in a debugger tool's result, and the reader's heading for it (REC-201). */
+    static final String LOGPOINT_OUTPUTS = "tracepointOutputsTail", LOGPOINT_LINES = "logpoint output";
+    private static final Pattern REACHED_AT = Pattern.compile("^Breakpoint reached at .*\\(([^()]+:\\d+)\\)\\s*$");
+
+    /**
+     * One line per logpoint output: "PricingService.java:31 · PRICE COMPUTED key=…". IntelliJ's message starts with
+     * "Breakpoint reached at Class.method(File.java:31)" and then the logged text; the text is kept up to 300 characters.
+     */
+    static @NotNull List<String> logpointOutput(@NotNull List<?> outputs) {
+        List<String> lines = new ArrayList<>();
+        for (Object o : outputs) {
+            String message = o instanceof Map<?, ?> m ? String.valueOf(m.get("message")) : String.valueOf(o);
+            String[] parts = message.replace("\r\n", "\n").strip().split("\n", 2);
+            Matcher at = REACHED_AT.matcher(parts[0]);
+            String place = at.matches() ? at.group(1) : null;
+            String text = place != null ? (parts.length > 1 ? parts[1] : "") : message;
+            text = Redaction.shorten(text.replace('\n', ' ').strip());
+            lines.add(place == null ? text : place + " \u00b7 " + text);
+        }
         return lines;
     }
 

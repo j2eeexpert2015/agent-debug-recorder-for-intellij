@@ -1866,6 +1866,29 @@ class ActivityBrowserTest {
     }
 
     @Test
+    @DisplayName("BR-46 (REC-201): a logpoint's output that came back in a debugger call shows whole under that call, one row per line with its place, and the row says how many lines")
+    void logpointOutput() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> extra = List.of(new ActivityStore.Step("OTHER", "Debug session: drain events", "OK", List.of("Arguments:",
+                "  action: DRAIN_EVENTS", "Result:", "  status: running", "  logpoint output (2):",
+                "    BatchPricingService.java:11 \u00b7 RATE CUST-0427 0.05", "    BatchPricingService.java:11 \u00b7 RATE CUST-0428 0.10",
+                ReportFormat.TECHNICAL_DETAILS, "Tool: xdebug_control_session"), 30, "2026-11-30T17:25:20Z", "2026-11-30T17:25:20Z"));
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.report(answered("RECORDED", extra, FIX_ANSWER, null), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            page.click(tab("Timeline"));
+            String box = (String) page.evaluate("() => document.querySelector('.tllo').innerText.replace(/\\s+/g, ' ')");
+            assertTrue(box.startsWith("Logpoint output \u00b7 2 lines") && box.contains("BatchPricingService.java:11 \u00b7 RATE CUST-0427 0.05")
+                    && box.contains("RATE CUST-0428 0.10"), box);
+            String row = (String) page.evaluate("() => document.querySelector('.tllo').closest('td').innerText.split('\\n')[0]");
+            assertTrue(row.contains("Debug session: drain events") && row.contains("2 logpoint lines"), row);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
     @DisplayName("BR-38 (REC-154): Changes & validation tab: the result, the checklist, one net change per file, the same check before and after, every check after the change; FAILED when the test still fails; the Markdown section")
     void changesAndValidationTab() {
         List<String> problems = new ArrayList<>();

@@ -563,4 +563,24 @@ class StepsTest {
                 "jvm_debug_list_exception_breakpoints", "jvm_debug_remove_exception_breakpoint"))
             assertEquals(StepKind.BREAKPOINT, Steps.kind(tool, Map.of()), tool);
     }
+
+    @Test
+    @DisplayName("U-95 (REC-201): a logpoint's output in a debugger result is kept whole, one line per output with the place it came from, not one JSON line cut at 300 characters; an empty list stays as it was")
+    void logpointOutputKept() {
+        StringBuilder outputs = new StringBuilder();
+        String[] products = {"P-SPEAKER", "P-MOUSE", "P-WEBCAM", "P-BACKPACK", "P-KEYBOARD", "P-WATCH", "P-HUB", "P-HEADPHONES"};
+        for (String p : products) {
+            if (outputs.length() > 0) outputs.append(',');
+            outputs.append("{\"type\":\"TRACEPOINT_OUTPUT\",\"sessionId\":\"ShopFlow\",\"message\":\"Breakpoint reached at ")
+                    .append("org.learningfromexperience.shopflow.pricing.PricingService.priceFor(PricingService.java:31)\\nPRICE COMPUTED key=PriceKey[")
+                    .append(p).append(", EAST] list=2999.00\"}");
+        }
+        List<String> lines = Steps.resultLines("{\"status\":\"running\",\"breakpointErrorsTail\":[],\"tracepointOutputsTail\":[" + outputs + "]}");
+        assertEquals("  breakpointErrorsTail: []", lines.get(2), "an empty list as before");
+        assertEquals("  logpoint output (8):", lines.get(3));
+        assertEquals("    PricingService.java:31 \u00b7 PRICE COMPUTED key=PriceKey[P-SPEAKER, EAST] list=2999.00", lines.get(4));
+        assertEquals("    PricingService.java:31 \u00b7 PRICE COMPUTED key=PriceKey[P-HEADPHONES, EAST] list=2999.00", lines.get(11));
+        assertEquals(12, lines.size(), "all eight, nothing cut");
+        assertEquals(List.of("plain text"), Steps.logpointOutput(List.of("plain text")), "a message without the place: as it is");
+    }
 }

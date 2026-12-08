@@ -121,6 +121,8 @@ After changing code, build the project in IntelliJ IDEA before you run anything 
 If IntelliJ's build or a new launch times out, do not wait for it again: run the test with the project's build tool as
 described below.
 A program you started before the change still runs the old code: restart it before you send requests again.
+To check the change with requests, start the program normally, not in debug mode, unless you need a pause there: any
+breakpoint, yours or the user's, holds a request until you resume.
 An edit can move a breakpoint to another line, so removing it by its old line can remove nothing. Before you run the
 program again to check the change, list the breakpoints and remove the ones you added by the id IntelliJ IDEA gives,
 unless you want it to pause there: a request that reaches a breakpoint waits until you resume, so do not wait for its

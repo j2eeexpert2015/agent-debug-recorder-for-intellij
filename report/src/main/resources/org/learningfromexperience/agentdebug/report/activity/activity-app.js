@@ -985,16 +985,18 @@ function callMap(st){
 function rsVals(st,p){var pc=tlChecks(st).by[p.n];
   if(pc)return {k:'chk',items:[].concat.apply([],pc).map(function(q){return q.code+' \u2192 '+tlValue(String(q.value)).v;})};
   var vs=tlVars(p);return vs.length?{k:'var',items:vs.map(function(r){return r[0]+' = '+r[1];})}:null;}
-function rsValSvg(st,p,cx,y,W,out){var v=isIJ()?rsVals(st,p):null;if(!v)return;var x0=cx-66,max=Math.max(12,Math.floor((W-4-x0)/6.4)),more=v.items.length-2;
+// The text starts under the box's left edge. With one lane it moves left as far as the drawing's edge when it needs
+// the room (9 Dec 02:50: one lane cut "region=EAST]" with room to spare); with more lanes it stays under its box.
+function rsValSvg(st,p,cx,y,W,out,one){var v=isIJ()?rsVals(st,p):null;if(!v)return;var max=Math.floor(((one?W:W-cx+66)-12)/6.4),more=v.items.length-2;
   var cut=function(t){return t.length>max?t.slice(0,max-1)+'\u2026':t;};
   var lines=v.items.slice(0,2).map(function(t,i){return cut((v.k==='chk'?(i===0?'\u2713 ':'  '):'')+t);});
-  var w=Math.max.apply(null,lines.map(function(t){return t.length;}))*6.4+8;
+  var w=Math.max.apply(null,lines.map(function(t){return t.length;}))*6.4+8,x0=one?Math.max(6,Math.min(cx-66,W-3-w)):cx-66;out.kinds[v.k]=1;
   var g='<g class="rsv '+v.k+'"><title>'+esc((v.k==='chk'?'Checked by the '+agT()+':\n':'Variables when it paused (the '+agT()+' checked nothing here):\n')+v.items.join('\n'))+'</title>'
     +'<rect x="'+(x0-3)+'" y="'+(y+3)+'" width="'+w+'" height="'+(lines.length*12+5)+'" rx="3"/>';
   lines.forEach(function(t,i){g+='<text x="'+x0+'" y="'+(y+13+i*12)+'">'+esc(t)+(i===lines.length-1&&more>0?' <tspan class="more">+'+more+'</tspan>':'')+'</text>';});
   out.push(g+'</g>');}
 function map(st){
-  var P=st.pauses,W=440,RV=[];
+  var P=st.pauses,W=440,RV=[];RV.kinds={};
   if(!P.length){var live=st.program==='running'&&!st.fin;
     return '<div class="map"><svg viewBox="0 0 '+W+' 70"><g class="waitg"><rect x="20" y="10" width="'+(W-40)+'" height="48" rx="10"/><text x="'+W/2+'" y="39" text-anchor="middle">'+(live?'&#8987; Waiting for the first pause':'No pause yet')+'</text></g></svg></div>';}
   var L=lanesOf(P),n=L.length,lw=Math.min(190,(W-20)/n-12),y0=50,dy=isIJ()?112:86,bw=132,bh=34;
@@ -1014,14 +1016,15 @@ function map(st){
     sv+='<g class="box'+(cur?' cur':'')+(root?' root':'')+(openId==='p'+i?' sel':'')+'" style="'+laneColour(st,p.cls)+'" data-o="p'+i+'" onclick="openD(\'p'+i+'\')"><rect x="'+(cx-bw/2)+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="6"/>'
       +'<text class="n" x="'+(cx-bw/2+7)+'" y="'+(y+13)+'">'+(i<9?'0':'')+(i+1)+'</text><text class="l" x="'+(cx+bw/2-7)+'" y="'+(y+13)+'" text-anchor="end">line '+p.line+'</text>'
       +'<text class="m" x="'+(cx-bw/2+7)+'" y="'+(y+28)+'">'+esc(p.method)+'()</text></g>';
-    rsValSvg(st,p,cx,y+bh+(isRoot(st,p)?22:0),W,RV);
+    rsValSvg(st,p,cx,y+bh+(isRoot(st,p)?22:0),W,RV,n===1);
     if(root){var pt='ROOT CAUSE'+(rootLine()&&rootLine()!==String(p.line)?' \u00b7 LINE '+rootLine():' \u00b7 AGENT'),pw=Math.max(bw,pt.length*6.6+16);
       sv+='<g class="pill"><rect x="'+(cx-pw/2)+'" y="'+(y+bh+4)+'" width="'+pw+'" height="15" rx="7"/><text x="'+cx+'" y="'+(y+bh+15)+'" text-anchor="middle">'+esc(pt)+'</text></g>';}});
   if(tail){var l=P[P.length-1],lx=x(l.cls),ly=y0+(P.length-1)*dy+bh;sv+='<path class="tail" d="M'+lx+' '+ly+'V'+(ly+28)+'"/><text class="tl" x="'+(lx+8)+'" y="'+(ly+22)+'">running…</text>';}
   var leg='',names={entry:['#e11d48','first pause'],ret:['#7c3aed','back in the caller'],call:['#0891b2','a call'],step:['#16a34a','same method'],next:['#94a3b8','next pause']};
   Object.keys(kinds).forEach(function(k){leg+='<span style="color:'+names[k][0]+'"><i></i>'+names[k][1]+'</span>';});
   if(st.fin&&P.some(function(p){return isRoot(st,p);}))leg+='<span style="color:#dc2626">&#9632; root cause (the agent&#39;s conclusion)</span>';
-  if(RV.length)leg+='<span class="rsl chk">&#10003; checked by the '+esc(agT())+'</span><span class="rsl var">variables when it paused</span>';
+  if(RV.kinds.chk)leg+='<span class="rsl chk">&#10003; checked by the '+esc(agT())+'</span>';   // only the kinds drawn
+  if(RV.kinds['var'])leg+='<span class="rsl var">variables when it paused</span>';
   return '<div class="map">'+sv+RV.join('')+'</svg><div class="leg">'+leg+'</div></div>';
 }
 function inspections(st,p){ // expands done while paused at p
@@ -1233,6 +1236,12 @@ function tlReadHtml(x){var r=x.reader||[],res=r.join('\n'),t=x.tool,at='<span cl
       if(m){var v=m[2].replace(/\s*\{[\w.$\[\]]+@\d+\}\s*$/,'');vals.push([m[1],v||'('+(((m[2].match(/\{([\w.$]+)@/)||[])[1]||'object').split('.').pop())+')','']);}});
     return '<details class="tlvr rdd" open><summary>'+at+'Variables of frame '+esc(fi||'0')+' <span class="r12a">&#8594;</span> <b>'+vals.length+' value'+(vals.length===1?'':'s')+'</b>'+link+'</summary><div class="rdv">'+tlVarsHtml(vals)+'</div></details>';}
   return '<div class="tlvr">'+at+esc(x.title)+link+'</div>';}
+// REC-201 (Ayan, 9 Dec 03:16): a logpoint's output that came back in a debugger call's result, whole and in order,
+// under that call: the evidence the agent cites ("nine PRICE COMPUTED lines") can be counted in the report
+function tlLogOut(s){var r=s.reader||[],i=-1,n=0;r.some(function(l,k){var m=/^  logpoint output \((\d+)\):$/.exec(l);if(m){i=k;n=+m[1];return true;}return false;});
+  if(i<0)return null;var out=[];for(var k=i+1;k<r.length&&/^    /.test(r[k]);k++)out.push(r[k].slice(4));return {n:n,lines:out};}
+function tlLogOutBox(lo){return '<div class="tlv tllo"><div class="tlvh">Logpoint output &#183; '+lo.n+' line'+(lo.n===1?'':'s')+' <span class="tag obs">OBSERVED</span></div>'
+  +lo.lines.map(function(l){var m=/^(\S+:\d+) \u00b7 (.*)$/.exec(l);return '<div class="tlvr">'+(m?'<span class="tlvy">'+esc(m[1])+' &#183;</span> <span class="tlvv">'+esc(m[2])+'</span>':'<span class="tlvv">'+esc(l)+'</span>')+'</div>';}).join('')+'</div>';}
 function tlReadsBox(list,checked){return '<div class="tlchk tlrd"><div class="tlchh">'+(checked?'Also read here':'Read while paused here')+' <span class="tag obs">OBSERVED</span></div>'+list.map(tlReadHtml).join('')+'</div>';}
 // Timeline rows with a code place open it in the editor (REC-126, Ayan 6 Dec 02:03-02:06): breakpoints and logpoints
 // by File.java:line, pauses by class and line. Live view only; the saved report keeps the text.
@@ -1248,10 +1257,11 @@ function callRow(st,s,k,L,cur,live){
     var chk=tlChecks(st);if(chk.fold[s.n])return '';   // shown under its pause
     if(tlfActive()&&!tlfMatch(st,s))return '';   // REC-198: the Timeline's filter
     var ak=akind(s),rq=tlReq(st,s,ak),pc=chk.by[s.n],pe=isIJ()&&s.kind==='STOP'&&/^Paused/.test(s.title||'')?pauseEnd(st,st.seen,s):null;
-    var rd=chk.rd[s.n]||[],vs=isIJ()&&s.kind==='STOP'&&s.cls?tlVars(s):[];
+    var rd=chk.rd[s.n]||[],vs=isIJ()&&s.kind==='STOP'&&s.cls?tlVars(s):[],lo=isIJ()?tlLogOut(s):null;
     return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+preTag(s)+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')
       +(pc?' <span class="rqn">&#183; '+[].concat.apply([],pc).length+' value'+([].concat.apply([],pc).length>1?'s':'')+' checked</span>':'')
       +(rd.length?' <span class="rqn">&#183; '+rd.length+(pc?' other':'')+' read'+(rd.length>1?'s':'')+'</span>':'')
+      +(lo?' <span class="rqn">&#183; '+lo.n+' logpoint line'+(lo.n===1?'':'s')+'</span>'+tlLogOutBox(lo):'')
       +(pc?tlChecksBox(pc,s.start,pe):'')+(rd.length?tlReadsBox(rd,!!pc):'')
       +(vs.length?(pc||rd.length?'<details class="tlv in"><summary>Variables when it paused ('+vs.length+') <span class="tag obs">OBSERVED</span></summary>'+tlVarsHtml(vs)+'</details>'
         :'<div class="tlv"><div class="tlvh">Variables when it paused <span class="tag obs">OBSERVED</span> <span class="tlvw">&#183; the '+esc(agT())+' read nothing here</span></div>'+tlVarsHtml(vs)+'</div>'):'')
