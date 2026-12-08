@@ -537,4 +537,30 @@ class StepsTest {
         assertEquals("Load skill intellij-debugging", Steps.toolTitle(ToolName.of("Skill"), Map.of("skill", "intellij-debugging")));
         assertEquals("Load a skill", Steps.toolTitle(ToolName.of("Skill"), Map.of()));
     }
+
+    @Test
+    @DisplayName("U-92 (REC-185): IntelliJ IDEA 2026.3's breakpoint tools: lists of breakpoints (also as JSON text in router mode), exception breakpoints; their kind is BREAKPOINT")
+    void listBreakpointTools() {
+        ToolName set = ToolName.of("mcp__idea__xdebug_set_breakpoints");
+        assertEquals("Set breakpoint LoyaltyPointsCalculator.java:24", Steps.toolTitle(set, Map.of("projectPath", "C:/p",
+                "breakpoints", List.of(Map.of("filePath", "C:/p/shopflow/src/main/java/LoyaltyPointsCalculator.java", "line", 24.0)))));
+        assertEquals("Set breakpoint DiscountCalculator.java:15 if customer.customerId().equals(\"CUST-0427\")",
+                Steps.toolTitle(set, Map.of("breakpoints", List.of(Map.of("filePath", "src/DiscountCalculator.java", "line", 15.0,
+                        "condition", "customer.customerId().equals(\"CUST-0427\")")))));
+        assertEquals("Set 2 breakpoints: A.java:3, B.java:7", Steps.toolTitle(set,
+                Map.of("breakpoints", "[{\"filePath\":\"src/A.java\",\"line\":3},{\"filePath\":\"src/B.java\",\"line\":7}]")), "router mode: JSON text");
+        assertEquals("Set breakpoint Order.java:31", Steps.toolTitle(set, Map.of("filePath", "src/Order.java", "line", 31.0)),
+                "the refused form, with filePath and line at the top");
+        ToolName remove = ToolName.of("mcp__idea__xdebug_remove_breakpoints");
+        assertEquals("Remove breakpoints bp#6, bp#7", Steps.toolTitle(remove, Map.of("breakpoints",
+                List.of(Map.of("breakpointId", "bp#6", "owner", "agent"), Map.of("breakpointId", "bp#7", "owner", "agent")))));
+        assertEquals("Remove breakpoint bp#9", Steps.toolTitle(remove, Map.of("breakpointIds", List.of("bp#9"))));
+        assertEquals("Set exception breakpoint DateTimeParseException (caught)", Steps.toolTitle(
+                ToolName.of("mcp__idea__jvm_debug_set_exception_breakpoint"), Map.of("exceptionClass", "java.time.format.DateTimeParseException",
+                        "notifyCaught", true, "notifyUncaught", false)));
+        assertEquals("List exception breakpoints", Steps.toolTitle(ToolName.of("mcp__idea__jvm_debug_list_exception_breakpoints"), Map.of()));
+        for (String tool : List.of("xdebug_set_breakpoints", "xdebug_remove_breakpoints", "jvm_debug_set_exception_breakpoint",
+                "jvm_debug_list_exception_breakpoints", "jvm_debug_remove_exception_breakpoint"))
+            assertEquals(StepKind.BREAKPOINT, Steps.kind(tool, Map.of()), tool);
+    }
 }

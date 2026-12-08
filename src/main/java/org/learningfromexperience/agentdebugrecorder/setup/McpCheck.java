@@ -88,7 +88,7 @@ public final class McpCheck {
         String q = "\"" + server + "\"";
         String settings = "turn it on in IntelliJ IDEA's Settings, MCP Server page, and use Auto-Configure for Claude Code";
         return switch (found.state()) {
-            case CONNECTED -> new SetupCheck.Row(SetupCheck.Level.OK, name, "Claude Code reaches IntelliJ IDEA's MCP server " + q);
+            case CONNECTED -> new SetupCheck.Row(SetupCheck.Level.OK, name, "A new Claude Code session connects to IntelliJ IDEA's MCP server " + q);   // REC-184: what was tested
             case TOOLS_FAILED -> new SetupCheck.Row(SetupCheck.Level.WARN, name,
                     "Claude Code reaches the MCP server " + q + " but could not list its tools: run claude mcp get " + server + " for the reason");
             case NEEDS_AUTH -> new SetupCheck.Row(SetupCheck.Level.WARN, name,

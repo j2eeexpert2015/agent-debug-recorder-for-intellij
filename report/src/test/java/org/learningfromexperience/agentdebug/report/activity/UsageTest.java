@@ -41,7 +41,7 @@ class UsageTest {
         String model = ActivityApp.model(inv, 0, false, "demo");
         assertTrue(model.contains("\"usage\":{\"calls\":2,"), model);
         String md = ActivityPage.markdown(inv, ZoneId.of("UTC"));
-        assertTrue(md.contains("**Tokens and cost** (from Claude Code's telemetry; the cost is Claude Code's own estimate): "
+        assertTrue(md.contains("**Tokens and cost** (from Claude Code's telemetry; the cost is estimated at API prices, on a Claude subscription the run counts toward your usage limits instead): "
                 + "32k input (130 new, 30k read from cache, 1.5k written to cache) · 50 output · 2 model calls · about $0.02"), md);
         ActivityStore.Investigation none = new ActivityStore.Investigation("i2", "RECORDED", "c", "r", true, null, List.of(), 0,
                 null, null, List.of(), null, null, null, null, null, null, null, null, null);

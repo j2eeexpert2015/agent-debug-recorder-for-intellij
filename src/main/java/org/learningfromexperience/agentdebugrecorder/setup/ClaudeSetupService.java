@@ -38,12 +38,13 @@ public final class ClaudeSetupService {
      * @param exclude  what happens with {@code .git/info/exclude}
      * @param problem  why the operation can't go ahead, or null
      * @param skill    the debugging skill's file as read, or null when it couldn't be read
-     * @param skills   the other skills Claude Code would load in this project (REC-179), without ours
+     * @param skills   the other skills Claude Code would load in this project (REC-179), without ours and IntelliJ's
+     * @param ij       whether IntelliJ's debugger skill is installed for Claude Code (REC-183): shown as always kept
      */
     public record Preview(@NotNull Operation operation, @NotNull Path root, @NotNull Path file,
                           SettingsFile.@Nullable Snapshot snapshot, int port, @NotNull String token,
                           @NotNull GitExclude.Exclude exclude, @Nullable String problem,
-                          SettingsFile.@Nullable Snapshot skill, @NotNull List<LeanContext.Skill> skills) {
+                          SettingsFile.@Nullable Snapshot skill, @NotNull List<LeanContext.Skill> skills, boolean ij) {
 
         /** The skill file's text, or null when there is none (or it couldn't be read). */
         public @Nullable String skillText() {
@@ -105,7 +106,8 @@ public final class ClaudeSetupService {
             // a skill that can't be read (a link, too large, not UTF-8) is left alone: no plan for it
         }
         List<LeanContext.Skill> skills = LeanContext.find(LeanContext.userSkills(), root.resolve(".claude").resolve("skills"));
-        return new Preview(operation, root, file, snapshot, port, token, exclude, problem, skill, skills);
+        boolean ij = LeanContext.ijInstalled(LeanContext.userSkills(), root.resolve(".claude").resolve("skills"));
+        return new Preview(operation, root, file, snapshot, port, token, exclude, problem, skill, skills, ij);
     }
 
     /**
@@ -237,7 +239,17 @@ public final class ClaudeSetupService {
         String server = state.serverName();
         SetupCheck.Row mcp = McpCheck.row(McpCheck.run(root, server), server);   // B9: may take some seconds
         return SetupCheck.evaluate(hooks, port, portChanged, skill, exclude, tracked, lastHook, Instant.now(), mcp,
-                leanRow(root, state));
+                leanRow(root, state), ijRow(root));
+    }
+
+    /** REC-183: whether IntelliJ's debugger skill is installed for Claude Code, and whether settings turn it off. */
+    private static SetupCheck.Row ijRow(Path root) {
+        Path projectSkills = root.resolve(".claude").resolve("skills");
+        boolean installed = LeanContext.ijInstalled(LeanContext.userSkills(), projectSkills);
+        boolean off = "off".equals(LeanContext.ijSetting(textOrNull(settingsFile(root))))
+                || "off".equals(LeanContext.ijSetting(textOrNull(root.resolve(".claude").resolve("settings.json"))))
+                || "off".equals(LeanContext.ijSetting(textOrNull(LeanContext.userSkills().getParent().resolve("settings.json"))));
+        return LeanContext.ijRow(installed, off);
     }
 
     /** REC-179: the agent-context line of Check Setup, from the settings files and the skills found now. */

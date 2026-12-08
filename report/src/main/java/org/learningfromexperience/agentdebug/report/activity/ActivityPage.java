@@ -932,7 +932,8 @@ public final class ActivityPage {
             Map<String, Object> u = Json.obj(Json.parse(inv.usage()));
             double calls = u.get("calls") instanceof Double d ? d : 0;
             if (calls <= 0) return "";
-            return "\n**Tokens and cost** (from Claude Code's telemetry; the cost is Claude Code's own estimate): "
+            // REC-191: say what the cost is
+            return "\n**Tokens and cost** (from Claude Code's telemetry; the cost is estimated at API prices, on a Claude subscription the run counts toward your usage limits instead): "
                     + usageText(u) + "\n";
         } catch (RuntimeException unreadable) {
             return "";
@@ -973,8 +974,20 @@ public final class ActivityPage {
             int colon = step.title().lastIndexOf(": ");
             if (colon > 0 && colon + 2 < step.title().length()) return "Debugging " + step.title().substring(colon + 2).strip();
         }
+        // REC-186: no launch, but the agent used a debug session that was already running (it paused there): its name,
+        // from the debugger's own "Session: <name>" line, so the report is not called "Investigation"
+        for (ActivityStore.Step step : inv.steps()) {
+            if (step.details() == null) continue;
+            for (String d : step.details()) {
+                if (d != null && d.startsWith(SESSION_LINE) && d.length() > SESSION_LINE.length())
+                    return "Debugging " + d.substring(SESSION_LINE.length()).strip();
+            }
+        }
         return "Debugging session";
     }
+
+    /** The debugger's detail line naming the debug session of a pause or a program end (IntelliJ recordings). */
+    static final String SESSION_LINE = "Session: ";
 
     // ---- current stop -------------------------------------------------------------------------------------------
 

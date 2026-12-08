@@ -297,9 +297,10 @@ class ActivityBrowserTest {
     /** Tabs in Ayan's order (1 Dec 2026), each with the one part of the page it shows. */
     /** The tabs of the Eclipse page taken over in v0.3-26 (Ayan, 1 Dec 21:35), and the parts each one shows. */
     // REC-157: in IntelliJ recordings Agent details is shown in the Overview, not as a tab of its own
-    private static final String[][] TABS = {{"Overview", "#ov,#ag"}, {"Timeline", "#dbg"},
+    // REC-187, REC-189 (0.5.1): the Overview last; the agent's and the run's details are inside it (no #ag in IntelliJ)
+    private static final String[][] TABS = {{"Timeline", "#dbg"},
             {"Communication and call log", "#ad .p1l,#ad .p1r"},
-            {"Runtime sequence", "#rs"}, {"Prompt", "#hd .prompt"}, {"Conclusion", "#cc"}};
+            {"Runtime sequence", "#rs"}, {"Prompt", "#hd .prompt"}, {"Conclusion", "#cc"}, {"Overview", "#ov"}};
     /** The One page | Tabs switch, and a tab by its name (the page's buttons have no IDs of their own). */
     private static final String ONE_PAGE = "#avbar .avsw button:has-text('One page')";
 
@@ -320,8 +321,8 @@ class ActivityBrowserTest {
             try {
                 page.setContent(report);
                 assertTabBar(page, report, problems, "tabs " + at);
-                // REC-154: Overview first; Changes & validation only when the agent changed code (not in this recording)
-                assertEquals(List.of("Overview", "Timeline", "Communication and call log", "Runtime sequence", "Prompt", "Conclusion"),
+                // REC-187: Overview last; Changes & validation only when the agent changed code (not in this recording)
+                assertEquals(List.of("Timeline", "Communication and call log", "Runtime sequence", "Prompt", "Conclusion", "Overview"),
                         page.evaluate("() => Array.from(document.querySelectorAll('#avbar .avt')).map(b => b.firstChild.textContent)"),
                         at + ": the tabs, in order, shown by default for a recording");
                 for (String[] tab : TABS) {
@@ -709,7 +710,7 @@ class ActivityBrowserTest {
     }
 
     @Test
-    @DisplayName("BR-16: nothing is remembered: a page opens in Tabs on the Overview whatever was chosen before, and a new investigation goes back to it")
+    @DisplayName("BR-16: nothing is remembered: a page opens in Tabs on the Timeline (REC-187) whatever was chosen before, and a new investigation goes back to it")
     void nothingRemembered() {
         List<String> problems = new ArrayList<>();
         java.time.Instant now = java.time.Instant.now();
@@ -718,20 +719,20 @@ class ActivityBrowserTest {
             live.evaluate("() => { try { localStorage.setItem('adView', 'page'); localStorage.setItem('adTab', 'cc'); } catch (e) {} }");
             live.click(tab("Conclusion"));
             assertEquals(Boolean.TRUE, live.evaluate("() => document.body.classList.contains('av-cc')"));
-            // the next investigation (another id) starts on the Overview again (Ayan, 7 Dec 23:13)
+            // the next investigation (another id) starts on the Timeline again (REC-187, Ayan 8 Dec 23:04)
             ActivityStore.Investigation base = with(List.of(), false);
             ActivityStore.Investigation next = new ActivityStore.Investigation("bbbb1111-2222-3333-4444-555566667777", base.mode(),
                     base.client(), base.request(), base.requestExact(), base.startedAt(), base.steps(), base.droppedSteps(), null, null,
                     base.cleanup(), base.reportFile(), null, base.program(), null, base.lastActivity(), base.analysis(), base.skill(),
                     base.model(), base.effort());
             live.addScriptTag(new Page.AddScriptTagOptions().setContent(ActivityApp.update(next, 0, ZONE)));
-            assertEquals(Boolean.TRUE, live.evaluate("() => document.body.classList.contains('av') && document.body.classList.contains('av-ov')"));
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.body.classList.contains('av') && document.body.classList.contains('av-tl')"));
         } finally {
             live.close();
         }
         Page again = liveView(problems, with(List.of(), false));
         try {
-            assertEquals(Boolean.TRUE, again.evaluate("() => document.body.classList.contains('av') && document.body.classList.contains('av-ov')"),
+            assertEquals(Boolean.TRUE, again.evaluate("() => document.body.classList.contains('av') && document.body.classList.contains('av-tl')"),
                     "a stored choice from before v0.3-36 is ignored");
             assertEquals(List.of(), problems);
         } finally {
@@ -988,7 +989,7 @@ class ActivityBrowserTest {
     }
 
     @Test
-    @DisplayName("BR-33 (fix3c): router mode and refused calls by cause are visible in the drawn page (top bar chips, Agent details lines), not only in the no-script fallback")
+    @DisplayName("BR-33 (fix3c, REC-188): router mode and refused calls by cause are visible in the drawn page (the refused-calls chip; the mode and a router note at the top of the Overview, no mode chip), not only in the no-script fallback")
     void mcpModeAndRefusalsVisible() {
         List<String> problems = new ArrayList<>();
         ActivityStore.Investigation inv = with(List.of(
@@ -1006,7 +1007,10 @@ class ActivityBrowserTest {
             // The fixture's own steps can hold other refused calls too, so the counts come from the model the page drew
             String bar = (String) live.evaluate("() => document.querySelector('.nowbar').innerText");
             String refused = (String) live.evaluate("() => M.refusedCount + (M.refusedCount === 1 ? ' CALL' : ' CALLS') + ' REFUSED'");
-            assertTrue(bar.contains("ROUTER MODE") && bar.contains(refused), bar);
+            assertTrue(!bar.contains("ROUTER MODE") && bar.contains(refused), "REC-188: no mode chip in the top bar: " + bar);
+            String top = (String) live.evaluate("() => ovTop(state(Infinity))");
+            assertTrue(top.contains("IntelliJ MCP: router mode (") && top.contains("through execute_tool)"), top);
+            assertTrue(top.contains("In router mode the agent (Claude) does not see IntelliJ&#39;s tool list"), top);
             // REC-153 (P9): the chip opens the list of refused calls: step link, cause, meaning, the next step
             live.click(".nowbar .chip.refc");
             String list = (String) live.evaluate("() => document.querySelector('.refl').innerText");
@@ -1545,11 +1549,13 @@ class ActivityBrowserTest {
         ActivityStore.Investigation inv = answered("RECORDED", fixSteps(true), FIX_ANSWER, null);
         Page page = conclusion(problems, inv);
         try {
-            assertEquals(List.of("Overview", "Timeline", "Communication and call log", "Runtime sequence", "Prompt",
-                    "Changes & validation", "Conclusion"), page.evaluate("() => [...document.querySelectorAll('#avbar .avt')].map(b => b.childNodes[0].textContent)"));
-            assertEquals("\u270e 2 FILES CHANGED \u00b7 PASSED", page.evaluate("() => document.querySelector('.nowbar .chip.edc').textContent"));
+            assertEquals(List.of("Timeline", "Communication and call log", "Runtime sequence", "Prompt",
+                    "Changes & validation", "Conclusion", "Overview"), page.evaluate("() => [...document.querySelectorAll('#avbar .avt')].map(b => b.childNodes[0].textContent)"));
+            assertEquals("\u270e 2 FILES CHANGED \u00b7 AGENT\u2019S TESTS PASSED", page.evaluate("() => document.querySelector('.nowbar .chip.edc').textContent"),
+                    "REC-192: says whose tests passed");
             page.click(tab("Overview"));
-            assertTrue(((String) page.evaluate("() => document.querySelector('#ov .cvres').innerText")).startsWith("PASSED"));
+            String result = (String) page.evaluate("() => document.querySelector('#ov .cvres').innerText");
+            assertTrue(result.startsWith("\u2713 The agent\u2019s tests passed after its last change") && result.contains("the recorder does not check the fix itself"), result);
             assertEquals(List.of("ok", "ok", "ok", "ok", "ok"), page.evaluate("() => [...document.querySelectorAll('#ov .cvstg')].map(e => e.className.replace('cvstg ', ''))"),
                     "every stage done: the failing test before the change, the pause, the change, the test after it, the result");
             assertEquals(List.of("Done", "Done", "Done", "Done", "Done"), page.evaluate("() => [...document.querySelectorAll('#ov .cvst')].map(e => e.textContent)"),
@@ -1647,22 +1653,34 @@ class ActivityBrowserTest {
     }
 
     @Test
-    @DisplayName("BR-41 (REC-175): Tabs open on the Overview; the Overview folds to one line with the stage marks and the result; One page puts it first, full width, with Changes & validation folded")
+    @DisplayName("BR-41 (REC-175, REC-187): Tabs open on the Timeline; the Overview is the last tab, open on its tab, and folds to one line with the stage marks and the result; One page puts it folded in the right column, above the Conclusion, with Changes & validation folded")
     void overviewFirstAndFoldable() {
         List<String> problems = new ArrayList<>();
         Page page = page(problems);
         try {
             page.setContent(ActivityApp.report(answered("RECORDED", fixSteps(true), FIX_ANSWER, null), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
-            assertEquals(Boolean.TRUE, page.evaluate("() => document.body.classList.contains('av-ov')"), "opens on the Overview (Ayan, 7 Dec 23:13)");
+            assertEquals(Boolean.TRUE, page.evaluate("() => document.body.classList.contains('av-tl')"), "opens on the Timeline (REC-187, Ayan 8 Dec 23:04)");
+            page.click(tab("Overview"));
+            assertEquals(Boolean.FALSE, page.evaluate("() => document.querySelector('#ov .cvbody') === null"), "open on its own tab");
             page.click("#ov > .phd");
             String folded = (String) page.evaluate("() => document.querySelector('#ov .ovsum').innerText");
-            assertTrue(folded.contains("\u2713") && folded.contains("PASSED"), "one line: the stage marks and the result: " + folded);
+            assertTrue(folded.contains("\u2713") && folded.contains("The agent\u2019s tests passed"), "one line: the stage marks and the result: " + folded);
             assertEquals(Boolean.TRUE, page.evaluate("() => document.querySelector('#ov .cvbody') === null"));
             page.click("#ov > .phd");
             assertEquals(Boolean.FALSE, page.evaluate("() => document.querySelector('#ov .cvbody') === null"), "opens again");
             page.click(ONE_PAGE);
-            assertEquals(Boolean.TRUE, page.evaluate("() => { const o = document.getElementById('ov'), c = document.querySelector('#app > .cl2');"
-                    + " return o.parentNode.id === 'app' && !!(o.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING); }"), "the Overview first, full width");
+            assertEquals(Boolean.TRUE, page.evaluate("() => { const o = document.getElementById('ov'), c = document.getElementById('cc'), v = document.getElementById('cv');"
+                    + " return o.parentNode.classList.contains('rcol') && o.nextElementSibling === c && o.previousElementSibling === v; }"),
+                    "REC-187: in the right column, after Changes & validation, just above the Conclusion");
+            Page fresh = page(problems);
+            try {
+                fresh.setContent(ActivityApp.report(answered("RECORDED", fixSteps(true), FIX_ANSWER, null), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+                fresh.click(ONE_PAGE);
+                assertEquals(Boolean.TRUE, fresh.evaluate("() => document.querySelector('#ov .cvbody') === null && !!document.querySelector('#ov .ovsum')"),
+                        "folded to one line in One page until clicked");
+            } finally {
+                fresh.close();
+            }
             assertEquals(Boolean.TRUE, page.evaluate("() => document.getElementById('cv').classList.contains('folded') && document.querySelector('#cv .cvbody') === null"),
                     "Changes & validation folded in One page");
             page.click("#cv > .phd");
@@ -1681,9 +1699,10 @@ class ActivityBrowserTest {
         Page page = conclusion(problems, inv);
         try {
             page.click(tab("Changes & validation"));
-            assertEquals("PASSED", page.evaluate("() => document.querySelector('#cv .cvres b').innerText"));
-            String agent = (String) page.evaluate("() => document.querySelector('#cv .cvag').innerText");
-            assertTrue(agent.contains("Wait for GET /api/demo/ready") && agent.endsWith("AGENT"), "the agent's own words, marked: " + agent);
+            assertEquals("The agent\u2019s tests passed after its last change", page.evaluate("() => document.querySelector('#cv .cvres b').innerText"),
+                    "REC-192: whose tests passed");
+            assertEquals(0, ((Number) page.evaluate("() => document.querySelectorAll('#cv .cvag').length")).intValue(),
+                    "REC-192: no cut-off quote of the agent; the Conclusion has its words");
             List<?> marks = (List<?>) page.evaluate("() => [...document.querySelectorAll('#cv .cvk')].map(e => e.className.replace('cvk ', '') + ' ' + e.innerText.slice(1))");
             for (String expected : List.of("ok Problem reproduced before the change: OrderTest", "ok Cause seen in the debugger step 3",
                     "ok Built after the last change step 7", "warn The program started before the change was not started again",
@@ -1701,7 +1720,7 @@ class ActivityBrowserTest {
         Page failed = conclusion(problems, answered("RECORDED", fixSteps(false), FIX_ANSWER, null));
         try {
             failed.click(tab("Changes & validation"));
-            assertEquals("FAILED", failed.evaluate("() => document.querySelector('#cv .cvres b').innerText"));
+            assertEquals("The agent\u2019s tests failed after its last change", failed.evaluate("() => document.querySelector('#cv .cvres b').innerText"));
             assertTrue(((String) failed.evaluate("() => document.querySelector('#cv .cvres').innerText")).contains("OrderTest still fails after the change"));
             assertTrue(((String) failed.evaluate("() => document.getElementById('cv').innerText")).contains("0 passed, 1 failed \u00b7 failed: OrderTest.rate step 5"),
                     "REC-161: the failed test by name");
@@ -1716,7 +1735,7 @@ class ActivityBrowserTest {
     }
 
     @Test
-    @DisplayName("BR-39 (REC-162): tokens and cost from Claude Code's telemetry in Agent details (top of the Overview), cost first, in total and per prompt, marked OBSERVED; nothing without them")
+    @DisplayName("BR-39 (REC-162, REC-189, REC-191): tokens and cost at the top of the Overview under the Agent and Run lines, cost first and labelled as an estimate at API prices, in total and per prompt; nothing without them")
     void tokensInOverview() {
         List<String> problems = new ArrayList<>();
         ActivityStore.Investigation i = answered("RECORDED", fixSteps(true), FIX_ANSWER, null);
@@ -1726,18 +1745,21 @@ class ActivityBrowserTest {
         Page page = conclusion(problems, inv);
         try {
             page.click(tab("Overview"));
-            // in the Agent details box, at the top of the Overview (Ayan, 7 Dec 18:45); as tiles (REC-170, Ayan 22:14); the per prompt lines stay
-            String text = (String) page.evaluate("() => document.querySelector('#ag .cvuse').innerText");
-            assertTrue(text.contains("Tokens and cost") && text.contains("OBSERVED")
+            // at the top of the Overview (REC-189, Ayan 8 Dec 23:11), as tiles (REC-170); the per prompt lines stay
+            String text = (String) page.evaluate("() => document.querySelector('#ov .ovtop').innerText");
+            assertTrue(text.contains("AGENT") && text.contains("AS REPORTED") && text.contains("RUN") && text.contains("OBSERVED")
+                    && text.contains("model claude-opus-5-5") && text.contains("Estimated cost")
+                    && text.contains("at API prices; on a Claude subscription, this run counts toward your usage limits instead")
                     && text.contains("$0.02") && text.contains("Model calls") && text.contains("Input in all") && text.contains("32k")
                     && text.contains("~16k per call \u00b7 95% from cache") && text.contains("Output")
-                    && text.contains("Why does the order stay?: ") && text.contains("Now fix it: ") && text.contains("Model: claude-opus-5-5"), text);
+                    && text.contains("Why does the order stay?: ") && text.contains("Now fix it: "), text);
+            assertEquals(0, ((Number) page.evaluate("() => document.querySelectorAll('#ag').length")).intValue(), "no Agent details section of its own");
         } finally {
             page.close();
         }
         Page none = conclusion(problems, i);
         try {
-            assertEquals(0, ((Number) none.evaluate("() => document.querySelectorAll('.cvuse').length")).intValue());
+            assertEquals(0, ((Number) none.evaluate("() => document.querySelectorAll('.cvtiles').length")).intValue());
         } finally {
             none.close();
         }

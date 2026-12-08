@@ -4,6 +4,46 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The debugging skill names IntelliJ IDEA 2026.3's debugger tools and their arguments, which the agent cannot list in
+  router mode: tools start with `xdebug_` or `jvm_debug_`; breakpoints are set and removed as lists
+  (`xdebug_set_breakpoints`, `xdebug_remove_breakpoints`); exception breakpoints with
+  `jvm_debug_set_exception_breakpoint`; in router mode a list is given as JSON text. Before, it named the singular
+  breakpoint tools, which IntelliJ IDEA 2026.3 refuses.
+- Set Up's "Keep the agent's context small" never turns off IntelliJ's own `ij-debugger` skill: it is shown as always
+  kept, like `intellij-debugging`, and an "off" an earlier Set Up wrote for it is taken out on the next Set Up. An
+  "off" you wrote yourself stays.
+- The recording knows IntelliJ IDEA 2026.3's breakpoint tools: "Set breakpoint LoyaltyPointsCalculator.java:24",
+  "Set 2 breakpoints: A.java:3, B.java:7", "Remove breakpoints bp#6, bp#7", "Set exception breakpoint
+  DateTimeParseException (caught)", "List exception breakpoints" instead of the raw call, and IntelliJ's "Breakpoint
+  added" events join the agent's call as one step. Before, only the singular breakpoint tools of 2026.2 were known.
+- A report is named after the debug session the agent used when it launched nothing itself (it used one that was
+  already running): `ShopFlow-debug-v1.html` instead of `Investigation-debug-v1.html`. `Investigation` is left for a
+  recording with no debug session at all.
+- Report and live view (IntelliJ recordings): Tabs open on the Timeline; the Overview is the last tab, after the
+  Conclusion. In One page it sits in the right column above the Conclusion, folded to one line until clicked.
+- The agent's and the run's details are at the top of the Overview instead of a separate "Agent details" box: an Agent
+  line (as the agent reported it) and a Run line (observed: model, skill, model calls, IntelliJ MCP mode, refused
+  calls), then the tokens tiles.
+- The DIRECT MODE / ROUTER MODE chip leaves the top bar; the mode is in the Overview's Run line, and in router mode
+  with refused calls a note says that the agent does not see IntelliJ's tool list.
+- The result says whose tests passed: "The agent's tests passed after its last change · … · the recorder does not
+  check the fix itself", in one line (dark theme: a filled box as before; light theme: coloured words), also in stage 5
+  and the "✎ N FILES CHANGED" chip ("AGENT'S TESTS PASSED"). The cut-off quote of the agent is gone; the Conclusion
+  has its words.
+- The cost is labelled "Estimated cost · at API prices; on a Claude subscription, this run counts toward your usage
+  limits instead", also in the Markdown report.
+- Check Setup says what its MCP check tested: "A new Claude Code session connects to IntelliJ IDEA's MCP server". When
+  everything is set up, the verdict adds "Start Claude Code after IntelliJ IDEA has finished loading the project".
+
+### Added
+
+- Breakpoints that were set before the prompt are marked "ALREADY SET · not by the agent" on the Timeline's first step,
+  and the Overview names them, says whether the agent paused at them or changed them, and that they can steer what
+  it finds.
+- Check Setup shows, for information, whether IntelliJ's `ij-debugger` skill is installed for Claude Code and on.
+
 ## [0.5.0] - 2026-12-08
 
 ### Added

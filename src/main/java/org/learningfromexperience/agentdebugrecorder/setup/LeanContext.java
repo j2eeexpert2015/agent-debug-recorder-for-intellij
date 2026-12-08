@@ -29,6 +29,9 @@ import java.util.TreeSet;
  * </ul>
  * IntelliJ IDEA's MCP server is never touched. Only what the recorder wrote is taken out again (the names it wrote are
  * kept in {@link ClaudeSetupState}); entries the user wrote stay. Pure apart from {@link #find}, so it is unit-tested.
+ * <p>REC-183 (Ayan, 8 Dec 2026 22:51: "as a tool we have to make sure that it's not blocked if used"): IntelliJ's own
+ * debugger skill {@value #IJ} is never offered for turning off and never written {@code "off"}, like ours; an
+ * {@code "off"} an older Set Up wrote for it is taken out on the next Set Up. A user's own {@code "off"} stays.
  */
 public final class LeanContext {
 
@@ -36,6 +39,8 @@ public final class LeanContext {
     public static final String BUILT_IN = "disableBundledSkills";
     public static final String OVERRIDES = "skillOverrides";
     public static final String OURS = "intellij-debugging";
+    /** IntelliJ IDEA's own debugger skill (Settings > AI > Skills, installed for Claude Code as "Claude Agent (Global)"). */
+    public static final String IJ = "ij-debugger";
     /** How the dialog's Exact changes name these lines. */
     public static final String PREFIX = "Agent context (settings.local.json): ";
 
@@ -62,13 +67,13 @@ public final class LeanContext {
      *
      * @param on          keep the context small
      * @param keepBuiltIn keep Claude Code's built-in skills
-     * @param off         the skills to turn off ({@value #OURS} is never among them)
+     * @param off         the skills to turn off ({@value #OURS} and {@value #IJ} are never among them)
      */
     public record Wanted(boolean on, boolean keepBuiltIn, @NotNull List<String> off) {
         public static final Wanted NOTHING = new Wanted(false, false, List.of());
 
         public Wanted {
-            off = off.stream().filter(n -> !n.equalsIgnoreCase(OURS)).distinct().toList();
+            off = off.stream().filter(n -> !alwaysKept(n)).distinct().toList();
         }
     }
 
@@ -103,7 +108,7 @@ public final class LeanContext {
                     }
                     if (!Files.isRegularFile(entry.resolve("SKILL.md"))) continue;
                     String name = name(entry.resolve("SKILL.md"), folder);
-                    if (name.equalsIgnoreCase(OURS) || !seen.add(name)) continue;
+                    if (alwaysKept(name) || !seen.add(name)) continue;
                     here.add(new Skill(name, (String) place[1]));
                 }
             } catch (IOException e) {
@@ -131,7 +136,7 @@ public final class LeanContext {
                         String folder = entry.getFileName().toString();
                         if (folder.startsWith(".") || !Files.isRegularFile(entry.resolve("SKILL.md"))) continue;
                         String name = name(entry.resolve("SKILL.md"), folder);
-                        if (name.equalsIgnoreCase(OURS) || !seen.add(name)) continue;
+                        if (alwaysKept(name) || !seen.add(name)) continue;
                         skills.add(new Skill(name, "claude.ai"));
                     }
                 }
@@ -140,6 +145,39 @@ public final class LeanContext {
             // a folder that can't be listed adds nothing
         }
         return skills;
+    }
+
+    /** Ours and IntelliJ's debugger skill: never offered for turning off (REC-183). */
+    static boolean alwaysKept(@NotNull String name) {
+        return name.equalsIgnoreCase(OURS) || name.equalsIgnoreCase(IJ);
+    }
+
+    /** Whether IntelliJ's debugger skill is installed for Claude Code, in the user's or the project's skill folder. */
+    public static boolean ijInstalled(@NotNull Path userSkills, @NotNull Path projectSkills) {
+        return Files.isRegularFile(userSkills.resolve(IJ).resolve("SKILL.md"))
+                || Files.isRegularFile(projectSkills.resolve(IJ).resolve("SKILL.md"));
+    }
+
+    /** What a settings text sets for {@value #IJ} in {@value #OVERRIDES}, or null. */
+    public static @Nullable String ijSetting(@Nullable String text) {
+        Map<String, Object> overrides = overrides(text);
+        return overrides != null && overrides.get(IJ) instanceof String v ? v : null;
+    }
+
+    /**
+     * Check Setup's information line for IntelliJ's debugger skill (REC-183): never a problem, since our skill works
+     * without it.
+     *
+     * @param installed whether it is installed for Claude Code
+     * @param offHere   whether this project's or the user's settings turn it off
+     */
+    static @NotNull SetupCheck.Row ijRow(boolean installed, boolean offHere) {
+        String name = "IntelliJ's debugger skill";
+        if (!installed) return new SetupCheck.Row(SetupCheck.Level.INFO, name,
+                "Not installed for Claude Code (optional: " + OURS + " covers the tools)");
+        return offHere
+                ? new SetupCheck.Row(SetupCheck.Level.INFO, name, IJ + " is installed, but your settings turn it off")
+                : new SetupCheck.Row(SetupCheck.Level.OK, name, IJ + " is installed and on");
     }
 
     /** {@code ~/.claude/skills}, or {@code $CLAUDE_CONFIG_DIR/skills} when Claude Code's config folder is moved. */

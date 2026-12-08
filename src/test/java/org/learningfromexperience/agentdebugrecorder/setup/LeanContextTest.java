@@ -122,6 +122,44 @@ class LeanContextTest {
         assertEquals("Agent context", r.rows().get(0).name());
     }
 
+    @Test
+    @DisplayName("SET-39 (REC-183): IntelliJ's ij-debugger skill is never offered or written off; an off an older Set Up wrote is taken out; a user's own off stays; Check Setup shows whether it is installed")
+    void neverBlocksIjDebugger(@TempDir Path dir) throws Exception {
+        Path user = dir.resolve("user");
+        Path project = dir.resolve("project");
+        write(user.resolve("ij-debugger").resolve("SKILL.md"), "---\nname: ij-debugger\n---\n");
+        write(user.resolve("docx").resolve("SKILL.md"), "---\nname: docx\n---\n");
+        assertEquals(List.of(new LeanContext.Skill("docx", "user")), LeanContext.find(user, project), "not offered for turning off");
+        assertTrue(LeanContext.ijInstalled(user, project));
+        assertFalse(LeanContext.ijInstalled(project, project));
+
+        LeanContext.Result r = LeanContext.apply(null, new LeanContext.Wanted(true, false, List.of("docx", "ij-debugger", "IJ-Debugger")),
+                LeanContext.Prior.NONE);
+        assertFalse(overrides(r.text()).containsKey("ij-debugger"), "never written off, even when asked");
+        assertEquals(List.of("docx"), r.owned());
+
+        String older = "{\"skillOverrides\":{\"intellij-debugging\":\"on\",\"ij-debugger\":\"off\",\"docx\":\"off\"}}";
+        LeanContext.Result again = LeanContext.apply(older, new LeanContext.Wanted(true, false, List.of("docx")),
+                new LeanContext.Prior(true, true, List.of("ij-debugger", "docx")));
+        assertFalse(overrides(again.text()).containsKey("ij-debugger"), "the off an older Set Up wrote is taken out");
+        String usersOwn = "{\"skillOverrides\":{\"ij-debugger\":\"off\"}}";
+        assertNull(overrides(LeanContext.apply(usersOwn, new LeanContext.Wanted(true, false, List.of()), LeanContext.Prior.NONE).text())
+                .get("docx"));
+        assertEquals("off", overrides(LeanContext.apply(usersOwn, new LeanContext.Wanted(true, false, List.of()), LeanContext.Prior.NONE).text())
+                .get("ij-debugger"), "a user's own off stays");
+        assertEquals("off", LeanContext.ijSetting(usersOwn));
+
+        assertEquals(SetupCheck.Level.OK, LeanContext.ijRow(true, false).level());
+        assertEquals("ij-debugger is installed and on", LeanContext.ijRow(true, false).text());
+        assertEquals(SetupCheck.Level.INFO, LeanContext.ijRow(true, true).level(), "information only: our skill covers the tools");
+        assertEquals(SetupCheck.Level.INFO, LeanContext.ijRow(false, false).level());
+        Instant now = Instant.parse("2026-12-08T10:00:00Z");
+        SetupCheck.Result check = SetupCheck.evaluate(ClaudeHookSettings.State.CONFIGURED, 64512, false, SetupCheck.Skill.CURRENT,
+                GitExclude.Exclude.ALREADY_LISTED, GitExclude.Tracked.NOT_TRACKED, now, now, null, null, LeanContext.ijRow(false, false));
+        assertEquals("IntelliJ's debugger skill", check.rows().get(0).name());
+        assertEquals(SetupCheck.Level.OK, check.level(), "never a problem");
+    }
+
     private static void write(Path file, String text) throws Exception {
         Files.createDirectories(file.getParent());
         Files.writeString(file, text);

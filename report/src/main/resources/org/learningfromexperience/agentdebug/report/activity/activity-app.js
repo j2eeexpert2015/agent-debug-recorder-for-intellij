@@ -68,7 +68,7 @@ function adUpdate(m){lastModel=m;noticeWatch(m);
   if(clearedId&&!m.none&&m.id===clearedId){M=m;D=null;draw(0);return;}   // cleared: wait for the next investigation
   clearedId=null;
   var newId=!M||M.id!==m.id;M=m;hostLinks();D=m.none?null:build(m);
-  if(newId){if(typeof CV_NET!=='undefined')CV_NET={};if(isIJ()){avChosen=false;avOn=false;avTab='ov';}avPos={};avBottom={};endClose();finOpen=true;userScrolled=false;lastKey=null;promptAll=false;openId=null;hlKey=null;RPL.on=false;RPL.i=-1;rplStop();lastRowKey=null;seenRows=0;prevSumKey='';var a=document.getElementById('app');if(a)a.innerHTML='';}
+  if(newId){if(typeof CV_NET!=='undefined')CV_NET={};if(isIJ()){avChosen=false;avOn=false;avTab='tl';}avPos={};avBottom={};endClose();finOpen=true;userScrolled=false;lastKey=null;promptAll=false;openId=null;hlKey=null;RPL.on=false;RPL.i=-1;rplStop();lastRowKey=null;seenRows=0;prevSumKey='';var a=document.getElementById('app');if(a)a.innerHTML='';}
   if(!RPL.on)draw(nowT());}
 
 function il(s){return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');}
@@ -430,7 +430,7 @@ function edChip(T){if(!isIJ()||!D||!D.steps)return '';var files={};
   // REC-154: the result of the checks after the change, as in the Changes & validation tab; a click opens that tab
   var stT=state(T==null?Infinity:T),v=cvState(stT),r=v&&v.res;
   if(r&&!stT.fin&&v.cur==='validate')r=['CHECKING','info','the '+agT()+' is checking the change'];
-  return '<span class="chip edc" title="'+esc('The '+agT()+' changed code: '+Object.keys(files).join(', ')+(r?'. '+r[0]+': '+r[2]:'')+'. Click: Changes & validation')+'" onclick="return edGo()">&#9998; '+n+' FILE'+(n>1?'S':'')+' CHANGED'+(r?' &#183; '+esc(r[0]):'')+'</span>';}
+  return '<span class="chip edc" title="'+esc('The '+agT()+' changed code: '+Object.keys(files).join(', ')+(r?'. '+r[0]+': '+r[2]:'')+'. Click: Changes & validation')+'" onclick="return edGo()">&#9998; '+n+' FILE'+(n>1?'S':'')+' CHANGED'+(r?' &#183; '+esc(resWords(r,true)):'')+'</span>';}
 // REC-160 (Ayan, 7 Dec 17:47): the kind of work, as in the report's file name: DEBUG until the agent changes code
 // (a test it writes first is still debugging), then FIX
 function kindChip(T){if(!isIJ()||!D||!D.steps)return '';var v=cvState(state(T==null?Infinity:T)),fix=!!(v&&v.CE.length);
@@ -591,7 +591,15 @@ function cvSoFar(v){var n=function(k){return v.sinceFirst.filter(function(c){ret
   if(n('launch'))p.push('program started again');
   if(v.running)p.push(esc(v.running.title)+' is running');
   return p.length?p.join(' &#183; '):'nothing checked yet';}
+// REC-192 (Ayan, 8 Dec 23:27-23:31): PASSED / FAILED / MIXED are about the agent's own tests, not a verdict on the fix
+function resWords(r,upper){var w={PASSED:'The agent\u2019s tests passed after its last change',FAILED:'The agent\u2019s tests failed after its last change',
+    MIXED:'Some of the agent\u2019s tests failed after its last change'}[r[0]];
+  if(!w)return upper?r[0]:r[0].charAt(0)+r[0].slice(1).toLowerCase();
+  if(upper)return {PASSED:'AGENT\u2019S TESTS PASSED',FAILED:'AGENT\u2019S TESTS FAILED',MIXED:'SOME AGENT\u2019S TESTS FAILED'}[r[0]];return w;}
 function cvResBox(v,st){var r=v.res,ag=cvAgent();
+  if(v.CE.length&&r&&!(!st.fin&&v.cur==='validate')){var mk={ok:'&#10003;',bad:'&#10007;',warn:'!',info:'&#8505;'}[r[1]]||'';
+    return '<div class="cvres r11" style="--rc:'+CV_COL[r[1]]+'"><span class="r11m">'+mk+'</span> <b>'+esc(resWords(r))+(st.fin?'':' <small>so far</small>')+'</b>'
+      +'<span class="r11s"> &#183; '+esc(r[2])+' &#183; the recorder does not check the fix itself &#183; <a href="#" onclick="return avSet(null,\'cc\')">Conclusion &#8250;</a></span></div>';}
   if(!v.CE.length)return '<div class="cvres" style="background:'+CV_COL.info+'"><b>'+(st.fin?'No code changed':'No code changed yet')+'</b><span>'+(st.fin?'debugging only':'the result appears once the agent changes code and checks it')+'</span></div>';
   if(!st.fin&&v.cur==='validate')return '<div class="cvres glow" style="background:#1d4ed8"><b>Validating…</b><span>so far: '+cvSoFar(v)+'</span></div>';
   return '<div class="cvres" style="background:'+CV_COL[r[1]]+'"><b>'+esc(r[0])+(st.fin?'':' <small>so far</small>')+'</b><span>'+esc(r[2])+'</span>'
@@ -614,11 +622,11 @@ function cvTiles(u,st){var all=u.input+u.cacheRead+u.cacheWrite,per=u.calls?all/
     t=function(l,v,sub,cls){return '<div class="cvtile'+(cls?' '+cls:'')+'"><div class="cvtl">'+l+'</div><div class="cvtv">'+v+'</div>'+(sub?'<div class="cvts">'+sub+'</div>':'')+'</div>';};
   var rf=M&&M.refusedCount?t('Refused calls',String(M.refusedCount),esc(M.refusedCauses||''),'warn'):'';
   return '<div class="cvtiles" title="'+esc('Input '+all+' tokens in all: '+u.input+' new, '+u.cacheRead+' read from cache, '+u.cacheWrite+' written to cache; output '+u.output)+'">'
-    +t(st.fin?'Cost':'Cost, so far','$'+(+u.costUsd).toFixed(2),'Claude Code\u2019s estimate')+t('Model calls',String(u.calls))
+    +t(st.fin?'Estimated cost':'Estimated cost, so far','$'+(+u.costUsd).toFixed(2),'at API prices; on a Claude subscription, this run counts toward your usage limits instead')/* REC-191 */+t('Model calls',String(u.calls))
     +t('Input in all',cvNum(all),'~'+cvNum(per)+' per call &#183; '+pc+'% from cache')+t('Output',cvNum(u.output))+rf+'</div>';}
 function cvUsage(st){var u=M&&M.usage;if(!u||!u.calls)return '';st=st||{fin:D&&D.finish!=null};
   var ps=(u.prompts||[]).filter(function(p){return p.calls;});
-  return '<div class="cvuse"><div class="cvuh">Tokens and cost <span class="tag obs">OBSERVED</span> <span class="cvus">from Claude Code\u2019s telemetry; the cost is Claude Code\u2019s own estimate'
+  return '<div class="cvuse"><div class="cvuh">Tokens and cost <span class="tag obs">OBSERVED</span> <span class="cvus">from Claude Code\u2019s telemetry; the cost is estimated at API prices'
     +(st.fin?'':', so far')+(RPL.on?', for the whole recording':'')+'</span></div>'+cvTiles(u,st)
     +(ps.length>1?'<ul>'+ps.map(function(p){return '<li><span class="cvup">'+esc(p.prompt||'another prompt')+'</span>: '+cvUsageLine(p)+'</li>';}).join('')+'</ul>':'')
     +(u.models&&u.models.length?'<div class="cvus">Model'+(u.models.length>1?'s':'')+': '+esc(u.models.join(', '))+'</div>':'')+'</div>';}
@@ -714,20 +722,57 @@ function ovHTML0(st){var v=cvState(st);if(!v)return '';var A=esc(agT()),run=v.ru
       ?cvStage(v.cur==='change'||v.cur==='validate'?'change':'fix',3,'Fix and validate',att.length+' attempts: each change, then its checks',
           v.cur==='change'||v.cur==='validate'?'cur':r[1]==='ok'?'ok':r[1]==='info'?'warn':r[1],lateLines,
           Object.assign({},v,{cur:v.cur==='validate'?'change':v.cur}),st,att.map(function(a,i){return cvAttemptHTML(a,i,i===att.length-1,v,st);}).join('')+det)
-        +(st.fin||(v.cur!=='validate'&&v.cur!=='change')?cvStage('result',4,'Result: '+esc(r[0]),'from the recorded test results',r[1]==='info'?'warn':r[1],[esc(r[2])],v,st)
+        +(st.fin||(v.cur!=='validate'&&v.cur!=='change')?cvStage('result',4,'Result: '+esc(resWords(r).replace(/^The a/,'the a').replace(/^Some/,'some')),'from the recorded test results',r[1]==='info'?'warn':r[1],[esc(r[2])],v,st)
           :cvStage('result',4,'Result','after the last attempt\u2019s checks','todo',[],v,st))
       :cvStage('change',3,'Change the code','what the '+A+' changed',v.CE.length?'ok':'todo',
         lateLines.concat(v.CE.length?chLines:[st.fin?'No code changed':'No code changed yet']).concat(v.cur==='change'?[runLine]:[]),v,st,v.CE.length?det:'')
       +(v.CE.length?cvStage('validate',4,'Validate','checks after the change',r[1]==='ok'?'ok':r[1]==='info'?'warn':r[1],
           groups?[]:['Nothing checked after the change'],v,st,(groups?'<div class="cvgroups">'+groups+'</div>':'')+det)
-        +(st.fin||v.cur!=='validate'?cvStage('result',5,'Result: '+esc(r[0]),'from the recorded test results',r[1]==='info'?'warn':r[1],[esc(r[2])],v,st)
+        +(st.fin||v.cur!=='validate'?cvStage('result',5,'Result: '+esc(resWords(r).replace(/^The a/,'the a').replace(/^Some/,'some')),'from the recorded test results',r[1]==='info'?'warn':r[1],[esc(r[2])],v,st)
           :cvStage('result',5,'Result','after the checks','todo',[],v,st))
         :cvStage('validate',4,'Validate','nothing to validate','todo',[],v,st)));
   var head='<div class="phd" onclick="ovFolded=!ovFolded;draw(window.__T)" title="Click to fold or open"><span class="fold">&#9662;</span><b>Overview</b><span class="secsub">what happened to the problem, step by step, from the recording</span>';
   if(ovFolded){var mk={ok:'&#10003;',cur:'&#9679;',todo:'&#9675;',warn:'!',bad:'&#10007;'},marks=[];stages.replace(/class="cvstg (\w+)"/g,function(_,c){marks.push('<span class="ovm '+c+'">'+(mk[c]||'&#9675;')+'</span>');return _;});
-    var where=!v.CE.length?(st.fin?'No code changed':'No code changed yet'):!st.fin&&v.cur==='validate'?'Validating\u2026':esc(r[0]);
+    var where=!v.CE.length?(st.fin?'No code changed':'No code changed yet'):!st.fin&&v.cur==='validate'?'Validating\u2026':esc(resWords(r));
     return head+'<span class="p1sum ovsum">'+marks.join(' ')+' &#183; '+where+'</span></div>';}
-  return head+'</div><div class="cvbody">'+box+stages+'</div>';}
+  return head+'</div><div class="cvbody">'+ovTop(st)+box+stages+'</div>';}
+// REC-189 (Ayan, 8 Dec 23:10-23:31): the agent's and the run's details at the top of the Overview, kept apart: Agent (as
+// the agent reported it) and Run (observed), then the notes that explain what follows (REC-188 router mode with refused
+// calls, REC-190 breakpoints already set), then the tokens and cost tiles (REC-191 label; only with Show Tokens and Cost)
+function ovTop(st){if(!isIJ()||!D)return '';var a=agentName(),u=M&&M.usage,models=u&&u.models&&u.models.length?u.models.join(', '):D.agent.model||'';
+  var sk=skillLine().replace(/^<div class="arec"><span class="tag obs">OBSERVED<\/span> <b>Debugging skill:<\/b> /,'').replace(/<\/div>$/,'');
+  var run=[models?'model '+esc(models):'',sk?'skill '+sk:'',u&&u.calls?u.calls+' model call'+(u.calls===1?'':'s'):'',
+    M&&M.mcpMode?'IntelliJ MCP: '+esc(M.mcpMode)+(M.mcpRouter>0?' ('+M.mcpRouter+' call'+(M.mcpRouter===1?'':'s')+' through execute_tool)':''):'',
+    M&&M.refusedCount?M.refusedCount+' refused call'+(M.refusedCount===1?'':'s'):''].filter(Boolean).join(' &#183; ');
+  var ag=[a.name?esc(a.name+(a.ver?' '+a.ver:'')):'',D.agent.effort?'effort '+esc(D.agent.effort):''].filter(Boolean).join(' &#183; ');
+  var notes='';
+  if(M&&M.mcpRouter>0&&M.refusedCount)notes+='<div class="ovnote">In router mode the '+esc(agT())+' does not see IntelliJ&#39;s tool list: '+M.refusedCount+' call'
+    +(M.refusedCount===1?' was':'s were')+' refused ('+esc(M.refusedCauses||'')+').</div>';
+  var pre=preBreakpoints();if(pre)notes+='<div class="ovnote">'+pre+'</div>';
+  return '<div class="ovtop">'+(ag?'<div class="ovln"><span class="ovlab">Agent</span>'+ag+' <span class="ovtg">AS REPORTED</span></div>':'')
+    +(run?'<div class="ovln"><span class="ovlab">Run</span>'+run+' <span class="ovtg">OBSERVED</span></div>':'')+notes
+    +(u&&u.calls?cvTiles(u,st||{fin:D.finish!=null})+cvPrompts(u):'')+'</div>';}
+// The tokens per prompt when there was more than one prompt (as in cvUsage)
+function cvPrompts(u){var ps=(u.prompts||[]).filter(function(p){return p.calls;});
+  return ps.length>1?'<ul class="ovps">'+ps.map(function(p){return '<li><span class="cvup">'+esc(p.prompt||'another prompt')+'</span>: '+cvUsageLine(p)+'</li>';}).join('')+'</ul>':'';}
+// REC-190 (Ayan, 8 Dec 23:50, wording A): breakpoints that were set before the prompt, not by the agent: which, whether
+// the agent paused at them (same class and line) and whether they changed (IntelliJ's breakpoint events for that place)
+function preStart(){if(!D||!D.steps)return null;for(var i=0;i<D.steps.length;i++){var s=D.steps[i];
+  var m=/^Breakpoints at start: (\d+) active/.exec(s.title||'');if(m)return +m[1]>0?s:null;}return null;}
+function preBreakpoints(){if(!isIJ())return '';var s0=preStart();if(!s0)return '';
+  var bps=(s0.reader||[]).map(function(l){var m=/^Line: ([^\s:]+\.\w+):(\d+)(\s+if\s+.*)?$/.exec(l);return m&&!/\(disabled\)\s*$/.test(l)?{file:m[1],line:m[2],cond:!!m[3]}:null;}).filter(Boolean);
+  if(!bps.length)return '';
+  var where=function(b){return b.file+':'+b.line;},cls=function(b){return b.file.replace(/\.\w+$/,'');},paused=[],changed=[];
+  bps.forEach(function(b){var n=0,ch=false;D.steps.forEach(function(s){var t=s.title||'';
+      var p=/^Paused at ([\w$]+)\.[\w$<>]+:(\d+)/.exec(t);if(p&&p[1].split('$')[0]===cls(b)&&p[2]===b.line)n++;
+      if(s.n>s0.n&&s.kind==='BREAKPOINT'&&/^Breakpoint (changed|removed)/.test(t)&&t.indexOf(where(b))>=0)ch=true;});
+    if(n)paused.push((n>1?n+'&#215; ':'1&#215; ')+'at <b>'+esc(where(b))+'</b>');if(ch)changed.push('<b>'+esc(where(b))+'</b>');});
+  var names=bps.map(function(b){return esc(where(b));}),allCond=bps.every(function(b){return b.cond;});
+  var did=[paused.length?'paused '+paused.join(' and '):'',changed.length?'changed '+changed.join(' and '):''].filter(Boolean).join(' and ');
+  return '<b>'+bps.length+' breakpoint'+(bps.length>1?'s were':' was')+' already set, not by the '+esc(agT())+':</b> '+names.join(bps.length>2?', ':' and ')
+    +(allCond?(bps.length>1?', all with a condition':', with a condition'):'')+'. '+(did?'The '+esc(agT())+' '+did+'. ':'')
+    +'They can steer what the '+esc(agT())+' finds; remove them before a run you want to compare.';}
+function preTag(s){return isIJ()&&preStart()===s?' <span class="r4t" title="Set before the prompt: they can steer what the agent finds">ALREADY SET &#183; not by the agent</span>':'';}
 function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,A=esc(agT());
   var chk=function(m,text){return '<li class="cvk '+m+'"><span class="cvkm">'+{ok:'✓',warn:'!',todo:'○'}[m]+'</span>'+text+'</li>';};
   var testsB=v.before.filter(function(c){return c.k==='test';}),reqB=v.before.filter(function(c){return c.k==='req';}),
@@ -1152,7 +1197,7 @@ function callRow(st,s,k,L,cur,live){
     var mg=msgOf(s);if(mg)return msgRow(st,s,k,L,cur,live,mg);
     var chk=tlChecks(st);if(chk.fold[s.n])return '';   // shown under its pause
     var ak=akind(s),rq=tlReq(st,s,ak),pc=chk.by[s.n],pe=isIJ()&&s.kind==='STOP'&&/^Paused/.test(s.title||'')?pauseEnd(st,st.seen,s):null;
-    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')
+    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+preTag(s)+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')
       +(pc?' <span class="rqn">&#183; '+[].concat.apply([],pc).length+' value'+([].concat.apply([],pc).length>1?'s':'')+' checked</span>'+tlChecksBox(pc,s.start,pe):'')+'<div class="hidden">'+esc(toolOf(s)||lateLine(s))+'</div>'+(st.done(s)?skipsOf(s).map(function(k){return '<div class="hidden">&#8627; breakpoints not placed in generated '+esc(k.gen)+' (no line numbers)</div>';}).join(''):'')+'</td><td class="t">'+clk(s.start)+'</td><td class="t"'+(pe?' title="Paused until '+clk(pe.at)+(pe.how?', '+esc(pe.how):'')+'"':'')+'>'+(pe?dur(Math.max(0,pe.at-s.start)):st.done(s)?dur(s.ms):'')+'</td></tr>';}
 // A session that started after the agent's launch call failed: the recorder's line under the step ("Started 223 s after
 // the launch call from the agent (Claude) timed out."; before v0.3-34 "... after Claude's launch call for it ..."), shown in the Timeline (Ayan, 1 Dec 23:07). What was observed, no conclusion.
@@ -1266,7 +1311,7 @@ function timesLine(){var d=isIJ()?debugTimes():null;if(!d)return '';
 function headHTML(){var q=String(D.request||''),long=q.length>150||q.split('\n').length>2,a=agentName();
   return '<div class="prompt'+(promptAll?' all':'')+'"><div class="lbl">Prompt'+(D.model&&D.model.requestExact===false?' <span class="pn2">as passed on by the agent</span>':'')+'</div><div class="ptxt">'+esc(q)+'</div>'
     +(long?'<button class="pm" onclick="promptAll=!promptAll;draw(window.__T);return false;">'+(promptAll?'show less &#9652;':'show all &#9662;')+'</button>':'')+timesLine()+'</div>'
-    +agentDetails(a)
+    +(isIJ()?'':agentDetails(a))   // REC-189: in IntelliJ recordings at the top of the Overview (ovTop)
     +(M.dropped>0?'<span class="tag" style="color:var(--bad);margin-left:0">'+M.dropped+' EVENTS NOT RECORDED</span>':'')+'</div>';}
 // 1 Dec 11:03 (Ayan): the agent's facts (agent, model, skill, effort) in a section of their own, "Agent details", folded
 // by default; folded, its header still says them in one line.
@@ -1274,7 +1319,7 @@ function headHTML(){var q=String(D.request||''),long=q.length>150||q.split('\n')
 // recorded calls (OBSERVED, no "reported by the agent" mark), as chips in the top bar and lines in Agent details
 function mcpTitle(){return 'IntelliJ MCP: '+M.mcpMode+', from the recorded calls: '+M.mcpRouter+' through execute_tool (router), '+M.mcpDirect+' direct; first call at step '+M.mcpFirstStep;}
 function mcpChips(){if(!M)return '';
-  return (M.mcpMode?'<span class="chip mcpm" title="'+esc(mcpTitle())+'">'+esc(M.mcpMode.toUpperCase())+'</span>':'')
+  return (M.mcpMode&&!isIJ()?'<span class="chip mcpm" title="'+esc(mcpTitle())+'">'+esc(M.mcpMode.toUpperCase())+'</span>':'')
     +(M.refusedCount?'<span class="chip refc" title="'+esc('Refused: '+(M.refusedCauses||'')+'. Click: which calls, why, and what the agent did next')+'" onclick="return refToggle()">'+M.refusedCount+' CALL'+(M.refusedCount===1?'':'S')+' REFUSED '+(refOpen?'&#9652;':'&#9662;')+'</span>':'');}
 // REC-153 (P9, Ayan 7 Dec 14:43: "1 refused, user has no clue"): the chip opens a list of the refused calls: the step
 // (a link to it in the Timeline), the cause and what it means, and the agent's next step
@@ -1464,7 +1509,7 @@ function draw(T){
   var rl=refList();if(rl)document.getElementById('nowh').insertAdjacentHTML('beforeend',rl);
   if(n.rows)document.getElementById('nowh').insertAdjacentHTML('beforeend','<div class="lrows">'+n.rows.map(function(r){return '<span class="lk">'+esc(r[0])+'</span><span class="lv">'+esc(r[1])+'</span>';}).join('')+'</div>');
   var c=card(st),app=document.getElementById('app');
-  if(!document.getElementById('hd')){app.innerHTML='<section class="part" id="ov"></section><div class="cl2"><div class="lcol"><div id="hd"></div><section class="part" id="dbg"><div class="phd" title="Click to fold or open. Click a step for its details; its N calls button shows or hides its calls" onclick="tlFolded=!tlFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Timeline</b><span class="secsub">what the agent asked and what the program did, step by step</span><span class="secsub tln" id="tln"></span><span class="tog" id="tlm"></span></div><div id="p2b"></div></section></div><div class="rcol"><section class="part" id="cv"></section><div id="cc"></div><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh" title="Click to fold or open" onclick="lgFolded=!lgFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Call log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="event.stopPropagation();lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section></div></div>';}
+  if(!document.getElementById('hd')){app.innerHTML='<div class="cl2"><div class="lcol"><div id="hd"></div><section class="part" id="dbg"><div class="phd" title="Click to fold or open. Click a step for its details; its N calls button shows or hides its calls" onclick="tlFolded=!tlFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Timeline</b><span class="secsub">what the agent asked and what the program did, step by step</span><span class="secsub tln" id="tln"></span><span class="tog" id="tlm"></span></div><div id="p2b"></div></section></div><div class="rcol"><section class="part" id="cv"></section><section class="part" id="ov"></section><div id="cc"></div><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh" title="Click to fold or open" onclick="lgFolded=!lgFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Call log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="event.stopPropagation();lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section></div></div>';}
   document.getElementById('hd').innerHTML=headHTML();
   // 1 Dec 11:07 (Ayan): left = prompt, Agent details, Timeline; right = the Conclusion on top once it is there
   document.getElementById('cc').innerHTML=c.fin||'';
@@ -1677,21 +1722,22 @@ setInterval(function(){if(M&&M.live&&D&&D.finish==null&&!RPL.on&&!document.hidde
 // before. Nothing is drawn twice: the tabs only choose which of the page's parts is shown (CSS classes on the body),
 // and open that part if it was folded. The choice and the tab are remembered in this browser when it allows it.
 // Ayan, 7 Dec 17:40: Agent details at the top of the Overview; Prompt, then Changes & validation, then Conclusion
-var AV_TABS=[['ov','Overview'],['tl','Timeline'],['ad','Communication and call log'],['rs','Runtime sequence'],['pr','Prompt'],
-  ['cv','Changes &amp; validation'],['cc','Conclusion'],['ag','Agent details']];
+// REC-187 (Ayan, 8 Dec 15:27-23:04): the Overview is the last tab, after the Conclusion, not the first
+var AV_TABS=[['tl','Timeline'],['ad','Communication and call log'],['rs','Runtime sequence'],['pr','Prompt'],
+  ['cv','Changes &amp; validation'],['cc','Conclusion'],['ov','Overview'],['ag','Agent details']];
 // REC-154: Overview only for IntelliJ recordings; Changes & validation only once the agent changed code. REC-157 (Ayan,
 // 7 Dec 17:10): in IntelliJ recordings Agent details is part of the Overview (under the stages), not a tab of its own.
 function avShown(t){if(t==='ov')return isIJ();
   if(t==='cv'){if(!isIJ()||!D||!D.steps||!edEntries(D.steps).length)return false;var v=cvState(state(window.__T==null?Infinity:window.__T));return !!(v&&v.CE.length);}
   if(t==='ag')return !isIJ();return true;}
-var avOn=false,avTab='tl',ovFolded=false,cvFolded=true;   // REC-175: the Overview folds; Changes & validation starts folded in One page  // One page is the default; Tabs is the second view
+var avOn=false,avTab='tl',ovFolded=true,cvFolded=true;   // REC-187: the Overview starts folded   // REC-175: the Overview folds; Changes & validation starts folded in One page  // One page is the default; Tabs is the second view
 // Agent Debug Recorder for IntelliJ (Ayan, 1 Dec 21:35; report/ORIGIN.md): a recording made by watching IntelliJ
 // (mode RECORDED) opens in Tabs until you choose a view yourself. avChosen: a view was chosen for this investigation.
 // Nothing is remembered between pages or investigations (Ayan, 2 Dec 13:57, v0.3-36): each one opens in Tabs on
 // Timeline, so a new run never starts on an empty Conclusion. Until v0.3-35 the view and tab were kept in localStorage.
 var avChosen=false;
 function avOpen(){if(!avOn)return;
-  if(avTab==='rs')rsFolded=false;if(avTab==='ad'){p1Folded=false;lgFolded=false;}if(avTab==='ag'||avTab==='ov')agFolded=false;
+  if(avTab==='rs')rsFolded=false;if(avTab==='ad'){p1Folded=false;lgFolded=false;}if(avTab==='ag'||avTab==='ov')agFolded=false;if(avTab==='ov')ovFolded=false;/* REC-187: its own tab shows it open */
   if(avTab==='pr')promptAll=true;if(avTab==='cc')finOpen=true;if(avTab==='tl')tlFolded=false;}
 // Each tab keeps its place while the page is open (v0.3-39a, Ayan 3 Dec 11:23: back on Timeline it started at the top).
 // Live with Follow on, Timeline comes back at the newest row if you left it at the bottom (or never scrolled it); a
@@ -1712,7 +1758,7 @@ function avSet(view,tab){if(avOn){avPos[avTab]=window.scrollY;avBottom[avTab]=at
   document.body.classList.toggle('av',avOn);AV_TABS.forEach(function(t){document.body.classList.toggle('av-'+t[0],avOn&&avTab===t[0]);});
   avOpen();draw(window.__T);if(avOn)avRestore();else window.scrollTo(0,0);return false;}
 function avBar(){var top=document.getElementById('top');if(!top)return;
-  if(!avChosen&&isIJ()&&!avOn){avOn=true;if(avTab==='tl'&&avShown('ov'))avTab='ov';avOpen();}var b=document.getElementById('avbar');
+  if(!avChosen&&isIJ()&&!avOn){avOn=true;avOpen();}/* REC-187: Tabs opens on the Timeline */var b=document.getElementById('avbar');
   if(!b){b=document.createElement('nav');b.id='avbar';top.parentNode.insertBefore(b,top.nextSibling);}
   document.documentElement.style.setProperty('--avtop',top.offsetHeight+'px');
   var n={tl:D?D.steps.length:0};

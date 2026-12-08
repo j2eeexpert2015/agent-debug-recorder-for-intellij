@@ -1,13 +1,14 @@
 ---
 name: intellij-debugging
-description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, never to start a second one, how long to wait for the program to be ready, how to reproduce a problem the user describes in words, and how to write the final answer so a developer sees what happened and the fix can be applied and checked.
+description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_* and jvm_debug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, never to start a second one, how long to wait for the program to be ready, how to reproduce a problem the user describes in words, and how to write the final answer so a developer sees what happened and the fix can be applied and checked.
 ---
 
 # Debugging with IntelliJ IDEA's debugger tools
 
-The tools are named below as IntelliJ IDEA lists them directly (`mcp__{{SERVER}}__xdebug_...`). In IntelliJ's router
-mode they are not listed: call each one through `mcp__{{SERVER}}__execute_tool`, with the tool name and its parameters
-as the command, for example `xdebug_get_debugger_status`. The rules below are the same in both modes.
+The debugger tools start with `xdebug_` or `jvm_debug_`. They are named below as IntelliJ IDEA lists them directly
+(`mcp__{{SERVER}}__xdebug_...`). In IntelliJ's router mode they are not listed: call each one through
+`mcp__{{SERVER}}__execute_tool`, with the tool name and its parameters as the command, for example
+`xdebug_get_debugger_status`. The rules below are the same in both modes.
 
 Check this first. If neither the `xdebug_` tools nor `mcp__{{SERVER}}__execute_tool` are available, or your first call
 to them cannot reach IntelliJ IDEA, say at once that IntelliJ IDEA's MCP server is not reachable (IntelliJ IDEA must be
@@ -15,13 +16,21 @@ open on this project with its MCP server on) and stop: do not debug, change or c
 
 ## Tool names and arguments
 
-In router mode IntelliJ does not list the arguments of its tools. If IntelliJ's own `ij-debugger` skill is installed,
-take the commands and arguments from it. These are the ones used most:
+In router mode IntelliJ does not list its tools or their arguments. If IntelliJ's own `ij-debugger` skill is
+installed, take the commands and arguments from it. These are the ones used most (IntelliJ IDEA 2026.3):
 - Start debugging: `xdebug_start_debugger_session` with `configurationName`, or with `filePath` and `line`.
-- Set a breakpoint: `xdebug_set_breakpoint` with `filePath` and `line`; remove it with `xdebug_remove_breakpoint`.
+- Line breakpoints: `xdebug_set_breakpoints` with `breakpoints`, a list such as
+  `[{"filePath": "src/main/java/com/example/Order.java", "line": 31}]`; add `"condition": "..."` to an entry for a
+  conditional breakpoint. Remove your own with `xdebug_remove_breakpoints` and `breakpoints`, a list such as
+  `[{"breakpointId": "bp#6"}]`, with the ids IntelliJ gave when it set them.
+- Exception breakpoint: `jvm_debug_set_exception_breakpoint` with `exceptionClass`, `notifyCaught` and
+  `notifyUncaught`.
 - Resume, step, pause or stop: `xdebug_control_session` with `sessionId` and `action`.
-In router mode give each argument as `--name value`. If IntelliJ refuses a call, read its error message: it names the
-tool or the arguments it expects. Correct the call from it; do not guess another name.
+- Read: `xdebug_get_debugger_status`, and `xdebug_evaluate_expression` with `sessionId` and `expression`.
+Pass `projectPath` with every call. In router mode give each argument as `--name value`, and a list as JSON text in
+single quotes, for example `--breakpoints '[{"filePath": "src/main/java/com/example/Order.java", "line": 31}]'`.
+If IntelliJ refuses a call, read its error message: it names the tool or the arguments it expects. Correct the call from
+it; do not guess another name.
 
 ## Starting a debug session
 

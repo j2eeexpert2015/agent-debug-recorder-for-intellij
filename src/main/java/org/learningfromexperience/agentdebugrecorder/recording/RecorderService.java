@@ -509,7 +509,9 @@ public final class RecorderService implements Disposable {
             lastBreakpointTitle = title;
             debugged = true;
             // A change made by the agent's own breakpoint call belongs to that call (Set, added, changed: one step).
-            String call = pendingKey(t -> t.equals("xdebug_set_breakpoint") || t.equals("xdebug_remove_breakpoint"));
+            String call = pendingKey(t -> t.equals("xdebug_set_breakpoint") || t.equals("xdebug_remove_breakpoint")
+                    || t.equals("xdebug_set_breakpoints") || t.equals("xdebug_remove_breakpoints")   // REC-185: 2026.3
+                    || t.equals("jvm_debug_set_exception_breakpoint"));
             if (call != null) {
                 observedDuring.computeIfAbsent(call, k -> new ArrayList<>()).add(title);
                 lastEvent = at;

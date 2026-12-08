@@ -33,3 +33,23 @@ body.still .stage .nd::before{animation:none!important;opacity:.8}
 /* The tab row wraps to a second line instead of scrolling sideways (with Inter it no longer fit at about 880 px and a
    scroll bar appeared, Ayan 2 Dec 12:57). */
 #avbar .avtabs{flex-wrap:wrap;overflow:visible}
+/* 0.5.1 (Ayan, 8 Dec 23:04-23:50, mockups r5-overview-not-first, r3-r6-r10-r11-overview-top, r4-breakpoints-before-prompt):
+   REC-189 the agent's and the run's details at the top of the Overview; REC-188/REC-190 the notes under them;
+   REC-192 the result as one line (dark: a filled box with white text, as before; light: colour on the mark and words). */
+.ovtop{margin:4px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.ovtop .ovln{margin:2px 0;font-size:13px;color:var(--text)}
+.ovtop .ovlab{display:inline-block;min-width:64px;font-weight:700;letter-spacing:.04em;font-size:11px;text-transform:uppercase;color:var(--muted)}
+.ovtop .ovtg{font-size:10px;border:1px solid var(--line2);border-radius:4px;padding:0 4px;margin-left:6px;color:var(--muted)}
+.ovtop .ovnote{margin-top:6px;font-size:13px;color:#d97706}
+body.light .ovtop .ovnote{color:#b45309}
+.ovtop .cvtiles{margin-top:8px}
+.ovtop .ovps{margin:6px 0 0;padding-left:18px;font-size:12px}
+.r4t{display:inline-block;margin-left:8px;padding:0 6px;border-radius:4px;background:#b45309;color:#fff;font-size:11px;font-weight:700;vertical-align:1px}
+.cvres.r11{display:block;background:var(--rc);padding:8px 14px}
+.cvres.r11 .r11m,.cvres.r11 b{font-size:15px}
+.cvres.r11 .r11s{font-size:13px;opacity:.9}
+.cvres.r11 a{color:inherit;text-decoration:underline}
+body.light .cvres.r11{background:transparent;border:1px solid var(--line);color:var(--text)}
+body.light .cvres.r11 .r11m,body.light .cvres.r11 b{color:var(--rc)}
+body.light .cvres.r11 .r11s{color:var(--muted);opacity:1}
+body.light .cvres.r11 a{color:#2563eb;text-decoration:none}

@@ -278,6 +278,22 @@ class DebugSkillTest {
     }
 
     @Test
+    @DisplayName("U-91 (REC-182): the tool names and arguments of IntelliJ IDEA 2026.3: breakpoints as lists, exception breakpoints, both prefixes, lists as JSON text in router mode")
+    void toolNames() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        assertTrue(skill.contains("xdebug_* and jvm_debug_*"), "the description names both prefixes");
+        assertTrue(skill.contains("The debugger tools start with `xdebug_` or `jvm_debug_`."));
+        assertTrue(skill.contains("`xdebug_set_breakpoints` with `breakpoints`, a list such as"));
+        assertTrue(skill.contains("`xdebug_remove_breakpoints` and `breakpoints`, a list such as\n  `[{\"breakpointId\": \"bp#6\"}]`"));
+        assertTrue(skill.contains("`jvm_debug_set_exception_breakpoint` with `exceptionClass`, `notifyCaught` and\n  `notifyUncaught`"));
+        assertTrue(skill.contains("--breakpoints '[{"));
+        assertFalse(skill.contains("`xdebug_set_breakpoint` "), "the singular name IntelliJ 2026.3 refuses");
+        assertFalse(skill.contains("`xdebug_remove_breakpoint` "));
+        int names = skill.indexOf("## Tool names and arguments");
+        assertTrue(names > 0 && names < skill.indexOf("## Starting a debug session"));
+    }
+
+    @Test
     @DisplayName("U-83 (REC-161): after the change, the regression test once and the whole suite once; a test the change does not touch that fails only in the suite is named and not investigated further")
     void fewerTestRuns() {
         String skill = DebugSkill.render(5, 5, false, "idea");
@@ -299,7 +315,7 @@ class DebugSkillTest {
         int args = skill.indexOf("## Tool names and arguments");
         assertTrue(args > 0 && args < skill.indexOf("## Starting a debug session"), "before the first call");
         assertTrue(skill.contains("`xdebug_start_debugger_session` with `configurationName`, or with `filePath` and `line`"));
-        assertTrue(skill.contains("`xdebug_set_breakpoint` with `filePath` and `line`"));
+        assertTrue(skill.contains("`xdebug_set_breakpoints` with `breakpoints`"), "REC-182: the list form of IntelliJ IDEA 2026.3");
         assertTrue(skill.contains("`xdebug_control_session` with `sessionId` and `action`"));
         assertTrue(skill.contains("If IntelliJ refuses a call, read its error message"), "a renamed argument is corrected, not guessed");
         assertTrue(skill.contains("## Resuming and stepping"));
