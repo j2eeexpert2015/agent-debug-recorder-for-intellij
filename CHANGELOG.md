@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-09
+
 ### Changed
 
 - The debugging skill asks the agent to check a fix with requests to a program started normally, not in debug mode,
@@ -407,7 +409,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.8...v0.5.0
 [0.4.8]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.6...v0.4.7
