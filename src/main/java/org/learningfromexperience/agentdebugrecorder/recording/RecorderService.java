@@ -1179,10 +1179,17 @@ public final class RecorderService implements Disposable {
         reportFolderOverride = folder;
     }
 
+    /**
+     * How long a test waits for the recorder's thread: 60 s, not 10 s (9 Dec 2026: on a 2-core machine running the tests,
+     * the browser tests and buildSearchableOptions at once, 10 s timed out three times in different tests). A real hang
+     * still fails.
+     */
+    private static final int TEST_WAIT_S = 60;
+
     /** Waits until everything handed over so far has been recorded. */
     @TestOnly
     public void awaitRecorded() throws Exception {
-        executor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+        executor.submit(() -> { }).get(TEST_WAIT_S, TimeUnit.SECONDS);
     }
 
     /** Ends whatever an earlier test left open, without a report and without holding its agent turn. */
@@ -1214,18 +1221,18 @@ public final class RecorderService implements Disposable {
             answerAnalysis = null;
             replies.clear();
             answering = null;
-        }).get(10, TimeUnit.SECONDS);
+        }).get(TEST_WAIT_S, TimeUnit.SECONDS);
     }
 
     /** Runs the check for calls with no reply as if it were {@code now}. */
     @TestOnly
     public void checkStaleAt(@NotNull Instant now) throws Exception {
-        executor.submit(() -> closeStaleCalls(now)).get(10, TimeUnit.SECONDS);
+        executor.submit(() -> closeStaleCalls(now)).get(TEST_WAIT_S, TimeUnit.SECONDS);
     }
 
     /** The open investigation's report file, once written (null before Claude's first answer). */
     @TestOnly
     public @Nullable Path reportFileForTest() throws Exception {
-        return executor.submit(() -> reportFile).get(10, TimeUnit.SECONDS);
+        return executor.submit(() -> reportFile).get(TEST_WAIT_S, TimeUnit.SECONDS);
     }
 }

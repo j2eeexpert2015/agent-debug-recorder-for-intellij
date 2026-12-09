@@ -656,6 +656,9 @@ class ActivityBrowserTest {
         try {
             assertEquals(Boolean.TRUE, live.evaluate("() => document.querySelector('.nowbar .chip').innerText.includes('SHELL')"));
             assertTrue(((String) live.evaluate("() => document.querySelector('.nowbar').innerText")).contains("curl -s http://localhost:8080/"));
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.getElementById('n-agent').classList.contains('busy')"),
+                    "PERF-2: the diagram's state is kept while its tab is hidden");
+            live.click(tab("Communication and call log"));   // PERF-2: a hidden tab's call log is built when opened
             assertEquals(Boolean.FALSE, live.evaluate("() => document.getElementById('p1log').innerText.includes('Shell:')"),
                     "not an MCP message in the call log");
             assertEquals(Boolean.FALSE, live.evaluate("() => document.getElementById('n-mcp').classList.contains('busy')"),
@@ -1884,6 +1887,83 @@ class ActivityBrowserTest {
             assertTrue(row.contains("Debug session: drain events") && row.contains("2 logpoint lines"), row);
         } finally {
             page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-47 (PERF-2): live, a part that did not change is not written again; in Tabs only the tab shown is built, the next one when opened; nothing moves while live; hidden, the page stops its clock; each part can be switched off")
+    void liveCostSavers() {
+        for (boolean on : new boolean[]{true, false}) {
+            List<String> problems = new ArrayList<>();
+            Page page = page(problems);
+            try {
+                page.setContent(ActivityApp.shell(false));
+                page.addScriptTag(new Page.AddScriptTagOptions().setContent("window.adAction=function(){return '';};"
+                        + (on ? "" : "window.AD_PERF={a:false,b:false,calm:false,hid:false};") + ActivityApp.update(investigation(false), 0, ZONE)));
+                page.click(tab("Timeline"));
+                assertEquals(on, page.evaluate("() => {const a=document.getElementById('tcb');draw(window.__T);return a===document.getElementById('tcb');}"),
+                        on ? "the same Timeline is kept" : "off: written again, as before");
+                assertEquals(on, page.evaluate("() => document.getElementById('seqbox').innerHTML===''"),
+                        on ? "the Runtime sequence tab is not built while hidden" : "off: built while hidden");
+                page.click(tab("Runtime sequence"));
+                assertTrue(((Number) page.evaluate("() => document.querySelectorAll('#seqbox .map').length")).intValue() > 0, "built when opened");
+                assertEquals(on, page.evaluate("() => document.body.classList.contains('calm')"), "calm animations");
+                if (on) {
+                    assertEquals("none", page.evaluate("() => {document.body.insertAdjacentHTML('beforeend','<span class=\"spin\" id=\"t47\"></span>');"
+                            + "return getComputedStyle(document.getElementById('t47')).animationName;}"), "live: nothing moves, not even an '!important' animation");
+                    page.evaluate("() => adShown(false)");
+                    assertEquals("paused", page.evaluate("() => getComputedStyle(document.querySelector('#avbar')).animationPlayState"), "hidden: still");
+                    page.evaluate("() => adShown(true)");
+                    assertEquals(Boolean.FALSE, page.evaluate("() => document.body.classList.contains('adhid')"), "shown again");
+                }
+            } finally {
+                page.close();
+            }
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        }
+        // a report is drawn as before: every part built, nothing kept
+        List<String> problems = new ArrayList<>();
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.report(investigation(true), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            assertEquals(Boolean.FALSE, page.evaluate("() => document.body.classList.contains('calm')"), "report: no PERF-2");
+            assertEquals(Boolean.FALSE, page.evaluate("() => document.getElementById('seqbox').innerHTML===''"), "report: every part built");
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-48 (PERF-3): a live view times its redraws; Live View Performance hands them to IntelliJ, nothing over the page; the minute's line for idea.log goes through adAction('perfLog'); a report counts nothing")
+    void liveViewPerformance() {
+        List<String> problems = new ArrayList<>();
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.shell(false));
+            page.addScriptTag(new Page.AddScriptTagOptions().setContent("window.__sent=[];window.adAction=function(n,a){window.__sent.push(n+' '+a);return '';};"
+                    + ActivityApp.update(investigation(false), 0, ZONE)));
+            page.evaluate("() => draw(window.__T)");
+            assertTrue(((Number) page.evaluate("() => LVS.n")).intValue() >= 1, "redraws counted");
+            page.evaluate("() => adPerfShow()");
+            String box = (String) page.evaluate("() => window.__sent.filter(s => s.startsWith('perfShow '))[0] || ''");
+            assertTrue(box.startsWith("perfShow This recording (") && box.contains(" redraw") && box.contains("Last minute or less:")
+                    && box.contains("redraw on change on, visible tab only on, still on, pause when hidden on"), box);
+            assertEquals(0, ((Number) page.evaluate("() => document.querySelectorAll('#lvsp').length")).intValue(), "nothing over the page");
+            page.evaluate("() => lvsLog()");
+            String line = (String) page.evaluate("() => window.__sent.filter(s => s.startsWith('perfLog '))[0] || ''");
+            assertTrue(line.startsWith("perfLog live view: last ") && line.contains("; this recording (") && line.contains("; view "), line);
+            assertEquals(0, ((Number) page.evaluate("() => LVS.pn")).intValue(), "the minute starts again");
+        } finally {
+            page.close();
+        }
+        Page report = page(problems);
+        try {
+            report.setContent(ActivityApp.report(investigation(true), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            assertEquals(Boolean.TRUE, report.evaluate("() => lvsText().startsWith('Nothing measured yet')"), "a report counts nothing");
+        } finally {
+            report.close();
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }

@@ -160,8 +160,10 @@ investigate it further unless the user asks. If it fails on its own too, find ou
 
 Clean up after yourself, unless the user asks you to keep things:
 
-- check the debugger status once more and stop any debug session you started, including one that started after you
-  stopped waiting for it, and the program you started;
+- stop every program you started, in debug mode or not: the debug session in IntelliJ IDEA (check the debugger status
+  once more, and stop a session that started after you stopped waiting for it), and a program you started with a
+  build tool or a command, for example `mvnw spring-boot:run` in the background. Then check that its port no longer
+  answers, so the next run finds it free;
 - remove the breakpoints and logpoints you added.
 
 Leave what was there before you started as it is: breakpoints and logpoints the user had set, and a program the user

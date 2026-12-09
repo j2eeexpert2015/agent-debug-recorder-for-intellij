@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### Added
+
+- Live View Performance (the tool window's ⋮ menu, shown as a notification): how often the live view redrew itself
+  during this recording and in the last minute, how long that took and how busy that kept the page. While a recording runs, the same numbers go
+  to IntelliJ's log once a minute (`live view:` in idea.log), so a slow machine can be checked without any tool.
+
+### Changed
+
+- The debugging skill asks the agent to stop every program it started before its answer, also one it started with
+  a build tool or a command to check a fix (for example `mvnw spring-boot:run` in the background), and to check that
+  its port is free again. Before, such a program could be left running and hold its port.
+- The live view costs much less while an agent works: it redraws only when something changed (the clock still
+  ticks every second), builds only the tab you see in Tabs, keeps its highlights still instead of blinking and pulsing, and stands
+  still while it is not showing. On a 2-core machine it took a third of the machine during a run and slowed the whole
+  system. Each part can be switched off in the Registry (`agent.debug.recorder.perf.*`). Reports are unchanged.
+
 ## [0.5.1] - 2026-12-09
 
 ### Changed
