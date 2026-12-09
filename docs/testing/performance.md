@@ -92,3 +92,16 @@ sampler started about 2 minutes into the playback). Over those minutes the brows
 (baseline), 60% (first version) and 5.5% (still) of the machine.
 
 To measure one part alone, switch the others off, close the view and open it again.
+
+## In an installed version (PERF-3, REC-204)
+
+No tool is needed to see how the live view behaves on a user's machine:
+
+- **Live View Performance** in the tool window's ⋮ menu, as an IntelliJ notification (kept in the Notifications list): this recording's and the last minute's redraws, average and
+  slowest time, how many took over 50 ms, how busy that kept the page, and which PERF-2 parts are on.
+- **idea.log**: while a recording runs, one line a minute, `live view: last 1 min 0 s: … ; this recording (…): …`.
+  Help | Show Log in Explorer, then search for `live view:`.
+
+These are measured in the page (its script, styles and layout during a redraw). Painting to the screen and IntelliJ's
+copy of each frame are not in them; for those, the CPU sampler above. IntelliJ's own Help | Diagnostic Tools | Activity
+Monitor shows the plugin's Java side (recording, building the updates), not the browser.

@@ -46,6 +46,14 @@ public final class LiveView {
         FileEditorManager.getInstance(project).openFile(file, true);
     }
 
+    /**
+     * PERF-3: Live View Performance: the first view of this project that is showing sends its own redraw times, which
+     * appear as a notification. False when none is showing. On the UI thread.
+     */
+    public boolean showPerformance() {
+        return ActivityPanel.askPerformance(project);
+    }
+
     /** Opens the separate window, or brings it to the front. On the UI thread. */
     public void openWindow() {
         if (window != null && window.isOpen()) {

@@ -52,6 +52,9 @@
 
 ### Added
 
+- Live View Performance (the tool window's ⋮ menu, shown as a notification): how often the live view redrew itself during this recording and
+  in the last minute, how long that took and how busy that kept the page. While a recording runs, the same numbers go
+  to IntelliJ's log once a minute (`live view:` in idea.log), so a slow machine can be checked without any tool.
 - A logpoint's output that comes back in a debugger call is recorded whole and shown under that call in the Timeline
   ("Logpoint output · 8 lines"), one line per output with the place it came from. Before, it was one line cut at 300
   characters.

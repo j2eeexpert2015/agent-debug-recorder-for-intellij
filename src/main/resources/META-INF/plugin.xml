@@ -107,6 +107,10 @@
             <action id="AgentDebugRecorder.StopRecording"
                     class="org.learningfromexperience.agentdebugrecorder.actions.StopRecordingAction"
                     icon="/icons/stopRecording.svg"/>
+            <!-- PERF-3: the live view's own redraw times, also written to idea.log once a minute while a recording runs -->
+            <action id="AgentDebugRecorder.LiveViewPerformance"
+                    class="org.learningfromexperience.agentdebugrecorder.actions.LiveViewPerformanceAction"
+                    icon="AllIcons.Debugger.Db_watch"/>
             <action id="AgentDebugRecorder.OpenReports"
                     class="org.learningfromexperience.agentdebugrecorder.actions.OpenReportsFolderAction"
                     icon="AllIcons.Actions.MenuOpen"/>

@@ -1928,4 +1928,29 @@ function simDone(n){simStop();var ts=SIM.times.slice().sort(function(a,b){return
   simSay('Done: '+n+' steps in '+dur(r.seconds*1000)+'.\n'+r.draws+' draws, average '+Math.round(r.avg)+' ms, 95% under '+Math.round(r.p95)+' ms, slowest '+Math.round(r.max)+' ms, '+r.over50+' over 50 ms.');
   try{console.log('[PERF-1] '+JSON.stringify(r));}catch(x){}}
 document.addEventListener('keydown',function(ev){if(ev.ctrlKey&&ev.shiftKey&&(ev.key==='L'||ev.key==='l')){ev.preventDefault();simPanel();}});
+// PERF-3 (Ayan, 9 Dec 18:18): the live view reports on itself, so a slow machine can be checked in any installed version.
+// Every redraw of a live page is timed (performance.now around draw: nothing else is done). Once a minute while a
+// recording runs, one line goes to IntelliJ's log (idea.log) through adAction('perfLog'); "Live View Performance" in the
+// tool window's menu asks the page (adPerfShow), which hands the numbers to IntelliJ ('perfShow') for a notification.
+// A report page counts nothing.
+var LVS={id:null};
+function lvsReset(id){LVS={id:id,since:Date.now(),n:0,sum:0,max:0,slow:0,pn:0,psum:0,pmax:0,pslow:0,pfrom:Date.now()};}
+function lvsAdd(d){if(!(M&&M.live&&M.id))return;if(LVS.id!==M.id)lvsReset(M.id);
+  LVS.n++;LVS.sum+=d;LVS.max=Math.max(LVS.max,d);if(d>50)LVS.slow++;LVS.pn++;LVS.psum+=d;LVS.pmax=Math.max(LVS.pmax,d);if(d>50)LVS.pslow++;}
+(function(){var f=draw;draw=function(T){var a=performance.now();f(T);lvsAdd(performance.now()-a);};})();
+function lvsPart(n,sum,max,slow,ms){return n+' redraw'+(n===1?'':'s')+(n?', average '+Math.round(sum/n)+' ms, slowest '+Math.round(max)+' ms, '+slow+' over 50 ms':'')
+  +(ms>0?', page busy '+(Math.round(sum/ms*1000)/10)+'% of the time':'');}
+function lvsFlags(){return 'redraw on change '+(pf('a')?'on':'off')+', visible tab only '+(pf('b')?'on':'off')+', still '+(pf('calm')?'on':'off')+', pause when hidden '+(pf('hid')?'on':'off');}
+function lvsText(){if(!LVS.id||!(M&&M.live&&LVS.id===M.id))return 'Nothing measured yet: the numbers start with a recording shown live in this view.';
+  var now=Date.now();return 'This recording ('+dur(now-LVS.since)+'): '+lvsPart(LVS.n,LVS.sum,LVS.max,LVS.slow,now-LVS.since)+'.\n'
+    +'Last minute or less: '+lvsPart(LVS.pn,LVS.psum,LVS.pmax,LVS.pslow,now-LVS.pfrom)+'.\n'
+    +'View '+(adHidden?'hidden':'showing')+'; '+lvsFlags()+'.';}
+// Live View Performance (C, Ayan 19:03): the numbers go to IntelliJ, which shows them as a notification outside the page
+function adPerfShow(){if(typeof window.adAction==='function')try{window.adAction('perfShow',lvsText(),'');}catch(x){}return false;}
+function lvsLog(){if(!(M&&M.live&&D&&D.finish==null)||LVS.id!==M.id||typeof window.adAction!=='function')return;
+  var now=Date.now(),line='live view: last '+dur(now-LVS.pfrom)+': '+lvsPart(LVS.pn,LVS.psum,LVS.pmax,LVS.pslow,now-LVS.pfrom)
+    +'; this recording ('+dur(now-LVS.since)+'): '+lvsPart(LVS.n,LVS.sum,LVS.max,LVS.slow,now-LVS.since)+'; view '+(adHidden?'hidden':'showing')+'; '+lvsFlags();
+  LVS.pn=0;LVS.psum=0;LVS.pmax=0;LVS.pslow=0;LVS.pfrom=now;
+  try{window.adAction('perfLog',line,'');}catch(x){}}
+setInterval(lvsLog,60000);
 (function(){if(window.AD_MODEL)adUpdate(window.AD_MODEL);else draw(0);})();

@@ -1936,6 +1936,39 @@ class ActivityBrowserTest {
     }
 
     @Test
+    @DisplayName("BR-48 (PERF-3): a live view times its redraws; Live View Performance hands them to IntelliJ, nothing over the page; the minute's line for idea.log goes through adAction('perfLog'); a report counts nothing")
+    void liveViewPerformance() {
+        List<String> problems = new ArrayList<>();
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.shell(false));
+            page.addScriptTag(new Page.AddScriptTagOptions().setContent("window.__sent=[];window.adAction=function(n,a){window.__sent.push(n+' '+a);return '';};"
+                    + ActivityApp.update(investigation(false), 0, ZONE)));
+            page.evaluate("() => draw(window.__T)");
+            assertTrue(((Number) page.evaluate("() => LVS.n")).intValue() >= 1, "redraws counted");
+            page.evaluate("() => adPerfShow()");
+            String box = (String) page.evaluate("() => window.__sent.filter(s => s.startsWith('perfShow '))[0] || ''");
+            assertTrue(box.startsWith("perfShow This recording (") && box.contains(" redraw") && box.contains("Last minute or less:")
+                    && box.contains("redraw on change on, visible tab only on, still on, pause when hidden on"), box);
+            assertEquals(0, ((Number) page.evaluate("() => document.querySelectorAll('#lvsp').length")).intValue(), "nothing over the page");
+            page.evaluate("() => lvsLog()");
+            String line = (String) page.evaluate("() => window.__sent.filter(s => s.startsWith('perfLog '))[0] || ''");
+            assertTrue(line.startsWith("perfLog live view: last ") && line.contains("; this recording (") && line.contains("; view "), line);
+            assertEquals(0, ((Number) page.evaluate("() => LVS.pn")).intValue(), "the minute starts again");
+        } finally {
+            page.close();
+        }
+        Page report = page(problems);
+        try {
+            report.setContent(ActivityApp.report(investigation(true), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            assertEquals(Boolean.TRUE, report.evaluate("() => lvsText().startsWith('Nothing measured yet')"), "a report counts nothing");
+        } finally {
+            report.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
     @DisplayName("BR-38 (REC-154): Changes & validation tab: the result, the checklist, one net change per file, the same check before and after, every check after the change; FAILED when the test still fails; the Markdown section")
     void changesAndValidationTab() {
         List<String> problems = new ArrayList<>();

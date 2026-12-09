@@ -4,6 +4,11 @@ import com.intellij.ide.BrowserUtil;
 import com.intellij.openapi.Disposable;
 import com.intellij.ide.ui.LafManagerListener;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.notification.NotificationGroupManager;
+import com.intellij.notification.NotificationType;
+import com.intellij.openapi.util.text.StringUtil;
+import org.learningfromexperience.agentdebugrecorder.AgentDebugRecorderBundle;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
@@ -22,6 +27,8 @@ import javax.swing.JComponent;
 import javax.swing.Timer;
 import java.awt.datatransfer.StringSelection;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The live view: the Eclipse plugin's Agent Activity page ({@code activity-app.js} from the shared report module) in
@@ -38,6 +45,11 @@ import java.nio.file.Path;
 final class ActivityPanel implements Disposable {
 
     private static final int TICK_MS = 1_000;
+
+    private static final Logger LOG = Logger.getInstance(ActivityPanel.class);
+
+    /** The open views, for "Live view performance" (PERF-3). */
+    private static final List<ActivityPanel> OPEN = new CopyOnWriteArrayList<>();
 
     /** Separates the action's name and its two arguments in the one string a JS query passes. */
     private static final String SEP = "\u0001";
@@ -78,6 +90,7 @@ final class ActivityPanel implements Disposable {
         browser.loadHTML(page());
         timer = new Timer(TICK_MS, e -> refresh());
         timer.start();
+        OPEN.add(this);
         // The page follows IntelliJ's theme when you change it, without loading again (adLook, taken over from Eclipse).
         ApplicationManager.getApplication().getMessageBus().connect(this).subscribe(LafManagerListener.TOPIC,
                 (LafManagerListener) source -> browser.getCefBrowser().executeJavaScript(
@@ -128,6 +141,14 @@ final class ActivityPanel implements Disposable {
             }
             case "openSource" -> {
                 if (parts.length > 2) SourceOpener.open(project, parts[1], parts[2]);
+            }
+            // PERF-3: the page's own redraw times, once a minute while a recording runs, for idea.log
+            case "perfLog" -> {
+                if (parts.length > 1) LOG.info(logLine(parts[1]));
+            }
+            // PERF-3: Live View Performance, shown by IntelliJ, outside the page (Ayan, 9 Dec 19:03)
+            case "perfShow" -> {
+                if (parts.length > 1) showPerformance(project, parts[1]);
             }
             case "copyText" -> {
                 if (parts.length > 1) CopyPasteManager.getInstance().setContents(new StringSelection(parts[1]));
@@ -182,8 +203,36 @@ final class ActivityPanel implements Disposable {
         if (!same) browser.getCefBrowser().executeJavaScript(built.script(), SCRIPT_URL, 0);
     }
 
+    /** The page's line for the log: one line, printable characters only, at most 500 of them. */
+    static @NotNull String logLine(@NotNull String text) {
+        String line = text.replaceAll("[\\p{Cntrl}]", " ").strip();
+        return line.length() > 500 ? line.substring(0, 500) + "\u2026" : line;
+    }
+
+    /**
+     * PERF-3: asks the first of the project's views that is showing for its numbers; the page answers with "perfShow".
+     * False when none is showing.
+     */
+    static boolean askPerformance(@NotNull Project project) {
+        for (ActivityPanel panel : OPEN) {
+            if (panel.project != project || !panel.browser.getComponent().isShowing()) continue;
+            panel.browser.getCefBrowser().executeJavaScript("window.adPerfShow&&adPerfShow()", SCRIPT_URL, 0);
+            return true;
+        }
+        return false;
+    }
+
+    /** The page's numbers as a notification: kept in IntelliJ's Notifications list, where they can be read again. */
+    private static void showPerformance(@NotNull Project project, @NotNull String text) {
+        String body = StringUtil.escapeXmlEntities(text.length() > 1_000 ? text.substring(0, 1_000) : text).replace("\n", "<br>");
+        NotificationGroupManager.getInstance().getNotificationGroup("Agent Debug Recorder")
+                .createNotification(AgentDebugRecorderBundle.message("perf.title"), body, NotificationType.INFORMATION)
+                .notify(project);
+    }
+
     @Override
     public void dispose() {
+        OPEN.remove(this);
         timer.stop();
     }
 }
