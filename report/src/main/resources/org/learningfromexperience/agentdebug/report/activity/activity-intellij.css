@@ -101,3 +101,11 @@ div.tlfg{font-size:12px;color:var(--muted);padding:10px 8px 3px;font-weight:600}
 .map .rsv.chk text{fill:#4ade80}body.light .map .rsv.chk text{fill:#15803d}
 .map .rsv.var text{fill:var(--muted);font-style:italic}.map .rsv .more{fill:var(--muted);font-style:normal}
 .leg .rsl{font-family:var(--mono,monospace)}.leg .rsl.chk{color:#4ade80}body.light .leg .rsl.chk{color:#15803d}.leg .rsl.var{color:var(--muted);font-style:italic}
+/* PERF-2 calm (Ayan, 9 Dec 16:13; made still 17:21): while live nothing on the page moves. Measured on a 2-core machine
+   (S2-fix, 9 Dec 17:12): the blinking live chip and the pulse of a running step kept the browser painting frames that
+   IntelliJ copies, 40-55% of the machine for minutes at a time, and 3 cycles were no limit because a running step's row
+   is drawn again every 5 s. Highlights keep their colours; the clock shows the run is alive. The id selector only raises
+   the weight over the '!important' animations above. adhid: the view is not showing (PERF-2 hid). */
+body.calm :not(#adq),body.calm :not(#adq)::before,body.calm :not(#adq)::after{animation:none!important}
+body.calm #tcb tr.live td{background:color-mix(in srgb,var(--warn) 14%,var(--panel))}   /* the running step, as with Animation off */
+body.adhid :not(#adq),body.adhid :not(#adq)::before,body.adhid :not(#adq)::after{animation-play-state:paused!important}

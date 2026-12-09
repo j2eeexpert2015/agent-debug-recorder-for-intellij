@@ -2,6 +2,7 @@ package org.learningfromexperience.agentdebugrecorder.ui;
 
 import com.intellij.openapi.actionSystem.ActionManager;
 import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.wm.ToolWindow;
@@ -44,5 +45,8 @@ public final class RecorderToolWindowFactory implements ToolWindowFactory, DumbA
             if (action != null) titleActions.add(action);
         }
         toolWindow.setTitleActions(titleActions);
+        // PERF-3: in the tool window's ⋮ menu
+        AnAction performance = actions.getAction("AgentDebugRecorder.LiveViewPerformance");
+        if (performance != null) toolWindow.setAdditionalGearActions(new DefaultActionGroup(performance));
     }
 }
