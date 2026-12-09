@@ -49,7 +49,7 @@ possible.
 |---|---|---|---|---|---|---|---|
 | 9 Dec 15:33 | 0.5.1 baseline (`work/0.5.1` + PERF-1) | | 34.1% (peak 64.8%) | 29.6% (peak 104%) | | | 77 ms / 166 ms / 539 ms; 438 draws, 274 over 50 ms |
 | 9 Dec 17:12 | PERF-2 first version (animations stop after 3 cycles) | | 29.2% (renderer 18.1%, GPU 7.1%) | 31.5% | | | |
-| | PERF-2 still (no animations) | | | | | | |
+| 9 Dec 17:46 | PERF-2 still (no animations) | | 2.4% (renderer 2.2%, GPU 0.2%) | 3.1% | | | 52 ms / 119 ms / 226 ms; 130 draws, 72 over 50 ms |
 
 The baseline machine is a VM with **2 logical processors**: the browser and IntelliJ together took 64% of the machine on
 average during the playback, 70% or more in 165 of 349 seconds, which left too little for Claude Code, the program and
@@ -86,5 +86,9 @@ in steady stretches of 40-55% while a step was running, not in spikes at redraws
 quiet stretches. A running step's row is drawn again every 5 s, so its pulse never reached its 3 cycles; and the live
 chip blinked all the time, so the browser kept painting frames that IntelliJ copies (off-screen rendering). With the
 animations off, nothing is painted between changes.
+
+The S2 numbers compare the same part of the playback: its last 4 minutes, where the page is largest (the S2-fix2
+sampler started about 2 minutes into the playback). Over those minutes the browser and IntelliJ together took 63%
+(baseline), 60% (first version) and 5.5% (still) of the machine.
 
 To measure one part alone, switch the others off, close the view and open it again.

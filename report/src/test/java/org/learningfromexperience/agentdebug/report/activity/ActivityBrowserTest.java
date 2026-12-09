@@ -656,6 +656,9 @@ class ActivityBrowserTest {
         try {
             assertEquals(Boolean.TRUE, live.evaluate("() => document.querySelector('.nowbar .chip').innerText.includes('SHELL')"));
             assertTrue(((String) live.evaluate("() => document.querySelector('.nowbar').innerText")).contains("curl -s http://localhost:8080/"));
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.getElementById('n-agent').classList.contains('busy')"),
+                    "PERF-2: the diagram's state is kept while its tab is hidden");
+            live.click(tab("Communication and call log"));   // PERF-2: a hidden tab's call log is built when opened
             assertEquals(Boolean.FALSE, live.evaluate("() => document.getElementById('p1log').innerText.includes('Shell:')"),
                     "not an MCP message in the call log");
             assertEquals(Boolean.FALSE, live.evaluate("() => document.getElementById('n-mcp').classList.contains('busy')"),

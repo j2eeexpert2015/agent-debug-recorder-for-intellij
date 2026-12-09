@@ -1654,7 +1654,7 @@ function draw(T){
   window.__det=c.det;sheet();
   document.querySelectorAll('.blk').forEach(function(b){b.classList.toggle('open',b.id===openId);});
   var _hadd=avHid('ad'),_pl=_hadd?null:document.querySelector('#ad .p1l');if(_pl)rootVar('--diagh',Math.max(220,_pl.offsetHeight)+'px');
-  if(!_hadd)updStage(st,R);msgFit();if(window.requestAnimationFrame)requestAnimationFrame(function(){try{msgFit();}catch(x){}});
+  updStage(st,R);msgFit();   // PERF-2 b: the diagram's state is kept even when its tab is hidden (small; BR-14)if(window.requestAnimationFrame)requestAnimationFrame(function(){try{msgFit();}catch(x){}});
   if(M.live&&follow&&!RPL.on&&c.key!==lastKey&&window.innerWidth>=760){
     if(c.key==='fin'&&lastKey===null)window.scrollTo(0,0);   // opened on a finished investigation: start at the top
     else{var fe=document.getElementById(c.key);if(fe)fe.scrollIntoView({block:c.key==='fin'?'start':'nearest',behavior:'smooth'});}}
