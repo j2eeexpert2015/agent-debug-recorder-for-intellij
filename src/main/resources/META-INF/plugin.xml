@@ -61,6 +61,15 @@
                      description="Agent Debug Recorder: keep every Claude Code hook event in debug-reports/capture (for diagnosis; local paths removed)."/>
         <registryKey key="agent.debug.recorder.receiver.enabled" defaultValue="true" restartRequired="true"
                      description="Agent Debug Recorder: listen on 127.0.0.1 for Claude Code hook events. Off: only IntelliJ's own debugger events are recorded."/>
+        <!-- PERF-2 (Ayan, 9 Dec 16:13): the live view's cost-saving parts, each switchable for measuring or if one misbehaves -->
+        <registryKey key="agent.debug.recorder.perf.redraw.on.change" defaultValue="true" restartRequired="false"
+                     description="Agent Debug Recorder: the live view redraws only when something changed (the clock still ticks every second). Off: it redraws fully every second, as before 0.5.1. Applies to a view opened afterwards."/>
+        <registryKey key="agent.debug.recorder.perf.visible.tab.only" defaultValue="true" restartRequired="false"
+                     description="Agent Debug Recorder: in Tabs, the live view builds only the tab you see; the others are built when you open them. Applies to a view opened afterwards."/>
+        <registryKey key="agent.debug.recorder.perf.calm.animations" defaultValue="true" restartRequired="false"
+                     description="Agent Debug Recorder: nothing in the live view blinks or pulses; highlights keep their colours. Off: they blink and pulse as before. Applies to a view opened afterwards."/>
+        <registryKey key="agent.debug.recorder.perf.pause.hidden" defaultValue="true" restartRequired="false"
+                     description="Agent Debug Recorder: the live view stops its clock and animations while it is not showing, and catches up when shown. Applies to a view opened afterwards."/>
         <registryKey key="agent.debug.recorder.refresh.edited.files" defaultValue="true" restartRequired="false"
                      description="Agent Debug Recorder: after the agent edits a project file, make IntelliJ see the change (up to 1 s) before its next call, so builds and test runs use the new code. Off: IntelliJ notices the change at its next refresh, as before."/>
     </extensions>

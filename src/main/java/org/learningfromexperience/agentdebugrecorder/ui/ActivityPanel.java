@@ -7,6 +7,7 @@ import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.registry.Registry;
 import com.intellij.ui.JBColor;
 import com.intellij.ui.jcef.JBCefBrowser;
 import com.intellij.ui.jcef.JBCefBrowserBase;
@@ -47,6 +48,17 @@ final class ActivityPanel implements Disposable {
     private final JBCefJSQuery query;
     private final Timer timer;
     private final LiveViewUpdates updates;
+    /**
+     * PERF-2 (Ayan, 9 Dec 16:13; docs/testing/performance.md): the page's cost-saving parts, each with a registry key that
+     * is on by default. Read when the view opens: a change applies to a view opened afterwards.
+     */
+    static final String PERF_REDRAW_KEY = "agent.debug.recorder.perf.redraw.on.change";
+    static final String PERF_TABS_KEY = "agent.debug.recorder.perf.visible.tab.only";
+    static final String PERF_CALM_KEY = "agent.debug.recorder.perf.calm.animations";
+    static final String PERF_HIDDEN_KEY = "agent.debug.recorder.perf.pause.hidden";
+
+    /** Whether the view was showing at the last tick; the page is told when this changes (PERF-2 hid). */
+    private boolean showing = true;
     /** The update this view shows; null until the first one is sent after the page. */
     private @Nullable LiveViewUpdates.Built shown;
 
@@ -81,9 +93,15 @@ final class ActivityPanel implements Disposable {
         String html = ActivityApp.shell(!JBColor.isBright());
         String bridge = "window.adAction=function(n,a,b){var r=String(n)+'" + SEP + "'+String(a||'')+'" + SEP + "'+String(b||'');"
                 + query.inject("r") + "return '';};";
-        String start = "<script>" + bridge + update() + "</script>";
+        String start = "<script>" + bridge + perf() + update() + "</script>";
         int end = html.lastIndexOf("</body>");
         return end < 0 ? html + start : html.substring(0, end) + start + html.substring(end);
+    }
+
+    /** {@code window.AD_PERF}: which of the page's cost-saving parts are on (PERF-2). */
+    static String perf() {
+        return "window.AD_PERF={a:" + Registry.is(PERF_REDRAW_KEY, true) + ",b:" + Registry.is(PERF_TABS_KEY, true)
+                + ",calm:" + Registry.is(PERF_CALM_KEY, true) + ",hid:" + Registry.is(PERF_HIDDEN_KEY, true) + "};";
     }
 
     /** The page's first model: the newest shared update when there is one (the timer catches up within a second). */
@@ -149,7 +167,13 @@ final class ActivityPanel implements Disposable {
      * as shown already: not sent again.
      */
     private void refresh() {
-        if (!browser.getComponent().isShowing()) return;
+        boolean now = browser.getComponent().isShowing();
+        if (now != showing) {
+            showing = now;
+            // PERF-2 hid: hidden, the page stops its clock and animations; shown again, it catches up at once
+            browser.getCefBrowser().executeJavaScript("window.adShown&&adShown(" + now + ")", SCRIPT_URL, 0);
+        }
+        if (!now) return;
         updates.requestIfStale();
         LiveViewUpdates.Built built = updates.latest();
         if (built == null || built == shown) return;

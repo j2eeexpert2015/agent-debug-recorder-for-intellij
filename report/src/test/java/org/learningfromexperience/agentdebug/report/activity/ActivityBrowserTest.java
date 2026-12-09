@@ -1889,6 +1889,50 @@ class ActivityBrowserTest {
     }
 
     @Test
+    @DisplayName("BR-47 (PERF-2): live, a part that did not change is not written again; in Tabs only the tab shown is built, the next one when opened; nothing moves while live; hidden, the page stops its clock; each part can be switched off")
+    void liveCostSavers() {
+        for (boolean on : new boolean[]{true, false}) {
+            List<String> problems = new ArrayList<>();
+            Page page = page(problems);
+            try {
+                page.setContent(ActivityApp.shell(false));
+                page.addScriptTag(new Page.AddScriptTagOptions().setContent("window.adAction=function(){return '';};"
+                        + (on ? "" : "window.AD_PERF={a:false,b:false,calm:false,hid:false};") + ActivityApp.update(investigation(false), 0, ZONE)));
+                page.click(tab("Timeline"));
+                assertEquals(on, page.evaluate("() => {const a=document.getElementById('tcb');draw(window.__T);return a===document.getElementById('tcb');}"),
+                        on ? "the same Timeline is kept" : "off: written again, as before");
+                assertEquals(on, page.evaluate("() => document.getElementById('seqbox').innerHTML===''"),
+                        on ? "the Runtime sequence tab is not built while hidden" : "off: built while hidden");
+                page.click(tab("Runtime sequence"));
+                assertTrue(((Number) page.evaluate("() => document.querySelectorAll('#seqbox .map').length")).intValue() > 0, "built when opened");
+                assertEquals(on, page.evaluate("() => document.body.classList.contains('calm')"), "calm animations");
+                if (on) {
+                    assertEquals("none", page.evaluate("() => {document.body.insertAdjacentHTML('beforeend','<span class=\"spin\" id=\"t47\"></span>');"
+                            + "return getComputedStyle(document.getElementById('t47')).animationName;}"), "live: nothing moves, not even an '!important' animation");
+                    page.evaluate("() => adShown(false)");
+                    assertEquals("paused", page.evaluate("() => getComputedStyle(document.querySelector('#avbar')).animationPlayState"), "hidden: still");
+                    page.evaluate("() => adShown(true)");
+                    assertEquals(Boolean.FALSE, page.evaluate("() => document.body.classList.contains('adhid')"), "shown again");
+                }
+            } finally {
+                page.close();
+            }
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        }
+        // a report is drawn as before: every part built, nothing kept
+        List<String> problems = new ArrayList<>();
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.report(investigation(true), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            assertEquals(Boolean.FALSE, page.evaluate("() => document.body.classList.contains('calm')"), "report: no PERF-2");
+            assertEquals(Boolean.FALSE, page.evaluate("() => document.getElementById('seqbox').innerHTML===''"), "report: every part built");
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
     @DisplayName("BR-38 (REC-154): Changes & validation tab: the result, the checklist, one net change per file, the same check before and after, every check after the change; FAILED when the test still fails; the Markdown section")
     void changesAndValidationTab() {
         List<String> problems = new ArrayList<>();

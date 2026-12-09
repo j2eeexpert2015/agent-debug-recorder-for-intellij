@@ -1280,7 +1280,8 @@ var msgAll={},MSG_LINES=8;
 function msgLong(text){return text.length>600||text.split('\n').length>MSG_LINES;}
 function msgToggle(n){msgAll[n]=!msgAll[n];draw(window.__T);return false;}
 // After drawing: a message the guess called long but that fits in 8 lines loses its button and its fold.
-function msgFit(){document.querySelectorAll('#p2b .msg.clip').forEach(function(m){var t=m.querySelector('.mt');
+function msgFit(){var _pb=document.getElementById('p2b');if(_pb&&!_pb.getClientRects().length)return;   // PERF-2: a hidden Timeline measures 0 and would lose its clipping
+  document.querySelectorAll('#p2b .msg.clip').forEach(function(m){var t=m.querySelector('.mt');
   if(t&&t.scrollHeight<=t.clientHeight+1){m.classList.remove('clip');var b=m.parentNode.querySelector('.mm');if(b)b.remove();}});}
 // The first drawing can come before the page's fonts are in, when a message measures taller than it is: measure again
 // once they are (a saved report is drawn once), and when the window changes size.
@@ -1593,10 +1594,30 @@ function mdInline(x){return esc(x).replace(/`([^`]+)`/g,'<code>$1</code>').repla
 // The older Follow (scroll to the current card when it changes) is for One page.
 var tlRows=-1;
 function atBottom(){var d=document.documentElement;return window.innerHeight+window.scrollY>=d.scrollHeight-120;}
+// PERF-2 (Ayan, 9 Dec 16:13; docs/testing/performance.md). Measured on a 2-core machine: the page took a third of the
+// machine during a live run, most of it in rebuilding and restyling the whole page every second. Each part can be
+// switched off with a registry key, which reaches the page as window.AD_PERF (the IntelliJ live view only):
+//   a    redraw only when something changed: the 1 s tick updates the clock and redraws fully every 5 s at most;
+//        a part whose HTML is the same as last time is not written again
+//   b    in Tabs, build only the tab you see; the others are built when you open them
+//   calm looping animations stop after 3 cycles (the live chip keeps blinking); they play again when the part changes
+//   hid  the view paused while it is not showing (IntelliJ tells the page: adShown)
+// Only while live: a report is drawn once and when you click, and stays exactly as before.
+function pf(k){var o=window.AD_PERF;return !!(M&&M.live)&&(!o||o[k]!==false);}
+var adHidden=false,PT={key:-1,at:0};
+function avHid(t){return pf('b')&&avOn&&avTab!==t;}
+function setH(el,h,x){if(!el)return false;var k=h+'\u0001'+(x||'');if(pf('a')&&el.__h===k)return false;el.innerHTML=h;el.__h=k;return true;}
+function rootVar(n,v){var d=document.documentElement.style;if(pf('a')&&d.getPropertyValue(n)===v)return;d.setProperty(n,v);}
+function perfKey(T){var n=0;(D?D.steps:[]).forEach(function(s){if(s.start<=T)n++;if(s.end!=null&&s.end<=T)n++;});return n;}
+function adShown(v){if(!pf('hid'))return;adHidden=!v;document.body.classList.toggle('adhid',!v);if(v&&D&&window.__T!==undefined)draw(M&&M.live&&D.finish==null&&!RPL.on?nowT():window.__T);}
 function draw(T){
-  window.__T=T;var _atb=atBottom();
+  window.__T=T;var _atb=atBottom();document.body.classList.toggle('calm',pf('calm'));if(D){PT.key=perfKey(T);PT.at=Date.now();}
   if(!D){document.getElementById('top').innerHTML='<div class="nowbar now work" style="--kc:'+(clearedId?CHIPC.READY:'#64748b')+'"><span class="chip">'+(clearedId?'READY':'WAITING')+'</span><span class="what">'+(clearedId?'Ready for the next investigation':'No active investigation')+'</span><span class="tools"><span id="toast"></span>'+(clearedId?'<button onclick="return showLast()" title="Show the investigation that was cleared">Show the last one again</button>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';var a0=document.getElementById('app');if(a0)a0.innerHTML='';return;}
-  var _t=performance.now();document.documentElement.style.setProperty('--ph16',(-(_t%1600))+'ms');document.documentElement.style.setProperty('--ph30',(-(_t%3000))+'ms');
+  // PERF-2 a: a change on the page's root restyles all of it (8 ms on a 5,000-element page), so the animations' phase is
+  // not moved on every draw, and the root's sizes are only set when they changed (rootVar)
+  // PERF-2 b: a new recording opens in Tabs (avBar, REC-187) before its parts are built, so the hidden tabs never are
+  if(pf('b')&&!avChosen&&isIJ()&&!avOn){avOn=true;avOpen();document.body.classList.add('av');AV_TABS.forEach(function(t){document.body.classList.toggle('av-'+t[0],avTab===t[0]);});}
+  if(!pf('a')){var _t=performance.now();document.documentElement.style.setProperty('--ph16',(-(_t%1600))+'ms');document.documentElement.style.setProperty('--ph30',(-(_t%3000))+'ms');}
   var open={};document.querySelectorAll('details[data-k]').forEach(function(d){open[d.getAttribute('data-k')]=d.open;});
   var _ls=document.getElementById('logsc'),_lt=_ls?_ls.scrollTop:0,_lf=_ls?_ls.scrollTop+_ls.clientHeight>=_ls.scrollHeight-30:true;
   var st=state(T),n=nowLine(st);window.__st=st;
@@ -1607,15 +1628,15 @@ function draw(T){
   if(n.rows)document.getElementById('nowh').insertAdjacentHTML('beforeend','<div class="lrows">'+n.rows.map(function(r){return '<span class="lk">'+esc(r[0])+'</span><span class="lv">'+esc(r[1])+'</span>';}).join('')+'</div>');
   var c=card(st),app=document.getElementById('app');
   if(!document.getElementById('hd')){app.innerHTML='<div class="cl2"><div class="lcol"><div id="hd"></div><section class="part" id="dbg"><div class="phd" title="Click to fold or open. Click a step for its details; its N calls button shows or hides its calls" onclick="tlFolded=!tlFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Timeline</b><span class="secsub">what the agent asked and what the program did, step by step</span><span class="secsub tln" id="tln"></span><span class="tog" id="tlm"></span></div><div id="tlf" class="tlf"></div><div id="p2b"></div></section></div><div class="rcol"><section class="part" id="cv"></section><section class="part" id="ov"></section><div id="cc"></div><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh" title="Click to fold or open" onclick="lgFolded=!lgFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Call log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="event.stopPropagation();lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section></div></div>';}
-  document.getElementById('hd').innerHTML=headHTML();
+  setH(document.getElementById('hd'),headHTML());
   // 1 Dec 11:07 (Ayan): left = prompt, Agent details, Timeline; right = the Conclusion on top once it is there
-  document.getElementById('cc').innerHTML=c.fin||'';
-  var ovE=document.getElementById('ov'),cvE=document.getElementById('cv');if(ovE){ovE.innerHTML=ovHTML(st);ovE.classList.toggle('folded',ovFolded);}if(cvE){cvE.innerHTML=cvHTML(st);cvE.classList.toggle('folded',cvFolded&&!avOn);}
+  setH(document.getElementById('cc'),c.fin||'');
+  var ovE=document.getElementById('ov'),cvE=document.getElementById('cv');if(ovE){if(!avHid('ov'))setH(ovE,ovHTML(st));ovE.classList.toggle('folded',ovFolded);}if(cvE){if(!avHid('cv'))setH(cvE,cvHTML(st));cvE.classList.toggle('folded',cvFolded&&!avOn);}
   // part 1
   var lg=calllog(st,c.det),R=rows(st);
   document.getElementById('ad').classList.toggle('folded',p1Folded);
   var P=parts(st);document.getElementById('p1sum').textContent=p1Folded?('Agent: '+P.agent[0]+' · Plugin: '+P.plugin[0]+' · VM: '+P.vm[0]+(R.length?' · last: '+R[R.length-1].kl+' '+R[R.length-1].m:'')):'';
-  document.getElementById('p1log').innerHTML=lg.h.replace(/onclick="openD\('(r[a-z]+\d+)'\)"/g,function(m,k){var r=R.filter(function(x){return 'r'+x.k+Math.round(x.at)===k;})[0];return 'onclick="return rowClick(\''+k+'\','+(r?r.si:-1)+')"';});
+  if(!avHid('ad'))setH(document.getElementById('p1log'),lg.h.replace(/onclick="openD\('(r[a-z]+\d+)'\)"/g,function(m,k){var r=R.filter(function(x){return 'r'+x.k+Math.round(x.at)===k;})[0];return 'onclick="return rowClick(\''+k+'\','+(r?r.si:-1)+')"';}));
   document.getElementById('p1n').textContent=R.length+' entries';
   // part 2
   var tog='<span class="tog"><button class="'+(pathMode==='pauses'?'on':'')+'" onclick="event.stopPropagation();return setMode(\'pauses\')">Pauses</button><button class="'+(pathMode==='call'?'on':'')+'" onclick="event.stopPropagation();return setMode(\'call\')">Call path</button></span>';
@@ -1624,21 +1645,21 @@ function draw(T){
   document.getElementById('dbg').classList.toggle('folded',tlFolded);var _p1r=document.querySelector('#ad .p1r');if(_p1r)_p1r.classList.toggle('lgfold',lgFolded);
   document.getElementById('tln').textContent=st.seen.length?st.seen.length+' call'+(st.seen.length>1?'s':''):'';
   document.getElementById('tlm').innerHTML='<button class="'+(tlMode==='step'?'on':'')+'" onclick="event.stopPropagation();return setTl(\'step\')" title="The calls inside the step they were made in">By step</button><button class="'+(tlMode==='all'?'on':'')+'" onclick="event.stopPropagation();return setTl(\'all\')" title="All calls in one list, in order">All calls</button>';
-  tlfDraw(st);document.getElementById('p2b').innerHTML='<div class="flowcol" id="tcb">'+(tlMode==='all'?calls(st):timeline(st,c))+'</div>';scrubBar(st);
-  document.getElementById('seqbox').innerHTML='<div class="mapcol">'+(pathMode==='call'?callMap(st):map(st))+'</div>';
+  if(!avHid('tl')){tlfDraw(st);setH(document.getElementById('p2b'),'<div class="flowcol" id="tcb">'+(tlMode==='all'?calls(st):timeline(st,c))+'</div>',hlKey);}scrubBar(st);
+  if(!avHid('rs'))setH(document.getElementById('seqbox'),'<div class="mapcol">'+(pathMode==='call'?callMap(st):map(st))+'</div>',hlKey);
   document.querySelectorAll('details[data-k]').forEach(function(d){var k=d.getAttribute('data-k');if(open[k])d.open=true;});
   var _nl=document.getElementById('logsc');if(_nl){if(RPL.on){var cr=_nl.querySelector('li.cur');if(cr)_nl.scrollTop=cr.offsetTop-_nl.clientHeight/2;}else _nl.scrollTop=(follow&&_lf)?_nl.scrollHeight:_lt;}
   if(hlKey){var hb=document.getElementById(hlKey);if(hb)hb.classList.add('hl');}
-  document.documentElement.style.setProperty('--toph',(document.getElementById('top').offsetHeight+6)+'px');
+  rootVar('--toph',(document.getElementById('top').offsetHeight+6)+'px');
   window.__det=c.det;sheet();
   document.querySelectorAll('.blk').forEach(function(b){b.classList.toggle('open',b.id===openId);});
-  var _pl=document.querySelector('#ad .p1l');if(_pl)document.documentElement.style.setProperty('--diagh',Math.max(220,_pl.offsetHeight)+'px');
-  updStage(st,R);msgFit();if(window.requestAnimationFrame)requestAnimationFrame(function(){try{msgFit();}catch(x){}});
+  var _hadd=avHid('ad'),_pl=_hadd?null:document.querySelector('#ad .p1l');if(_pl)rootVar('--diagh',Math.max(220,_pl.offsetHeight)+'px');
+  if(!_hadd)updStage(st,R);msgFit();if(window.requestAnimationFrame)requestAnimationFrame(function(){try{msgFit();}catch(x){}});
   if(M.live&&follow&&!RPL.on&&c.key!==lastKey&&window.innerWidth>=760){
     if(c.key==='fin'&&lastKey===null)window.scrollTo(0,0);   // opened on a finished investigation: start at the top
     else{var fe=document.getElementById(c.key);if(fe)fe.scrollIntoView({block:c.key==='fin'?'start':'nearest',behavior:'smooth'});}}
   lastKey=c.key;
-  tcFit();lgFit();avBar();
+  if(!avHid('tl'))tcFit();if(!_hadd)lgFit();avBar();
   if(avOn&&avTab==='tl'&&M.live&&!RPL.on){var _n=document.querySelectorAll('#p2b tr').length;
     if(follow&&tlRows>=0&&_n>tlRows&&_atb)window.scrollTo({top:document.documentElement.scrollHeight,behavior:'smooth'});
     tlRows=_n;}else tlRows=-1;
@@ -1812,7 +1833,9 @@ function theme(){var l=!document.body.classList.contains('light');document.body.
 function adLook(dark){document.body.classList.toggle('light',!dark);try{draw(RPL.on?window.__T:nowT());}catch(x){}}
 function stopInv(){return adCall('stop');}
 // live: the clock and the timers move every second until the investigation ends
-setInterval(function(){if(M&&M.live&&D&&D.finish==null&&!RPL.on&&!document.hidden)draw(nowT());},1000);
+setInterval(function(){if(!(M&&M.live&&D&&D.finish==null&&!RPL.on&&!document.hidden)||adHidden)return;
+  var T=nowT();if(!pf('a')||perfKey(T)!==PT.key||Date.now()-PT.at>=5000){draw(T);return;}
+  window.__T=T;var tm=document.querySelector('#nowh .tm');if(tm)tm.textContent=clk(Math.max(0,T));},1000);   // PERF-2 a: the clock only
 
 // ---------- Agent View tabs (1 Dec 2026, Ayan 16:30; mockup agent-view-tabs.html, first tried in Agent Debug Recorder
 // for IntelliJ). "Tabs": one part of the page at a time, full width, like IntelliJ's Profiler; "One page": the page as
@@ -1857,15 +1880,52 @@ function avSet(view,tab){if(avOn){avPos[avTab]=window.scrollY;avBottom[avTab]=at
 function avBar(){var top=document.getElementById('top');if(!top)return;
   if(!avChosen&&isIJ()&&!avOn){avOn=true;avOpen();}/* REC-187: Tabs opens on the Timeline */var b=document.getElementById('avbar');
   if(!b){b=document.createElement('nav');b.id='avbar';top.parentNode.insertBefore(b,top.nextSibling);}
-  document.documentElement.style.setProperty('--avtop',top.offsetHeight+'px');
+  rootVar('--avtop',top.offsetHeight+'px');
   var n={tl:D?D.steps.length:0};
-  b.innerHTML='<div class="avtabs">'+(avOn?AV_TABS.filter(function(t){return avShown(t[0]);}).map(function(t){return '<button class="avt'+(t[0]===avTab?' on':'')
+  setH(b,'<div class="avtabs">'+(avOn?AV_TABS.filter(function(t){return avShown(t[0]);}).map(function(t){return '<button class="avt'+(t[0]===avTab?' on':'')
       +'" onclick="return avSet(null,\''+t[0]+'\')">'+t[1]+(n[t[0]]?'<span class="avn">'+n[t[0]]+'</span>':'')+'</button>';}).join('')
       :'<span class="avlbl">One page</span>')+'</div>'
     +'<div class="avsw" title="How the investigation is shown"><button class="'+(avOn?'':'on')+'" onclick="return avSet(\'page\')">One page</button>'
-    +'<button class="'+(avOn?'on':'')+'" onclick="return avSet(\'tabs\')">Tabs</button></div>';
+    +'<button class="'+(avOn?'on':'')+'" onclick="return avSet(\'tabs\')">Tabs</button></div>');
   document.body.classList.toggle('av',avOn);
   AV_TABS.forEach(function(t){document.body.classList.toggle('av-'+t[0],avOn&&avTab===t[0]);});}
 avOpen();
 // start: after the tab code above, so draw() finds AV_TABS
+// PERF-1 (Ayan, 9 Dec 14:37-14:42): a fixed workload to measure the page's cost, before and after a change.
+// Ctrl+Shift+L opens a small panel: pick a report file (.html), and its recording plays here as if live, at 1x, 2x or 4x:
+// the steps arrive in their recorded order and spacing, sent once a second like IntelliJ's live view does. At the end
+// the panel shows how often the page drew itself and how long that took, measured in this browser. Nothing is recorded.
+var SIM={on:false,timer:null,n:0,sum:0,max:0,slow:0,times:[]};
+function simPanel(){var p=document.getElementById('simp');if(p){p.remove();return;}
+  p=document.createElement('div');p.id='simp';
+  p.style.cssText='position:fixed;right:14px;bottom:14px;z-index:99999;background:#111827;color:#e5e7eb;border:1px solid #4b5563;border-radius:8px;padding:10px 12px;font:12.5px system-ui,sans-serif;max-width:430px;box-shadow:0 4px 18px rgba(0,0,0,.4)';
+  p.innerHTML='<b>Simulate a live run</b> <span style="opacity:.7">(measurement)</span><div style="margin:8px 0"><input id="simf" type="file" accept=".html,.htm"></div>'
+    +'<div>Speed <select id="simx"><option value="1">1x</option><option value="2" selected>2x</option><option value="4">4x</option></select> '
+    +'<button id="simgo">Start</button> <button id="simx2">Close</button></div><div id="simr" style="margin-top:8px;white-space:pre-wrap"></div>';
+  document.body.appendChild(p);
+  document.getElementById('simx2').onclick=function(){simStop();p.remove();};
+  document.getElementById('simgo').onclick=function(){var f=document.getElementById('simf').files[0];if(!f){simSay('Pick a report file first.');return;}
+    var r=new FileReader();r.onload=function(){try{simStart(simModel(String(r.result)),+document.getElementById('simx').value);}catch(e){simSay('Not a report of this tool: '+e.message);}};r.readAsText(f);};}
+function simSay(t){var r=document.getElementById('simr');if(r)r.textContent=t;}
+function simModel(html){var i=html.indexOf('window.AD_MODEL');if(i<0)throw new Error('no recording in it');var j=html.indexOf('{',i),d=0,q=false,e=false,k=j;
+  for(;k<html.length;k++){var c=html[k];if(q){if(e)e=false;else if(c==='\\')e=true;else if(c==='"')q=false;continue;}if(c==='"')q=true;else if(c==='{')d++;else if(c==='}'){d--;if(!d)break;}}
+  return JSON.parse(html.slice(j,k+1));}
+function simStop(){if(SIM.timer)clearInterval(SIM.timer);SIM.timer=null;SIM.on=false;}
+function simStart(o,x){simStop();var t0=o.startedAt,now=Date.now(),sh=function(t){return t==null?t:now+Math.round((t-t0)/x);};
+  var steps=(o.steps||[]).map(function(s){var c=JSON.parse(JSON.stringify(s));c.start=sh(s.start);c.end=sh(s.end);return c;});
+  var base=JSON.parse(JSON.stringify(o));base.id=String(o.id)+'-sim'+now;base.live=true;base.startedAt=now;base.steps=[];base.finishedAt=null;base.outcome=null;
+  base.conclusion=null;base.hasReport=false;base.cleanup=[];
+  var fin=JSON.parse(JSON.stringify(base));fin.steps=steps;fin.finishedAt=sh(o.finishedAt);fin.outcome=o.outcome;fin.conclusion=o.conclusion;fin.cleanup=o.cleanup;
+  SIM={on:true,timer:null,n:0,sum:0,max:0,slow:0,times:[],sent:-1,began:now};
+  if(!window.__simDraw){window.__simDraw=draw;draw=function(T){var a=performance.now();window.__simDraw(T);var d=performance.now()-a;
+    if(SIM.on){SIM.n++;SIM.sum+=d;SIM.max=Math.max(SIM.max,d);if(d>50)SIM.slow++;SIM.times.push(d);}};}
+  simSay('Running at '+x+'x: '+steps.length+' steps, about '+dur((o.finishedAt-t0)/x)+'.');
+  SIM.timer=setInterval(function(){var t=Date.now(),k=0;while(k<steps.length&&steps[k].start<=t)k++;
+    if(fin.finishedAt!=null&&t>=fin.finishedAt){adUpdate(fin);simDone(steps.length);return;}
+    if(k!==SIM.sent){SIM.sent=k;var m=JSON.parse(JSON.stringify(base));m.steps=steps.slice(0,k);adUpdate(m);}},1000);}
+function simDone(n){simStop();var ts=SIM.times.slice().sort(function(a,b){return a-b;}),p95=ts.length?ts[Math.min(ts.length-1,Math.floor(ts.length*.95))]:0;
+  window.__simStats={steps:n,draws:SIM.n,avg:SIM.n?SIM.sum/SIM.n:0,p95:p95,max:SIM.max,over50:SIM.slow,seconds:(Date.now()-SIM.began)/1000};var r=window.__simStats;
+  simSay('Done: '+n+' steps in '+dur(r.seconds*1000)+'.\n'+r.draws+' draws, average '+Math.round(r.avg)+' ms, 95% under '+Math.round(r.p95)+' ms, slowest '+Math.round(r.max)+' ms, '+r.over50+' over 50 ms.');
+  try{console.log('[PERF-1] '+JSON.stringify(r));}catch(x){}}
+document.addEventListener('keydown',function(ev){if(ev.ctrlKey&&ev.shiftKey&&(ev.key==='L'||ev.key==='l')){ev.preventDefault();simPanel();}});
 (function(){if(window.AD_MODEL)adUpdate(window.AD_MODEL);else draw(0);})();
