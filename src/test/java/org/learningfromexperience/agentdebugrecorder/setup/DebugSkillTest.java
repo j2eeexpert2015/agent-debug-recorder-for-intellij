@@ -188,7 +188,7 @@ class DebugSkillTest {
         assertTrue(skill.indexOf("## When you are asked to fix the bug") < done && done < skill.indexOf("## Your final answer"),
                 "after the fix rule, before the final answer");
         assertTrue(skill.contains("Clean up after yourself, unless the user asks you to keep things:"));
-        assertTrue(skill.contains("- check the debugger status once more and stop any debug session you started"));
+        assertTrue(skill.contains("- stop every program you started, in debug mode or not: the debug session in IntelliJ IDEA"));
         assertTrue(skill.contains("- remove the breakpoints and logpoints you added."));
         assertTrue(skill.contains("breakpoints and logpoints the user had set, and a program the user\nstarted"));
         // S2: the fix's key expression checked at the pause, or said not checked
@@ -387,7 +387,7 @@ class DebugSkillTest {
         int own = skill.indexOf("Do not change or remove a breakpoint or\n   logpoint you did not set.");
         assertTrue(step5 > 0 && own > step5 && own < skill.indexOf("## When you are asked to fix the bug"), "while debugging, not only at cleanup");
         // failed-order: a session that started late was left running
-        assertTrue(skill.contains("including one that started after you\n  stopped waiting for it"));
+        assertTrue(skill.contains("and stop a session that started after you stopped waiting for it"));
         // a 12-minute build_project
         int build = skill.indexOf("If IntelliJ's build or a new launch times out, do not wait for it again");
         assertTrue(build > skill.indexOf("After changing code, build the project in IntelliJ IDEA"));
@@ -401,6 +401,20 @@ class DebugSkillTest {
         int at = skill.indexOf("To check the change with requests, start the program normally, not in debug mode, unless you need a pause there");
         assertTrue(at > skill.indexOf("## When you are asked to fix the bug") && at < skill.indexOf("## When you are done"), "in the fix rule");
         assertTrue(skill.contains("any\nbreakpoint, yours or the user's, holds a request until you resume."));
+    }
+
+    @Test
+    @DisplayName("U-97 (REC-206): at the end the agent stops every program it started, also one started with a build tool or command in the background, and checks that its port is free")
+    void stopsEveryProgramItStarted() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int done = skill.indexOf("## When you are done");
+        int rule = skill.indexOf("- stop every program you started, in debug mode or not:");
+        assertTrue(done > 0 && rule > done, "in the cleanup");
+        // the 9 Dec 19:47 run: ShopFlow started with mvnw spring-boot:run to check the fix was left on port 8081
+        assertTrue(skill.contains("a program you started with a\n  build tool or a command, for example `mvnw spring-boot:run` in the background."), skill.substring(rule, rule + 400));
+        assertTrue(skill.contains("Then check that its port no longer\n  answers, so the next run finds it free;"));
+        assertFalse(skill.contains("and the program you started;"), "the old wording, read as the debug program only");
+        assertTrue(skill.indexOf("a program the user\nstarted.") > rule, "a program the user started is still left alone");
     }
 
     private static int count(String text, String part) {

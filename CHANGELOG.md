@@ -6,6 +6,9 @@
 
 ### Changed
 
+- The debugging skill asks the agent to stop every program it started before its answer, also one it started with
+  a build tool or a command to check a fix (for example `mvnw spring-boot:run` in the background), and to check that
+  its port is free again. Before, such a program could be left running and hold its port.
 - The live view costs much less while an agent works: it redraws only when something changed (the clock still
   ticks every second), builds only the tab you see in Tabs, keeps its highlights still instead of blinking and pulsing, and stands
   still while it is not showing. On a 2-core machine it took a third of the machine during a run and slowed the whole

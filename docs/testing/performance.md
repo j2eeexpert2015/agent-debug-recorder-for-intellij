@@ -31,6 +31,11 @@ It writes `S2-baseline.csv` (one row a second) and prints the browser's and Inte
 of the whole machine like Task Manager. Since PERF-2 it also splits the browser into its **renderer** (the page itself:
 script, styles, layout) and its **GPU process** (painting to the screen), so a change shows where it saved.
 
+Since PERF-4 (REC-205) the file also has the rest of the machine, so it shows what Task Manager shows: `java` (the
+program being debugged, Maven, IntelliJ's build process), `claude` (Claude Code), `defender` (Microsoft Defender's
+scanner, from Windows' counters because its own CPU time needs admin rights), `other` and `total` (the whole machine).
+The script prints one line per group at the end.
+
 ## The situations
 
 | # | Situation | Seconds |
