@@ -9,6 +9,14 @@
 - Live View Performance (the tool window's ⋮ menu, shown as a notification): how often the live view redrew itself
   during this recording and in the last minute, how long that took and how busy that kept the page. While a recording runs, the same numbers go
   to IntelliJ's log once a minute (`live view:` in idea.log), so a slow machine can be checked without any tool.
+- Logpoint hits: every time a logpoint prints something, the recorder takes it from IntelliJ itself and keeps it with
+  the step that was running (for example the agent's request), under "Logpoint output" with a "logpoint lines" tag.
+  The Runtime sequence shows the hits next to the pauses, in the order they happened: a dashed LOGGED box per
+  logpoint (hits in a row at the same line as one box with their count), what it printed with the parts that differ
+  between hits marked, the time between boxes, and a note where a logpoint was not hit again. Hits while no agent step
+  runs get a "Program" step of their own. A logpoint in a loop keeps its first 200 hits and counts the rest. Before,
+  the output was recorded only if it came back in the agent's own debugger call, and a run with logpoints only showed
+  "No pause yet".
 
 ### Changed
 
@@ -19,6 +27,8 @@
   ticks every second), builds only the tab you see in Tabs, keeps its highlights still instead of blinking and pulsing, and stands
   still while it is not showing. On a 2-core machine it took a third of the machine during a run and slowed the whole
   system. Each part can be switched off in the Registry (`agent.debug.recorder.perf.*`). Reports are unchanged.
+- A call that sets several breakpoints at once (IntelliJ 2026.3) is shown as "Set 3 logpoints" with the logpoint tag
+  when they don't pause, and "Remove logpoints" when it removes only logpoints; before, they were all called breakpoints.
 
 ## [0.5.1] - 2026-12-09
 

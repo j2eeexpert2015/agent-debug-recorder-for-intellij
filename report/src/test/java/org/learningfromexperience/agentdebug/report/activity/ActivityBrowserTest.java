@@ -1892,6 +1892,68 @@ class ActivityBrowserTest {
     }
 
     @Test
+    @DisplayName("BR-49 (REC-209): logpoints. A call that set several logpoints is titled and tagged as logpoints from what IntelliJ reported; the hits IntelliJ reported during a call show under it with a logpoint chip, and the logpoint filter shows set, hits and removal; the Runtime sequence draws the hits as LOGGED boxes in time order, hits in a row at one line or taking turns in a loop as one box per line with their count, what differs in bold red, the gap between boxes, and a note where a logpoint was not hit again; Call path says logpoints have none")
+    void logpointHits() {
+        long t = java.time.Instant.parse("2026-11-30T17:25:21Z").toEpochMilli();
+        String hits = "{\"hits\":["
+                + "{\"t\":" + t + ",\"p\":\"CatalogController.java:30\",\"c\":\"CatalogController\",\"m\":\"products\",\"l\":30,\"x\":\"CATALOG region=east\"},"
+                + "{\"t\":" + (t + 100) + ",\"p\":\"PricingService.java:34\",\"c\":\"PricingService\",\"m\":\"priceFor\",\"l\":34,\"x\":\"PRICE COMPUTED P-SPEAKER 2499.00\"},"
+                + "{\"t\":" + (t + 140) + ",\"p\":\"PricingService.java:34\",\"c\":\"PricingService\",\"m\":\"priceFor\",\"l\":34,\"x\":\"PRICE COMPUTED P-MOUSE 899.00\"},"
+                + "{\"t\":" + (t + 2000) + ",\"p\":\"CatalogController.java:30\",\"c\":\"CatalogController\",\"m\":\"products\",\"l\":30,\"x\":\"CATALOG region=west\"},"
+                + "{\"t\":" + (t + 2100) + ",\"p\":\"PriceKey.java:31\",\"c\":\"PriceKey\",\"m\":\"equals\",\"l\":31,\"x\":\"EQUALS P-SPEAKER WEST\"},"
+                + "{\"t\":" + (t + 2130) + ",\"p\":\"PriceKey.java:31\",\"c\":\"PriceKey\",\"m\":\"equals\",\"l\":31,\"x\":\"EQUALS P-MOUSE WEST\"}],\"notKept\":{}}";
+        List<ActivityStore.Step> extra = List.of(
+                new ActivityStore.Step("BREAKPOINT", "Set 3 breakpoints: PricingService.java:34, PriceKey.java:31, CatalogController.java:30", "OK",
+                        List.of("Arguments:", "  breakpoints: [{\"filePath\":\"x\",\"line\":34,\"suspendPolicy\":\"NONE\"... (600 more characters)",
+                                "Seen in the IntelliJ debugger:", "  Breakpoint added: PricingService.java:34", "  Breakpoint changed: PricingService.java:34 (doesn't pause)",
+                                "  Breakpoint added: PriceKey.java:31 (doesn't pause)", "  Breakpoint added: CatalogController.java:30 (doesn't pause)",
+                                ReportFormat.TECHNICAL_DETAILS, "Tool: xdebug_set_breakpoints"), 80, "2026-11-30T17:25:19Z", "2026-11-30T17:25:19Z"),
+                new ActivityStore.Step("OTHER", "Shell: fetch the catalog for East then West", "OK",
+                        List.of("Arguments:", "  command: sh fetch-catalog.sh east west", "Logpoint hits seen in IntelliJ IDEA (6):",
+                                "    CatalogController.java:30 \u00b7 CATALOG region=east", "    PricingService.java:34 \u00b7 PRICE COMPUTED P-SPEAKER 2499.00",
+                                "    PricingService.java:34 \u00b7 PRICE COMPUTED P-MOUSE 899.00", "    CatalogController.java:30 \u00b7 CATALOG region=west",
+                                "    PriceKey.java:31 \u00b7 EQUALS P-SPEAKER WEST", "    PriceKey.java:31 \u00b7 EQUALS P-MOUSE WEST",
+                                ReportFormat.TECHNICAL_DETAILS, "Tool: Bash", "LogpointHits: " + hits), 3000, "2026-11-30T17:25:20Z", "2026-11-30T17:25:23Z"),
+                new ActivityStore.Step("BREAKPOINT", "Remove breakpoints bp#1, bp#2, bp#3", "OK",
+                        List.of("Seen in the IntelliJ debugger:", "  Breakpoint removed: PricingService.java:34 (doesn't pause)",
+                                "  Breakpoint removed: PriceKey.java:31 (doesn't pause)", "  Breakpoint removed: CatalogController.java:30 (doesn't pause)",
+                                ReportFormat.TECHNICAL_DETAILS, "Tool: xdebug_remove_breakpoints"), 50, "2026-11-30T17:25:30Z", "2026-11-30T17:25:30Z"));
+        List<String> problems = new ArrayList<>();
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.report(answered("RECORDED", extra, FIX_ANSWER, null), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            page.click(tab("Timeline"));
+            String text = (String) page.evaluate("() => document.getElementById('tcb').innerText");
+            assertTrue(text.contains("Set 3 logpoints: PricingService.java:34, PriceKey.java:31, CatalogController.java:30 (don't pause)"), "set: titled as logpoints");
+            assertTrue(text.contains("Remove logpoints bp#1, bp#2, bp#3"), "removed: titled as logpoints");
+            String row = (String) page.evaluate("() => document.querySelector('.tllo').closest('td').innerText.split('\\n')[0]");
+            assertTrue(row.contains("fetch the catalog") && row.contains("\u25CB 6 logpoint lines"), row);
+            String box = (String) page.evaluate("() => document.querySelector('.tllo').innerText.replace(/\\s+/g, ' ')");
+            assertTrue(box.startsWith("Logpoint output \u00b7 6 lines") && box.contains("PriceKey.java:31 \u00b7 EQUALS P-MOUSE WEST"), box);
+            String chips = (String) page.evaluate("() => document.getElementById('tlfc').innerText.replace(/\\s+/g, ' ')");
+            assertTrue(chips.contains("\u25CB logpoint 3"), "the logpoint filter counts set, hits and removal: " + chips);
+            page.click(tab("Runtime sequence"));
+            String seq = (String) page.evaluate("() => document.getElementById('seqbox').textContent.replace(/\\s+/g, ' ')");
+            assertTrue(seq.contains("LOGGED") && seq.contains("line 34 \u00d72") && seq.contains("line 31 \u00d72") && seq.contains("printed"), seq);
+            assertTrue(seq.contains("line 34 still set:") && seq.contains("no hits from here"), "the note where line 34 was not hit again: " + seq);
+            assertTrue(seq.indexOf("region=east") < seq.indexOf("P-SPEAKER 2499") && seq.indexOf("P-SPEAKER 2499") < seq.indexOf("region=west"), "in time order");
+            assertTrue(((Number) page.evaluate("() => document.querySelectorAll('#seqbox .box.lg').length")).intValue() == 4, "four logged boxes");
+            assertTrue(((Number) page.evaluate("() => document.querySelectorAll('#seqbox .rsv.lg .dif').length")).intValue() > 0, "what differs is marked");
+            page.click("text=Call path");
+            String cp = (String) page.evaluate("() => document.getElementById('seqbox').textContent");
+            assertTrue(cp.contains("IntelliJ gives no call path for a logpoint hit"), cp);
+            // a loop (line 33, line 29, line 33, line 29, ...): one box per place with its hits, taking turns (run of 10 Dec 11:36)
+            String loop = (String) page.evaluate("() => { var h=[]; for (var i=0;i<8;i++) { h.push({t:T0+1000+i*20,p:'C.java:33',c:'C',m:'a',l:33,x:'EAST P'+i}); h.push({t:T0+1010+i*20,p:'P.java:29',c:'P',m:'b',l:29,x:'MISS P'+i}); }"
+                    + " var E=lpItems({seen:[{args:{LogpointHits:JSON.stringify({hits:h,notKept:{}})}}],T:1e15,pauses:[]});"
+                    + " return E.map(function(e){return e.line+'x'+e.hits.length+(e.loop?' turn'+e.loop.at+'/'+e.loop.r:'');}).join(', '); }");
+            assertEquals("33x8 turn0/8, 29x8 turn1/8", loop);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
     @DisplayName("BR-47 (PERF-2): live, a part that did not change is not written again; in Tabs only the tab shown is built, the next one when opened; nothing moves while live; hidden, the page stops its clock; each part can be switched off")
     void liveCostSavers() {
         for (boolean on : new boolean[]{true, false}) {

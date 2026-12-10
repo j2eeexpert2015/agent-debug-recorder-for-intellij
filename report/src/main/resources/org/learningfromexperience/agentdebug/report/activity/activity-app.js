@@ -175,6 +175,7 @@ function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.to
   if(/^When the agent/.test(t))return '';
   if(s.kind==='STOP'&&s.cls)return 'ps';
   if(/breakpoint/.test(tool)){if(/remove/.test(tool))return 'bpx';if(/list/.test(tool))return 'dbg';
+    var mx=bpMix(s);if(mx)return mx.lp&&!mx.bp?'lp':'bp';
     return (s.reader||[]).some(function(l){return /^\s*(suspendPolicy: NONE|logExpression: )/.test(l);})?'lp':'bp';}
   if(s.kind==='BREAKPOINT'&&/^Breakpoint /.test(t))return /^Breakpoint removed/.test(t)?'bpx':/\(doesn't pause\)/.test(t)?'lp':'bp';
   if(AK_EDIT.test(tool)||(s.args&&s.args.Changed))return 'ed';
@@ -182,6 +183,15 @@ function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.to
   if(AK_READ.test(tool))return 'rd';
   if(/observed by/.test(src))return 'ob';
   return tool?'dbg':'';}
+// REC-209 (Ayan, 10 Dec 10:26): a call that set several at once ("Set 3 breakpoints", 2026.3's xdebug_set_breakpoints)
+// counts as logpoints from what IntelliJ itself reported for each place ("Breakpoint added/changed: X (doesn't pause)",
+// the last report per place wins); the agent's arguments are cut in the report and can't be read. Null: nothing seen.
+function bpMix(s){var last={},n=0;(s.reader||[]).forEach(function(l){var m=/^\s*Breakpoint (added|changed): (\S+:\d+)(.*)$/.exec(l);
+    if(m){if(last[m[2]]===undefined)n++;last[m[2]]=/\(doesn't pause\)/.test(m[3]);}});
+  if(!n)return null;var lp=0;Object.keys(last).forEach(function(k){if(last[k])lp++;});return {bp:n-lp,lp:lp};}
+// REC-209: a call that removed only logpoints (each "Breakpoint removed: X (doesn't pause)")
+function lpRemovedOnly(s){var r=(s.reader||[]).filter(function(l){return /^\s*Breakpoint removed: /.test(l);});
+  return r.length>0&&r.every(function(l){return /\(doesn't pause\)/.test(l);});}
 function akLabel(k,s){return {dbg:/^xdebug_/.test(s.tool||'')?'debugger':'IntelliJ tool',bp:'\u25CF breakpoint',lp:'\u25CB logpoint',bpx:'\u25CF removed',ps:'pause',cmd:'command',rd:'code',ob:'IntelliJ',ed:'code change'}[k]||'';}
 // REC-121 Fix and verify (Ayan, 5 Dec 19:11-21:18; reviewed with ChatGPT's review of 5 Dec): for IntelliJ recordings,
 // an answer written to the debugging skill's headings shows under three questions, Understand, Fix, Verify:
@@ -862,6 +872,10 @@ function dtitle(s){var t=s.title||'',k=akind(s),tool=s.tool||'',A=AgT();if(!k)re
   if(tool==='Grep')return A+' searched: '+t.replace(/^Search for /,'');
   if(tool==='Glob')return A+' found files: '+t.replace(/^Find files /,'');
   if(tool==='LSP')return A+' used the language server: '+t.replace(/^LSP ?/,'');
+  var sm=/^Set (\d+) breakpoints(:.*)?$/.exec(t),mx=sm&&bpMix(s);
+  if(mx&&mx.lp)return mx.bp?'Set '+mx.bp+' breakpoint'+(mx.bp>1?'s':'')+', '+mx.lp+' logpoint'+(mx.lp>1?'s':'')+(sm[2]||'')
+    :'Set '+mx.lp+' logpoint'+(mx.lp>1?'s':'')+(sm[2]||'')+" (don't pause)";
+  if(k==='bpx'&&lpRemovedOnly(s))return t.replace(/^Remove breakpoints?\b/,function(w){return /s$/.test(w)?'Remove logpoints':'Remove logpoint';});
   if(k==='lp'&&/^Set breakpoint/.test(t))return t.replace(/^Set breakpoint/,'Set logpoint')+(/\(doesn't pause\)/.test(t)?'':" (doesn't pause)");
   if(k==='ob'&&!/^IntelliJ\b/.test(t))return 'IntelliJ: '+t;
   return t;}
@@ -964,7 +978,9 @@ function setMode(m){pathMode=m;draw(window.__T||0);return false;}
 
 function callMap(st){
   var P=st.pauses;
-  if(!P.length)return '<div class="map"><div class="empty">No pause yet. The call path appears with the first pause.</div></div>';
+  var lg=isIJ()?(lpItems(st)||[]).filter(function(e){return e.log;}).length:0,lgNote=lg?'<div class="cpmore">'+lg+' logpoint box'+(lg>1?'es':'')
+    +' of the Pauses view '+(lg>1?'are':'is')+' not here: IntelliJ gives no call path for a logpoint hit.</div>':'';   // REC-209
+  if(!P.length)return '<div class="map"><div class="empty">'+(lg?'No pause: the program only logged ('+lg+' logpoint box'+(lg>1?'es':'')+' in the Pauses view). IntelliJ gives no call path for a logpoint hit.':'No pause yet. The call path appears with the first pause.')+'</div></div>';
   var root={k:'',kids:[]};
   P.forEach(function(p,i){var fr=p.frames.map(function(f){return f.trim();}).filter(function(f){return /:\d+$/.test(f);}).map(frameOf).filter(Boolean).reverse();
     var node=root;fr.forEach(function(f,j){var k=f.cls+'.'+f.method+':'+f.line,c=node.kids.filter(function(x){return x.k===k;})[0];
@@ -977,7 +993,7 @@ function callMap(st){
     else h+='<div class="cp" style="--d:'+d+'"><span class="cpk">'+esc(c.k)+'</span><span class="cps">in the call stack, no pause here</span></div>';
     walk(c,d+1);});})(root,0);
   var more=P.map(function(p){return (p.frames.join(' ').match(/\((\d+) more\)/)||[])[1];}).filter(Boolean)[0];
-  return '<div class="map cpl">'+(more?'<div class="cpmore">&#8942; '+more+' more frames above, not read</div>':'')+h+'<div class="leg"><span style="color:var(--muted)">dashed = the program passed through, no pause there &#183; solid = paused here &#183; indented = called by the line above</span></div></div>';
+  return '<div class="map cpl">'+lgNote+(more?'<div class="cpmore">&#8942; '+more+' more frames above, not read</div>':'')+h+'<div class="leg"><span style="color:var(--muted)">dashed = the program passed through, no pause there &#183; solid = paused here &#183; indented = called by the line above</span></div></div>';
 }
 // REC-199 (Ayan, 9 Dec 02:17-02:20, mockup runtime-sequence-values): under each pause, up to two values ("+N" more, all
 // on hover): green with a tick what the agent checked there, grey italic the variables when it paused if it checked
@@ -995,7 +1011,119 @@ function rsValSvg(st,p,cx,y,W,out,one){var v=isIJ()?rsVals(st,p):null;if(!v)retu
     +'<rect x="'+(x0-3)+'" y="'+(y+3)+'" width="'+w+'" height="'+(lines.length*12+5)+'" rx="3"/>';
   lines.forEach(function(t,i){g+='<text x="'+x0+'" y="'+(y+13+i*12)+'">'+esc(t)+(i===lines.length-1&&more>0?' <tspan class="more">+'+more+'</tspan>':'')+'</text>';});
   out.push(g+'</g>');}
-function map(st){
+// REC-209 (Ayan, 10 Dec 10:30-10:48, mockup logpoints-in-report-v4): logpoint hits in the Runtime sequence, in the same
+// diagram as the pauses and in time order. A pause is a solid box with an orange-yellow band (PAUSED, the Timeline's
+// "pause" colour), logpoint hits a dashed box with a logpoint-red band (LOGGED); hits in a row at the same line are one
+// box with their count; under it what the first hit printed, the parts that differ between the hits of that logpoint in
+// bold red; between boxes the time since the box before; after a logpoint's last hit, while it was still set, a note that
+// it was not hit again. The hits come from IntelliJ's own logpoint event, kept by the recorder with each step
+// (LogpointHits). A run without logpoint hits is drawn as before (mapPauses).
+function lpHits(st){var out=[];st.seen.forEach(function(s){var j=s.args&&s.args.LogpointHits;if(!j)return;
+    if(s._lph===undefined){try{s._lph=JSON.parse(j).hits||[];}catch(x){s._lph=[];}}
+    s._lph.forEach(function(h){var t=h.t-T0,pl=String(h.p||'');if(t>st.T)return;
+      out.push({t:t,p:pl,c:h.c||pl.split(':')[0].replace(/\.\w+$/,''),m:h.m||'',l:h.l||+(pl.split(':').pop())||0,x:String(h.x||''),y:!!h.y});});});
+  out.sort(function(a,b){return a.t-b.t;});return out;}
+// Pauses and logpoint hits in time order. Between pauses, hits are grouped: the same place in a row is one group, and a
+// short sequence of places repeated (a loop: line 33, line 29, line 33, line 29, ... once per product; run of 10 Dec
+// 11:36, 32 hits) is one group per place, the hits of each turn in its own group, marked as alternating ×N.
+function lpItems(st){var H=lpHits(st);if(!H.length)return null;
+  var A=st.pauses.map(function(p){return {t:p.start,p:p};}).concat(H.map(function(h){return {t:h.t,h:h};}));
+  A.sort(function(a,b){return a.t-b.t;});var E=[],run=[];
+  var grp=function(h){return {log:true,place:h.p,cls:h.c,method:h.m,line:h.l,start:h.t,end:h.t,hits:[h]};};
+  var flush=function(){var i=0;while(i<run.length){var best=null;
+      for(var k=1;k<=4&&i+2*k<=run.length;k++){var r=1;
+        while(i+(r+1)*k<=run.length&&run.slice(i+r*k,i+(r+1)*k).every(function(h,j){return h.p===run[i+j].p;}))r++;
+        if(r>=2&&(!best||r*k>best.r*best.k))best={k:k,r:r};}
+      if(!best){E.push(grp(run[i]));i++;continue;}
+      var G=[];for(var j=0;j<best.k;j++)G.push(grp(run[i+j]));
+      for(var m=1;m<best.r;m++)for(var j2=0;j2<best.k;j2++){var h=run[i+m*best.k+j2],g=G[j2];g.hits.push(h);g.end=h.t;}
+      if(best.k>1)G.forEach(function(g,j){g.loop={k:best.k,r:best.r,at:j};});
+      E.push.apply(E,G);i+=best.k*best.r;}
+    run=[];};
+  A.forEach(function(a){if(a.p){flush();E.push({p:a.p,start:a.p.start,end:a.p.end==null?a.p.start:a.p.end,cls:a.p.cls});return;}run.push(a.h);});
+  flush();return E;}
+function lpTokens(x){return x.match(/[A-Za-z0-9_\-]+|[^A-Za-z0-9_\-]+/g)||[];}
+// Per logpoint (place): the token positions whose text differs between its hits (only when all hits split alike)
+function lpDiff(E){var by={},out={};E.forEach(function(e){if(e.log)(by[e.place]=by[e.place]||[]).push.apply(by[e.place],e.hits);});
+  Object.keys(by).forEach(function(k){var T=by[k].map(function(h){return lpTokens(h.x);}),n=T[0].length,d={};
+    if(T.length<2||T.some(function(t){return t.length!==n;}))return;
+    for(var i=0;i<n;i++)if(/[A-Za-z0-9]/.test(T[0][i])&&T.some(function(t){return t[i]!==T[0][i];}))d[i]=1;out[k]=d;});
+  return out;}
+// When each place's breakpoint or logpoint was removed (what IntelliJ reported), relative time
+function lpRemoved(st){var r={};st.seen.forEach(function(s){(s.reader||[]).forEach(function(l){var m=/^\s*Breakpoint removed: (\S+:\d+)/.exec(l);
+    if(m&&r[m[1]]===undefined)r[m[1]]=s.end!=null?s.end:s.start;});});return r;}
+// One box per row, so the text may use the drawing's width: it starts under its box and moves left when it needs room.
+function lpValSvg(e,cx,y,W,out,one,diff){var max=Math.floor((W-12)/6.4)-(e.hits.length>1?4:0),d=diff[e.place]||{},tk=lpTokens(e.hits[0].x),lines=[[]],len=[8],cut=false;
+  // "printed " then the tokens over at most two lines
+  tk.forEach(function(t,i){if(cut)return;var L=lines.length-1;if(len[L]+t.length>max){if(L===1){cut=true;return;}
+      // carry the words after the line's last space to the next line, so "->" or a key is not split
+      var sp=-1;lines[0].forEach(function(x,q){if(/\s/.test(x[0]))sp=q;});var moved=sp>0&&sp<lines[0].length-1?lines[0].splice(sp+1):[];
+      if(sp>0&&moved.length)lines[0].splice(sp,1);len[0]=8+lines[0].reduce(function(n,x){return n+x[0].length;},0);
+      lines.push(moved);len.push(moved.reduce(function(n,x){return n+x[0].length;},0));L=1;if(/^\s+$/.test(t))return;}
+    lines[L].push([t,!!d[i]]);len[L]+=t.length;});
+  var w=Math.min(max,Math.max(len[0],len[1]||0)+(cut?1:0))*6.4+8,x0=Math.max(6,Math.min(cx-66,W-3-w-(e.hits.length>1?26:0))),more=e.hits.length-1;out.kinds.lg=1;
+  var tip=e.hits.slice(0,40).map(function(h){return h.x;}).join('\n')+(e.hits.length>40?'\n… '+(e.hits.length-40)+' more':'');
+  var g='<g class="rsv lg"><title>'+esc('Printed by the logpoint at '+e.place+(e.hits.length>1?' ('+e.hits.length+' hits)':'')+':\n'+tip)+'</title>'
+    +'<rect x="'+(x0-3)+'" y="'+(y+3)+'" width="'+w+'" height="'+(lines.length*12+5)+'" rx="3"/>';
+  lines.forEach(function(L,i){g+='<text x="'+x0+'" y="'+(y+13+i*12)+'">'+(i===0?'<tspan class="pr">printed </tspan>':'')
+    +L.map(function(t){return t[1]?'<tspan class="dif">'+esc(t[0])+'</tspan>':esc(t[0]);}).join('')
+    +(i===lines.length-1&&cut?'…':'')+(i===lines.length-1&&more>0?' <tspan class="more">+'+more+'</tspan>':'')+'</text>';});
+  out.push(g+'</g>');}
+function map(st){var E=isIJ()?lpItems(st):null;return E?mapMixed(st,E):mapPauses(st);}
+function mapMixed(st,E){
+  var P=st.pauses,W=440,RV=[];RV.kinds={};var diff=lpDiff(E),rem=lpRemoved(st);
+  var L=[];E.forEach(function(e){if(L.indexOf(e.cls)<0)L.push(e.cls);});
+  var n=L.length,lw=Math.min(190,(W-20)/n-12),y0=62,dy=118,bw=132,bh=34;
+  // lane colours without CC's two oranges: orange-yellow means "paused" in this drawing
+  var MIX=[0,1,3,4,6],x=function(c){return 10+(L.indexOf(c)+.5)*((W-20)/n);},lc=function(c){return colour(MIX[Math.max(0,L.indexOf(c))%MIX.length]);};
+  var tail=st.program==='running'&&!st.fin,H=y0+E.length*dy+(tail?16:0)+(st.fin?6:0);
+  var sv='<svg viewBox="0 0 '+W+' '+H+'" style="--svgw:'+W+'px">',kinds={},live=isIJ()&&M&&M.live;
+  L.forEach(function(c,k){var cx=x(c),cur=st.program==='paused'&&!st.fin&&P.length&&P[P.length-1].cls===c&&!E[E.length-1].log;
+    sv+='<g class="lane'+(cur?' cur':'')+'" style="'+lc(c)+'"><rect x="'+(cx-lw/2)+'" y="4" width="'+lw+'" height="26" rx="7"/><text x="'+cx+'" y="22" text-anchor="middle"'+(c.length*7.4>lw-10?' textLength="'+(lw-12)+'" lengthAdjust="spacingAndGlyphs"':'')+'>'+esc(c)+'</text></g><path class="guide" d="M'+cx+' 30V'+H+'"/>';});
+  E.forEach(function(e,i){var cx=x(e.cls),y=y0+i*dy,k,p=e.p;
+    if(i===0){k=['entry',e.log?'first hit':'first pause'];sv+='<g class="e-entry"><path class="ln" d="M'+cx+' 32V'+(y-15)+'"/><text class="lb" x="'+(cx+6)+'" y="'+(y-18)+'">'+k[1]+'</text></g>';}
+    else{var a=E[i-1],ax=x(a.cls),ay=y0+(i-1)*dy;k=!a.log&&!e.log?moveKind(a.p,p):e.loop&&a.loop&&e.loop.at===a.loop.at+1?['loop','alternating \u00d7'+e.loop.r]:['next','+'+dur(Math.max(0,e.start-a.end))];var mid=ay+bh+30;
+      var sy=ay+bh+(!a.log&&isRoot(st,a.p)?20:0);var d=ax===cx?'M'+cx+' '+sy+'V'+(y-15):'M'+ax+' '+sy+'V'+mid+'H'+cx+'V'+(y-15);
+      var right=cx<W/2||ax>cx;var tx=ax===cx?cx+6:(right?cx+6:cx-6),anchor=(ax===cx||right)?'start':'end';
+      sv+='<g class="e-'+k[0]+'"><path class="ln" d="'+d+'"/><text class="lb" x="'+tx+'" y="'+(mid+14)+'" text-anchor="'+anchor+'">'+esc(k[1])+'</text></g>';}
+    if(k[0]==='loop')kinds.loop=1;else if(k[0]!=='next'||!/^\+/.test(k[1]))kinds[k[0]]=k[1].replace(/ [A-Z]\w*\.\w+$/,' the caller');else kinds.gap=1;
+    var band=e.log?'LOGGED · '+clk10(e.start)+(e.hits.length>1?'–'+clk10(e.end):''):'PAUSED · '+clk10(e.start);
+    sv+='<g class="band '+(e.log?'bl':'bpz')+'"><rect x="'+(cx-bw/2)+'" y="'+(y-13)+'" width="'+bw+'" height="12" rx="3"/><text x="'+(cx-bw/2+6)+'" y="'+(y-4)+'">'+band+'</text></g>';
+    if(e.log){var file=e.place.replace(/:\d+$/,''),click=live?' onclick="return tlOpen(event,\''+esc(file).replace(/'/g,'')+'\',\''+e.line+'\')"':'';
+      sv+='<g class="box lg'+(live?'':' nolink')+'" style="'+lc(e.cls)+'"'+click+'><title>'+esc('Logpoint at '+e.place+(e.hits.length>1?': '+e.hits.length+' hits in a row':'')+(live?'. Click to open it in the editor.':''))+'</title><rect x="'+(cx-bw/2)+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="6"/>'
+        +'<text class="n" x="'+(cx-bw/2+7)+'" y="'+(y+13)+'">'+(i<9?'0':'')+(i+1)+'</text><text class="l" x="'+(cx+bw/2-7)+'" y="'+(y+13)+'" text-anchor="end">line '+e.line+(e.hits.length>1?' ×'+e.hits.length:'')+'</text>'
+        +'<text class="m" x="'+(cx-bw/2+7)+'" y="'+(y+28)+'">'+esc(e.method?e.method+'()':e.place)+'</text></g>';
+      lpValSvg(e,cx,y+bh,W,RV,n===1,diff);return;}
+    var pi=P.indexOf(p),cur=st.program==='paused'&&pi===P.length-1&&!st.fin,root=isRoot(st,p);
+    sv+='<g class="box'+(cur?' cur':'')+(root?' root':'')+(openId==='p'+pi?' sel':'')+'" style="'+lc(p.cls)+'" data-o="p'+pi+'" onclick="openD(\'p'+pi+'\')"><rect x="'+(cx-bw/2)+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="6"/>'
+      +'<text class="n" x="'+(cx-bw/2+7)+'" y="'+(y+13)+'">'+(i<9?'0':'')+(i+1)+'</text><text class="l" x="'+(cx+bw/2-7)+'" y="'+(y+13)+'" text-anchor="end">line '+p.line+'</text>'
+      +'<text class="m" x="'+(cx-bw/2+7)+'" y="'+(y+28)+'">'+esc(p.method)+'()</text></g>';
+    rsValSvg(st,p,cx,y+bh+(root?22:0),W,RV,n===1);
+    if(root){var pt='ROOT CAUSE'+(rootLine()&&rootLine()!==String(p.line)?' · LINE '+rootLine():' · AGENT'),pw=Math.max(bw,pt.length*6.6+16);
+      sv+='<g class="pill"><rect x="'+(cx-pw/2)+'" y="'+(y+bh+4)+'" width="'+pw+'" height="15" rx="7"/><text x="'+cx+'" y="'+(y+bh+15)+'" text-anchor="middle">'+esc(pt)+'</text></g>';}});
+  // A logpoint not hit again while the program went through a logpoint it had passed before this one's last hit (the
+  // same way again, without it): said at that box, in its own lane, while it was still set. Only what was seen.
+  var lastOf={},firstOf={};E.forEach(function(e,i){if(e.log){lastOf[e.place]=i;if(firstOf[e.place]===undefined)firstOf[e.place]=i;}});
+  Object.keys(lastOf).forEach(function(pl){var i=lastOf[pl],e=E[i],j=-1;
+    for(var q=i+1;q<E.length;q++)if(E[q].log&&E[q].place!==pl&&firstOf[E[q].place]<i){j=q;break;}
+    if(j<0||E[j].cls===e.cls)return;var nx=E[j],r=rem[pl];if(r!==undefined&&r<=nx.start)return;
+    var cx=x(e.cls),y=y0+j*dy,w=Math.min(bw,lw);
+    var lines=['○ line '+e.line+' still set:','no hits from here'].concat(r!==undefined?['until removed at '+clk(r)]:[]);
+    sv+='<g class="nohit"><rect x="'+(cx-w/2)+'" y="'+(y-12)+'" width="'+w+'" height="'+(lines.length*12+8)+'" rx="5"/>'
+      +lines.map(function(t,j){return '<text x="'+(cx-w/2+6)+'" y="'+(y+j*12)+'">'+esc(t)+'</text>';}).join('')+'</g>';RV.kinds.nh=1;});
+  if(tail){var le=E[E.length-1],lx=x(le.cls),ly=y0+(E.length-1)*dy+bh;sv+='<path class="tail" d="M'+lx+' '+ly+'V'+(ly+28)+'"/><text class="tl" x="'+(lx+8)+'" y="'+(ly+22)+'">running…</text>';}
+  var leg='',names={entry:['#e11d48',E[0].log?'first hit':'first pause'],ret:['#7c3aed','back in the caller'],call:['#0891b2','a call'],step:['#16a34a','same method'],next:['#94a3b8','next pause']};
+  leg+='<span class="rsl bpz">PAUSED</span><span>the program stopped here</span><span class="rsl bl">LOGGED</span><span>a logpoint printed, the program ran on (dashed box; &#215;N = its hits, in a row or taking turns)</span>';
+  Object.keys(kinds).forEach(function(k){if(names[k])leg+='<span style="color:'+names[k][0]+'"><i></i>'+names[k][1]+'</span>';});
+  if(kinds.gap)leg+='<span style="color:var(--muted)">+0.4 s = time since the box before</span>';
+  if(kinds.loop)leg+='<span style="color:var(--muted)">alternating &#215;N = the boxes took turns N times (a loop)</span>';
+  if(Object.keys(diff).length)leg+='<span class="rsl dif">bold red</span><span>what differs between the hits of a logpoint</span>';
+  if(st.fin&&P.some(function(p){return isRoot(st,p);}))leg+='<span style="color:#dc2626">&#9632; root cause (the agent&#39;s conclusion)</span>';
+  if(RV.kinds.chk)leg+='<span class="rsl chk">&#10003; checked by the '+esc(agT())+'</span>';
+  if(RV.kinds['var'])leg+='<span class="rsl var">variables when it paused</span>';
+  return '<div class="map">'+sv+RV.join('')+'</svg><div class="leg">'+leg+'</div></div>';
+}
+function mapPauses(st){
   var P=st.pauses,W=440,RV=[];RV.kinds={};
   if(!P.length){var live=st.program==='running'&&!st.fin;
     return '<div class="map"><svg viewBox="0 0 '+W+' 70"><g class="waitg"><rect x="20" y="10" width="'+(W-40)+'" height="48" rx="10"/><text x="'+W/2+'" y="39" text-anchor="middle">'+(live?'&#8987; Waiting for the first pause':'No pause yet')+'</text></g></svg></div>';}
@@ -1238,10 +1366,17 @@ function tlReadHtml(x){var r=x.reader||[],res=r.join('\n'),t=x.tool,at='<span cl
   return '<div class="tlvr">'+at+esc(x.title)+link+'</div>';}
 // REC-201 (Ayan, 9 Dec 03:16): a logpoint's output that came back in a debugger call's result, whole and in order,
 // under that call: the evidence the agent cites ("nine PRICE COMPUTED lines") can be counted in the report
-function tlLogOut(s){var r=s.reader||[],i=-1,n=0;r.some(function(l,k){var m=/^  logpoint output \((\d+)\):$/.exec(l);if(m){i=k;n=+m[1];return true;}return false;});
+// REC-209: the hits IntelliJ reported to the recorder while this call ran ("Logpoint hits seen in IntelliJ IDEA (18):")
+// come first; a call's own result with the same output (the agent reading it) is shown only when there are none.
+function tlLogOut(s){var r=s.reader||[],i=-1,n=0;
+  r.some(function(l,k){var m=/^Logpoint hits seen in IntelliJ IDEA \((\d+)\):$/.exec(l);if(m){i=k;n=+m[1];return true;}return false;});
+  if(i<0)r.some(function(l,k){var m=/^  logpoint output \((\d+)\):$/.exec(l);if(m){i=k;n=+m[1];return true;}return false;});
   if(i<0)return null;var out=[];for(var k=i+1;k<r.length&&/^    /.test(r[k]);k++)out.push(r[k].slice(4));return {n:n,lines:out};}
-function tlLogOutBox(lo){return '<div class="tlv tllo"><div class="tlvh">Logpoint output &#183; '+lo.n+' line'+(lo.n===1?'':'s')+' <span class="tag obs">OBSERVED</span></div>'
-  +lo.lines.map(function(l){var m=/^(\S+:\d+) \u00b7 (.*)$/.exec(l);return '<div class="tlvr">'+(m?'<span class="tlvy">'+esc(m[1])+' &#183;</span> <span class="tlvv">'+esc(m[2])+'</span>':'<span class="tlvv">'+esc(l)+'</span>')+'</div>';}).join('')+'</div>';}
+// More than 10 lines: the first 8, the rest behind "show N more" (REC-209: a logpoint in a loop prints up to 200 a place)
+function tlLogOutBox(lo){var row=function(l){var m=/^(\S+:\d+) \u00b7 (.*)$/.exec(l);return '<div class="tlvr">'+(m?'<span class="tlvy">'+esc(m[1])+' &#183;</span> <span class="tlvv">'+esc(m[2])+'</span>':'<span class="tlvv">'+esc(l)+'</span>')+'</div>';};
+  var head='<div class="tlv tllo"><div class="tlvh">Logpoint output &#183; '+lo.n+' line'+(lo.n===1?'':'s')+' <span class="tag obs">OBSERVED</span></div>';
+  if(lo.lines.length>10)return head+lo.lines.slice(0,8).map(row).join('')+'<details class="lpmore"><summary>show '+(lo.lines.length-8)+' more</summary>'+lo.lines.slice(8).map(row).join('')+'</details></div>';
+  return head+lo.lines.map(function(l){var m=/^(\S+:\d+) \u00b7 (.*)$/.exec(l);return '<div class="tlvr">'+(m?'<span class="tlvy">'+esc(m[1])+' &#183;</span> <span class="tlvv">'+esc(m[2])+'</span>':'<span class="tlvv">'+esc(l)+'</span>')+'</div>';}).join('')+'</div>';}
 function tlReadsBox(list,checked){return '<div class="tlchk tlrd"><div class="tlchh">'+(checked?'Also read here':'Read while paused here')+' <span class="tag obs">OBSERVED</span></div>'+list.map(tlReadHtml).join('')+'</div>';}
 // Timeline rows with a code place open it in the editor (REC-126, Ayan 6 Dec 02:03-02:06): breakpoints and logpoints
 // by File.java:line, pauses by class and line. Live view only; the saved report keeps the text.
@@ -1261,7 +1396,7 @@ function callRow(st,s,k,L,cur,live){
     return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+preTag(s)+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')
       +(pc?' <span class="rqn">&#183; '+[].concat.apply([],pc).length+' value'+([].concat.apply([],pc).length>1?'s':'')+' checked</span>':'')
       +(rd.length?' <span class="rqn">&#183; '+rd.length+(pc?' other':'')+' read'+(rd.length>1?'s':'')+'</span>':'')
-      +(lo?' <span class="rqn">&#183; '+lo.n+' logpoint line'+(lo.n===1?'':'s')+'</span>'+tlLogOutBox(lo):'')
+      +(lo?(ak==='lp'?' <span class="rqn">&#183; '+lo.n+' logpoint line'+(lo.n===1?'':'s')+'</span>':' <span class="akl ak-lp lpl">&#9675; '+lo.n+' logpoint line'+(lo.n===1?'':'s')+'</span>')+tlLogOutBox(lo):'')
       +(pc?tlChecksBox(pc,s.start,pe):'')+(rd.length?tlReadsBox(rd,!!pc):'')
       +(vs.length?(pc||rd.length?'<details class="tlv in"><summary>Variables when it paused ('+vs.length+') <span class="tag obs">OBSERVED</span></summary>'+tlVarsHtml(vs)+'</details>'
         :'<div class="tlv"><div class="tlvh">Variables when it paused <span class="tag obs">OBSERVED</span> <span class="tlvw">&#183; the '+esc(agT())+' read nothing here</span></div>'+tlVarsHtml(vs)+'</div>'):'')
@@ -1326,8 +1461,11 @@ function tlfKey(st,s){if(msgOf(s))return '';var ak=akind(s);if(!ak)return '';ret
 function tlfText(st,s){var c=tlChecks(st),t=[s.title].concat(s.reader||[]);Object.keys(s.args||{}).forEach(function(k){t.push(s.args[k]);});
   (c.by[s.n]?[].concat.apply([],c.by[s.n]):[]).forEach(function(p){t.push(p.code+' '+p.value);});
   (c.rd[s.n]||[]).forEach(function(x){t.push(x.title);t=t.concat(x.reader||[]);});return t.join('\n').toLowerCase();}
-function tlfMatch(st,s){var on=Object.keys(TLF.on).filter(function(k){return TLF.on[k];}),q=TLF.q.trim().toLowerCase();
-  return (!on.length||on.indexOf(tlfKey(st,s))>=0)&&(!q||tlfText(st,s).indexOf(q)>=0);}
+// REC-209: a step during which logpoints printed counts as "logpoint" too (its own tag stays), so the filter shows a
+// logpoint's whole life: set, what it printed, removed
+function tlfKeys(st,s){var k=tlfKey(st,s),L=k?[k]:[];if(!msgOf(s)&&isIJ()&&k!=='\u25CB logpoint'&&(tlLogOut(s)||akind(s)==='bpx'&&lpRemovedOnly(s)))L.push('\u25CB logpoint');return L;}
+function tlfMatch(st,s){var on=Object.keys(TLF.on).filter(function(k){return TLF.on[k];}),q=TLF.q.trim().toLowerCase(),ks=tlfKeys(st,s);
+  return (!on.length||ks.some(function(k){return on.indexOf(k)>=0;}))&&(!q||tlfText(st,s).indexOf(q)>=0);}
 function tlfList(st,cur,live){var L=st.seen,chk=tlChecks(st),ctx='Before the first pause',last=null,pn=0,h='';
   L.forEach(function(s,k){if(s.kind==='STOP'&&s.cls){pn++;ctx='Pause '+pn+' &#183; <span class="m">'+esc(s.cls+'.'+s.method+':'+s.line)+'</span>';}
     var r=callRow(st,s,k,L,cur,live);if(!r)return;
@@ -1340,8 +1478,8 @@ function tlfSearch(v){TLF.q=v;draw(window.__T);}
 function tlfDraw(st){var el=document.getElementById('tlf');if(!el)return;if(!isIJ()||!st.seen.length){el.innerHTML='';el.style.display='none';return;}el.style.display='';
   if(!document.getElementById('tlfq'))el.innerHTML='<span class="tlfl">Show</span><span id="tlfc"></span><span class="tlfs">&#128269; <input id="tlfq" type="search" placeholder="Search steps" oninput="tlfSearch(this.value)"></span><span id="tlfr"></span>';
   var chk=tlChecks(st),cnt={},cls={},n=0,shown=0;
-  st.seen.forEach(function(s){if(chk.fold[s.n]||msgOf(s))return;n++;if(!tlfActive()||tlfMatch(st,s))shown++;var k=tlfKey(st,s);if(!k)return;
-    if(!cnt[k]){cnt[k]=0;var ak=akind(s);cls[k]=tlReq(st,s,ak)?'cmd':ak;}cnt[k]++;});
+  st.seen.forEach(function(s){if(chk.fold[s.n]||msgOf(s))return;n++;if(!tlfActive()||tlfMatch(st,s))shown++;
+    tlfKeys(st,s).forEach(function(k,j){if(!cnt[k]){cnt[k]=0;var ak=akind(s);cls[k]=j?'lp':tlReq(st,s,ak)?'cmd':ak;}cnt[k]++;});});
   var keys=Object.keys(cnt).sort(function(a,b){return TLF_ORDER.indexOf(a)-TLF_ORDER.indexOf(b);});
   document.getElementById('tlfc').innerHTML=keys.map(function(k){return '<button class="tlfc ak-'+cls[k]+(TLF.on[k]?' on':'')+'" aria-pressed="'+!!TLF.on[k]+'" onclick="return tlfToggle(\''+k.replace(/'/g,"\\'")+'\')">'+esc(k)+' <span class="tlfn">'+cnt[k]+'</span></button>';}).join('');
   document.getElementById('tlfr').innerHTML=tlfActive()?'<span class="tlfk">'+shown+' of '+n+' steps</span><button class="tlfx" onclick="return tlfClear()">Show all</button>':'';}
@@ -1641,7 +1779,7 @@ function draw(T){
   // part 2
   var tog='<span class="tog"><button class="'+(pathMode==='pauses'?'on':'')+'" onclick="event.stopPropagation();return setMode(\'pauses\')">Pauses</button><button class="'+(pathMode==='call'?'on':'')+'" onclick="event.stopPropagation();return setMode(\'call\')">Call path</button></span>';
   document.getElementById('rs').classList.toggle('folded',rsFolded);
-  document.getElementById('rsh').innerHTML='<span class="fold">&#9662;</span><b>Runtime sequence</b><span class="secsub">'+(pathMode==='call'?'how the program got to each pause':'where the program paused, in order')+' &#183; click a box</span>'+(rsFolded?'':tog);
+  document.getElementById('rsh').innerHTML='<span class="fold">&#9662;</span><b>Runtime sequence</b><span class="secsub">'+(pathMode==='call'?'how the program got to each pause':isIJ()&&lpItems(st)?'where the program paused or logged, in order':'where the program paused, in order')+' &#183; click a box</span>'+(rsFolded?'':tog);
   document.getElementById('dbg').classList.toggle('folded',tlFolded);var _p1r=document.querySelector('#ad .p1r');if(_p1r)_p1r.classList.toggle('lgfold',lgFolded);
   document.getElementById('tln').textContent=st.seen.length?st.seen.length+' call'+(st.seen.length>1?'s':''):'';
   document.getElementById('tlm').innerHTML='<button class="'+(tlMode==='step'?'on':'')+'" onclick="event.stopPropagation();return setTl(\'step\')" title="The calls inside the step they were made in">By step</button><button class="'+(tlMode==='all'?'on':'')+'" onclick="event.stopPropagation();return setTl(\'all\')" title="All calls in one list, in order">All calls</button>';

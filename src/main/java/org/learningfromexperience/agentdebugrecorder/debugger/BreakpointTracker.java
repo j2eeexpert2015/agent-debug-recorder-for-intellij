@@ -1,6 +1,7 @@
 package org.learningfromexperience.agentdebugrecorder.debugger;
 
 import com.intellij.openapi.project.Project;
+import com.intellij.xdebugger.XDebugSession;
 import com.intellij.xdebugger.XExpression;
 import com.intellij.xdebugger.breakpoints.SuspendPolicy;
 import com.intellij.xdebugger.breakpoints.XBreakpoint;
@@ -36,6 +37,26 @@ public final class BreakpointTracker implements XBreakpointListener<XBreakpoint<
     @Override
     public void breakpointChanged(@NotNull XBreakpoint<?> breakpoint) {
         RecorderService.getInstance(project).breakpoint("changed", describe(breakpoint));
+    }
+
+    /**
+     * A logpoint printed something (REC-209): IntelliJ calls this for every hit of a breakpoint that logs (Java debugger
+     * only; marked experimental in IntelliJ's API, present since 2026.1). The place and text go to the recorder, which
+     * keeps them only while it records.
+     */
+    @Override
+    public void breakpointLogMessage(@NotNull XBreakpoint<?> breakpoint, @NotNull XDebugSession session, @NotNull String message) {
+        String place;
+        String url = null;
+        int line = 0;
+        if (breakpoint instanceof XLineBreakpoint<?> lb) {
+            url = lb.getFileUrl();
+            line = lb.getLine() + 1;
+            place = url.substring(url.lastIndexOf('/') + 1) + ":" + line;
+        } else {
+            place = breakpoint.getType().getTitle();
+        }
+        RecorderService.getInstance(project).logpointHit(place, url, line, message);
     }
 
     /** {@code OrderService.java:24 if qty > 10} (plus " (doesn't pause)" for a logpoint), or the breakpoint type's title for non-line breakpoints. */

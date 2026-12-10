@@ -101,6 +101,26 @@ div.tlfg{font-size:12px;color:var(--muted);padding:10px 8px 3px;font-weight:600}
 .map .rsv.chk text{fill:#4ade80}body.light .map .rsv.chk text{fill:#15803d}
 .map .rsv.var text{fill:var(--muted);font-style:italic}.map .rsv .more{fill:var(--muted);font-style:normal}
 .leg .rsl{font-family:var(--mono,monospace)}.leg .rsl.chk{color:#4ade80}body.light .leg .rsl.chk{color:#15803d}.leg .rsl.var{color:var(--muted);font-style:italic}
+/* REC-209: logpoint hits. In the Runtime sequence a band over each box: PAUSED in the pause colour (the Timeline's
+   "pause" tag), LOGGED in the logpoint red (the "logpoint" tag), the logged box dashed; what a logpoint printed under it,
+   the parts that differ between its hits in bold red; a note where a logpoint was not hit again. In the Timeline the
+   "logpoint lines" chip of a step during which logpoints printed. No new colour. */
+.map .band text{font:800 9px var(--sans);letter-spacing:.04em;white-space:pre}
+.map .band.bpz rect{fill:var(--warn)}.map .band.bl rect{fill:#f07b86}
+.map .band.bpz text,.map .band.bl text{fill:#1d2330}
+body.light .map .band.bl rect{fill:#e55765}body.light .map .band.bpz text,body.light .map .band.bl text{fill:#fff}
+.map .e-loop .ln{stroke:var(--muted);stroke-dasharray:3 3}.map .e-loop .lb{fill:var(--muted)}
+.map .box.lg rect{stroke-dasharray:6 4}.map .box.lg.nolink{cursor:default}
+.map .rsv.lg text{fill:var(--text)}.map .rsv.lg .pr{fill:var(--muted);font-style:italic}
+.map .rsv.lg .dif{fill:#f07b86;font-weight:800}body.light .map .rsv.lg .dif{fill:#b42335}
+.map .nohit rect{fill:var(--panel);stroke:#f07b86;stroke-dasharray:3 3}body.light .map .nohit rect{stroke:#e55765}
+.map .nohit text{fill:var(--muted);font:500 9.5px var(--sans)}
+.leg .rsl.bpz,.leg .rsl.bl{font:800 9px var(--sans);letter-spacing:.04em;color:#1d2330;border-radius:3px;padding:1px 5px}
+.leg .rsl.bpz{background:var(--warn)}.leg .rsl.bl{background:#f07b86}
+body.light .leg .rsl.bpz,body.light .leg .rsl.bl{color:#fff}body.light .leg .rsl.bl{background:#e55765}
+.leg .rsl.dif{color:#f07b86;font-weight:800}body.light .leg .rsl.dif{color:#b42335}
+.akl.lpl{border:1px dashed var(--akc);--akt:var(--akc)}
+.tllo details.lpmore summary{cursor:pointer;color:var(--accent);font-size:12px;padding:3px 0}
 /* PERF-2 calm (Ayan, 9 Dec 16:13; made still 17:21): while live nothing on the page moves. Measured on a 2-core machine
    (S2-fix, 9 Dec 17:12): the blinking live chip and the pulse of a running step kept the browser painting frames that
    IntelliJ copies, 40-55% of the machine for minutes at a time, and 3 cycles were no limit because a running step's row
