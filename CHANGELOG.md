@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-10
+
 ### Added
 
 - Live View Performance (the tool window's ⋮ menu, shown as a notification): how often the live view redrew itself
@@ -444,7 +446,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.8...v0.5.0
 [0.4.8]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.7...v0.4.8
