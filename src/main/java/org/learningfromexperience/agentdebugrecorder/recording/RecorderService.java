@@ -49,6 +49,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -151,9 +152,21 @@ public final class RecorderService implements Disposable {
     private boolean agentFinished;
     /**
      * REC-132: the agent's own background tasks still running (Monitor, a shell command left running), by task ID as its
-     * result gave it. An answer while one runs is an update, not the end of the debugging.
+     * result gave it. An answer while one it waits for runs (not a shell command, REC-207) is an update, not the end of
+     * the debugging.
      */
-    private final Set<String> backgroundTasks = new LinkedHashSet<>();
+    private final Map<String, Background> backgroundTasks = new LinkedHashMap<>();
+
+    /**
+     * REC-207: a background task of the agent: its tool ({@code Monitor}, {@code Bash}, ...), when its call started, its
+     * command and the agent's description of it, and the port the description or command names (or null).
+     */
+    private record Background(String tool, Instant begin, String command, String what, @Nullable String port) {
+        /** A shell command left running (a server): the agent does not wait for it, unlike a Monitor or a subagent. */
+        boolean shell() {
+            return "Bash".equals(tool) || "PowerShell".equals(tool);
+        }
+    }
     /** REC-134: when the agent last asked for your permission while one of its calls was open; null otherwise. */
     private @Nullable Instant permissionAskedAt;
     private @Nullable String lastBreakpointTitle;
@@ -181,6 +194,16 @@ public final class RecorderService implements Disposable {
     /** Breakpoint changes the debugger reported during an agent's breakpoint call: shown in that call, not as steps. */
     private final Map<String, List<String>> observedDuring = new HashMap<>();
     private @Nullable FailedLaunch lastFailedLaunch;
+    /** REC-209: logpoint hits IntelliJ reported during the open recording, by the agent's call running at the time. */
+    private final LogpointHits logpoints = new LogpointHits();
+    /** REC-209: class and method at a logpoint's place ({@code PricingService.java:34}), looked up once per place. */
+    private final Map<String, String[]> logpointMethods = new HashMap<>();
+    /** REC-209: the places of the line breakpoints and logpoints set before the recording started (yours). */
+    private final Set<String> placesAtStart = new HashSet<>();
+    /** REC-209: writes the hits that came with no agent call running, once 2 seconds pass without another. */
+    private @Nullable ScheduledFuture<?> looseFlush;
+    /** REC-209 (item 4): per running call, the pending update of its logpoint lines to the live view, at most one per 2 s. */
+    private final Map<String, ScheduledFuture<?>> logpointProgress = new HashMap<>();
     /** What IntelliJ does between a launch request and the debug session: launch, build, indexing (v0.3-31). */
     private final LaunchActivityTracker launches = new LaunchActivityTracker();
 
@@ -521,6 +544,89 @@ public final class RecorderService implements Disposable {
         });
     }
 
+    /**
+     * A logpoint printed something (REC-209, IntelliJ's {@code XBreakpointListener.breakpointLogMessage}): kept with the
+     * agent's call running now, or, with none running, for a "Program" step of its own. Only during a recording.
+     *
+     * @param fileUrl the logpoint's file (its URL), or null for a breakpoint that is not on a line
+     * @param line    1-based, or 0 when not known
+     */
+    public void logpointHit(@NotNull String place, @Nullable String fileUrl, int line, @NotNull String message) {
+        Instant at = Instant.now();
+        submit(() -> {
+            if (openId == null) return;
+            debugged = true;
+            String[] cm = logpointMethods.computeIfAbsent(place, k -> methodAt(place, fileUrl, line));
+            LogpointHits.Hit hit = new LogpointHits.Hit(at.toEpochMilli(), place, cm[0], cm[1], line,
+                    LogpointHits.text(message), placesAtStart.contains(place));
+            String call = pendingKey(t -> true);
+            logpoints.add(call, hit);
+            if (call == null) scheduleLooseFlush();
+            else scheduleLogpointProgress(call);
+        });
+    }
+
+    /**
+     * REC-209 (item 4): the live view shows a running call's logpoint lines while it runs, through the same "step
+     * progress" the test runs use (REC-170). At most one update per call every 2 seconds, however fast the hits come,
+     * so a logpoint in a loop cannot flood the live view; the recorded step at the call's end has them all.
+     */
+    private void scheduleLogpointProgress(String call) {
+        if (logpointProgress.containsKey(call)) return;
+        logpointProgress.put(call, AppExecutorUtil.getAppScheduledExecutorService()
+                .schedule(() -> submit(() -> logpointProgress(call)), 2, TimeUnit.SECONDS));
+    }
+
+    private void logpointProgress(String call) {
+        logpointProgress.remove(call);
+        Pending running = pending.get(call);
+        LogpointHits.Batch batch = logpoints.peekCall(call);
+        if (openId == null || running == null || batch == null) return;   // the call ended: its step has the hits
+        List<String> details = new ArrayList<>();
+        LogpointHits.addTo(details, batch);
+        feed(ActivityEvents.progress(openId, Instant.now().toString(), running.title(), details));
+    }
+
+    private void cancelLogpointProgress() {
+        for (ScheduledFuture<?> f : logpointProgress.values()) f.cancel(false);
+        logpointProgress.clear();
+    }
+
+    /** {class, method} at a logpoint's place; the method is empty when the code model can't tell. */
+    private String[] methodAt(String place, @Nullable String fileUrl, int line) {
+        String fileName = place.contains(":") ? place.substring(0, place.lastIndexOf(':')) : place;
+        String cls = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+        if (fileUrl == null || line <= 0) return new String[] {cls, ""};
+        VirtualFile file = com.intellij.openapi.vfs.VirtualFileManager.getInstance().findFileByUrl(fileUrl);
+        String name = FrameNamer.nameOf(project, file, line - 1);   // package.Class.method
+        if (name == null || !name.contains(".")) return new String[] {cls, ""};
+        String owner = name.substring(0, name.lastIndexOf('.'));
+        return new String[] {owner.substring(owner.lastIndexOf('.') + 1), name.substring(name.lastIndexOf('.') + 1)};
+    }
+
+    private void scheduleLooseFlush() {
+        if (looseFlush != null) looseFlush.cancel(false);
+        looseFlush = AppExecutorUtil.getAppScheduledExecutorService().schedule(() -> submit(this::flushLoose), 2, TimeUnit.SECONDS);
+    }
+
+    /** The hits that came with no agent call running, as one "Program" step at their time (REC-209). */
+    private void flushLoose() {
+        if (looseFlush != null) {
+            looseFlush.cancel(false);
+            looseFlush = null;
+        }
+        LogpointHits.Batch batch = logpoints.takeLoose();
+        if (batch == null || openId == null) return;
+        List<String> details = new ArrayList<>(List.of("While no call of the " + Steps.AGENT
+                + " was running, the program printed this through its logpoints."));
+        details.add(Steps.TECH);
+        details.add(Steps.OBSERVED);
+        LogpointHits.addTo(details, batch);
+        Instant first = batch.firstAt() < 0 ? Instant.now() : Instant.ofEpochMilli(batch.firstAt());
+        Instant last = batch.lastAt() < 0 ? first : Instant.ofEpochMilli(batch.lastAt());
+        step(StepKind.OTHER, LogpointHits.looseTitle(batch), StepStatus.OK, details, first, last);
+    }
+
     /** The key of the newest call still waiting for its result whose tool matches, or null. */
     private @Nullable String pendingKey(java.util.function.Predicate<String> tool) {
         String found = null;
@@ -636,12 +742,14 @@ public final class RecorderService implements Disposable {
      * Conclusion was whole (Ayan, 2 Dec 14:02).
      */
     private void message(boolean fromClaude, String text, String kind, StepStatus status, Instant at) {
+        flushLoose();
         step(StepKind.OTHER, Steps.messageTitle(fromClaude, text), status,
                 Steps.messageDetails(fromClaude, RecordingLimits.conclusion(text), kind), at, at);
     }
 
     private void toolStarted(HookEvent event, @Nullable String routed, Instant at) {
         ensureOpen(event.sessionId(), at);
+        flushLoose();
         ToolName name = ToolName.of(event.toolName());
         StepKind kind = Steps.kind(name.tool(), event.toolInput());
         String title = Steps.toolTitle(name, event.toolInput());
@@ -680,6 +788,9 @@ public final class RecorderService implements Disposable {
             for (String o : observed) lines.add("  " + o);
             details.addAll(tech < 0 ? details.size() : tech, lines);
         }
+        // REC-209: what the logpoints printed while this call ran (a request the agent sent, a resume)
+        LogpointHits.Batch hits = logpoints.takeCall(toolKey(event));
+        if (hits != null) LogpointHits.addTo(details, hits);
         // REC-173: tests run with Maven or Gradle in the shell: their JUnit reports, as for an IntelliJ test run
         if ("Bash".equals(name.tool()) || "PowerShell".equals(name.tool())) addShellTests(details, input, begin, duration);
         // REC-174: IntelliJ removed nothing (an edit can move a breakpoint to another line): not a plain OK
@@ -697,7 +808,11 @@ public final class RecorderService implements Disposable {
         }
         if (!failed) {
             String task = Steps.backgroundTaskId(name.tool(), input, event.toolResponse());
-            if (task != null) backgroundTasks.add(task);
+            if (task != null) {
+                String command = input == null ? "" : String.valueOf(input.getOrDefault("command", ""));
+                String what = input == null ? "" : String.valueOf(input.getOrDefault("description", ""));
+                backgroundTasks.put(task, new Background(name.tool(), begin, command, what, Steps.portNamed(what, command)));
+            }
         }
         if (kind == StepKind.LAUNCH && failed) {
             lastFailedLaunch = new FailedLaunch(title, at, event.error());
@@ -740,10 +855,14 @@ public final class RecorderService implements Disposable {
         if (openId == null) return;
         closePending(at, "No reply before the agent finished its turn; the outcome is unknown.");
         agentFinished = true;
-        boolean interim = !backgroundTasks.isEmpty();
+        // REC-207: only a background task the agent waits for (a Monitor, a subagent) makes this an update; shell
+        // commands left running (a server it started) do not: this is its answer, saying what still runs
+        boolean interim = backgroundTasks.values().stream().anyMatch(b -> !b.shell());
+        int left = interim ? 0 : backgroundTasks.size();
         if (lastMessage != null && !lastMessage.isBlank()) {
             replies.add(new String[]{answering, lastMessage});
-            message(true, lastMessage, interim ? Steps.MESSAGE_INTERIM : Steps.MESSAGE_ANSWER, StepStatus.INFO, at);
+            message(true, lastMessage, interim ? Steps.MESSAGE_INTERIM : left > 0 ? Steps.answerLeftRunning(left) : Steps.MESSAGE_ANSWER,
+                    StepStatus.INFO, at);
         }
         agentConclusion = RecordingLimits.conclusion(Steps.conclusion(replies));
         answered(at, interim);
@@ -756,8 +875,8 @@ public final class RecorderService implements Disposable {
      */
     private void backgroundEnded(@Nullable String taskId) {
         if (taskId == null || backgroundTasks.isEmpty()) return;
-        if (!taskId.isEmpty() && backgroundTasks.remove(taskId)) return;
-        Iterator<String> oldest = backgroundTasks.iterator();
+        if (!taskId.isEmpty() && backgroundTasks.remove(taskId) != null) return;
+        Iterator<String> oldest = backgroundTasks.keySet().iterator();
         oldest.next();
         oldest.remove();
     }
@@ -825,15 +944,35 @@ public final class RecorderService implements Disposable {
      * debugging time does not end there ("When the agent (Claude) answered: ..." marks that).
      */
     private void answered(Instant at, boolean interim) {
+        flushLoose();
         if (!debugged) return;
         hintIfNoDebuggerCalls(at);
         List<String> lines = new ArrayList<>();
         if (activeSessions > 0 && programName != null) lines.add("The debug session is still on in IntelliJ IDEA: " + programName + ".");
         lines.add("The recording follows the answers of the " + Steps.AGENT + "; what IntelliJ does after this one is recorded only if you reply to it.");
         if (interim) lines.add(0, "The " + Steps.AGENT + " ended its turn while its own background task was still running"
-                + " (" + String.join(", ", backgroundTasks) + "); this is an update, not its answer.");
+                + " (" + String.join(", ", backgroundTasks.keySet()) + "); this is an update, not its answer.");
+        // REC-207: shell commands the agent started in the background and left running at its answer
+        List<Map<String, Object>> leftRunning = new ArrayList<>();
+        if (!interim) for (Map.Entry<String, Background> e : backgroundTasks.entrySet()) {
+            Background b = e.getValue();
+            if (!b.shell()) continue;
+            lines.add(leftRunning.size(), "Left running by the " + Steps.AGENT + ": " + (b.command().length() > 200 ? b.command().substring(0, 199) + "\u2026" : b.command())
+                    + (b.what().isBlank() ? "" : " (\u201c" + b.what() + "\u201d)") + "; started in the background, still running at its answer"
+                    + (b.port() == null ? "." : "; it keeps port " + b.port() + " busy until it is stopped."));
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", e.getKey());
+            m.put("t", b.begin().toEpochMilli());
+            m.put("cmd", b.command());
+            m.put("what", b.what());
+            if (b.port() != null) m.put("port", b.port());
+            leftRunning.add(m);
+        }
+        List<String> details = new ArrayList<>(Steps.observedDetails(lines));
+        if (!leftRunning.isEmpty()) details.add(Steps.LEFT_RUNNING + ": " + Steps.json(leftRunning));
         step(StepKind.OTHER, "When the " + Steps.AGENT + (interim ? " paused for its background task: " : " answered: ")
-                + programStatus(), StepStatus.INFO, Steps.observedDetails(lines), at, at);
+                + programStatus() + (leftRunning.isEmpty() ? "" : " \u00b7 " + Steps.leftRunningWords(leftRunning.size())),
+                StepStatus.INFO, details, at, at);
         answerAnalysis = CauseSource.analysis(project, agentConclusion);
         writeReport(ReportEvent.Outcome.FINISHED, agentConclusion, at);
     }
@@ -935,12 +1074,17 @@ public final class RecorderService implements Disposable {
         lastBreakpointTitle = null;
         pending.clear();
         observedDuring.clear();
+        logpoints.clear();
+        cancelLogpointProgress();
+        logpointMethods.clear();
         lastFailedLaunch = null;
         forReport.clear();
         lastEvent = at;
         announce();
         LiveView.getInstance(project).openOnStart();
         List<Steps.BreakpointAtStart> breakpoints = currentBreakpoints();
+        placesAtStart.clear();
+        for (Steps.BreakpointAtStart b : breakpoints) if (b.line()) placesAtStart.add(b.description().split(" ", 2)[0]);
         step(StepKind.BREAKPOINT, Steps.breakpointsAtStartTitle(breakpoints), StepStatus.INFO,
                 Steps.observedDetails(Steps.breakpointsAtStartLines(breakpoints)), at, at);
         // A program already being debugged (left on after an earlier answer, or started by you): its state now.
@@ -998,6 +1142,7 @@ public final class RecorderService implements Disposable {
      */
     private void close(Instant at, String why, List<String> said, String source) {
         if (openId == null) return;
+        flushLoose();
         closePending(at, "No reply: the investigation ended.");
         apply(launches.closeShown(at));
         boolean answered = !replies.isEmpty();
@@ -1040,6 +1185,8 @@ public final class RecorderService implements Disposable {
     }
 
     private void forget() {
+        logpoints.clear();
+        cancelLogpointProgress();
         openId = null;
         openStartedAt = null;
         openSession = null;
@@ -1066,11 +1213,15 @@ public final class RecorderService implements Disposable {
 
     /** Closes the calls started before {@code startedBefore} as "outcome unknown" (never as failed: AR-01). */
     private void closePending(Instant startedBefore, Instant at, String why) {
-        for (Iterator<Pending> it = pending.values().iterator(); it.hasNext(); ) {
-            Pending call = it.next();
+        for (Iterator<Map.Entry<String, Pending>> it = pending.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<String, Pending> entry = it.next();
+            Pending call = entry.getValue();
             if (call.start().isAfter(startedBefore)) continue;
             it.remove();
-            emit(new ReportEvent.StepRecorded(openId, at, call.kind(), StepStatus.INFO, call.title(), List.of(why),
+            List<String> details = new ArrayList<>(List.of(why));
+            LogpointHits.Batch hits = logpoints.takeCall(entry.getKey());   // REC-209: kept with the call
+            if (hits != null) LogpointHits.addTo(details, hits);
+            emit(new ReportEvent.StepRecorded(openId, at, call.kind(), StepStatus.INFO, call.title(), details,
                     List.of(), -1));
         }
     }
@@ -1211,6 +1362,8 @@ public final class RecorderService implements Disposable {
             jvmSessions.clear();
             jvmLooking.clear();
             observedDuring.clear();
+            logpoints.clear();
+            cancelLogpointProgress();
             lastFailedLaunch = null;
             activeSessions = 0;
             programState = null;

@@ -4,11 +4,28 @@
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-10
+
 ### Added
 
 - Live View Performance (the tool window's ⋮ menu, shown as a notification): how often the live view redrew itself
   during this recording and in the last minute, how long that took and how busy that kept the page. While a recording runs, the same numbers go
   to IntelliJ's log once a minute (`live view:` in idea.log), so a slow machine can be checked without any tool.
+- Logpoint hits: every time a logpoint prints something, the recorder takes it from IntelliJ itself and keeps it with
+  the step that was running (for example the agent's request), under "Logpoint output" with a "logpoint lines" tag.
+  The Runtime sequence shows the hits next to the pauses, in the order they happened: a dashed LOGGED box per
+  logpoint (hits in a row at the same line as one box with their count), what it printed with the parts that differ
+  between hits marked, the time between boxes, and a note where a logpoint was not hit again. Hits while no agent step
+  runs get a "Program" step of their own. A logpoint in a loop keeps its first 200 hits and counts the rest. Before,
+  the output was recorded only if it came back in the agent's own debugger call, and a run with logpoints only showed
+  "No pause yet".
+- While a call runs, the live view already shows the logpoint lines it printed so far, updated at most every
+  2 seconds.
+- A command the agent started in the background and left running at its answer (for example a server started with
+  `mvnw spring-boot:run` to check a fix) is shown: a note at the top of the Conclusion with the command, when it
+  started and the port it keeps busy, a line in the Overview, and a "still running" tag on its Timeline step. The
+  answer is now called an answer ("1 background command still running"), not an update; an answer while a Monitor
+  still runs stays an update.
 
 ### Changed
 
@@ -19,6 +36,10 @@
   ticks every second), builds only the tab you see in Tabs, keeps its highlights still instead of blinking and pulsing, and stands
   still while it is not showing. On a 2-core machine it took a third of the machine during a run and slowed the whole
   system. Each part can be switched off in the Registry (`agent.debug.recorder.perf.*`). Reports are unchanged.
+- A call that sets several breakpoints at once (IntelliJ 2026.3) is shown as "Set 3 logpoints" with the logpoint tag
+  when they don't pause, and "Remove logpoints" when it removes only logpoints; before, they were all called breakpoints.
+- IntelliJ's console output tool is shown as "Read the program's console output" instead of its tool name and
+  arguments.
 
 ## [0.5.1] - 2026-12-09
 
@@ -425,7 +446,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.8...v0.5.0
 [0.4.8]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.7...v0.4.8

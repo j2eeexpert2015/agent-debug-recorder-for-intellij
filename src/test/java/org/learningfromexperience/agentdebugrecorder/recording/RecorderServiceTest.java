@@ -842,6 +842,51 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         step(current(), "When the agent (Claude) answered: ");
     }
 
+    /**
+     * R-33 (REC-207, Ayan 9 Dec 20:46-20:56, run of 9 Dec 19:47): a server the agent started in the background and did
+     * not stop does not make its answer an update: it is the answer, saying what still runs, with the command, its
+     * description and the port it names for the report.
+     */
+    public void testAnswerWithACommandLeftRunning() throws Exception {
+        agentStartsDebugging("ShopFlowApplication");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_use_id\":\"b1\","
+                + "\"tool_input\":{\"command\":\"./mvnw -pl shopflow spring-boot:run\",\"run_in_background\":true,"
+                + "\"description\":\"Start ShopFlow normally on port 8081\"},\"tool_response\":{\"backgroundTaskId\":\"bg7\"}}");
+        stop("Root cause: PriceKey ignores the region.");
+        recorder.awaitRecorded();
+
+        assertTrue(step(current(), "Agent (Claude): Root cause").details()
+                .contains("Message: from agent (Claude), answer, waiting for you; 1 background command still running"));
+        ActivityStore.Step answered = step(current(), "When the agent (Claude) answered: ");
+        assertTrue(answered.title(), answered.title().endsWith(" \u00b7 1 background command still running"));
+        assertTrue(answered.details().toString(), answered.details().get(0).startsWith(
+                "Left running by the agent (Claude): ./mvnw -pl shopflow spring-boot:run (\u201cStart ShopFlow normally on port 8081\u201d)"));
+        String field = answered.details().stream().filter(l -> l.startsWith(Steps.LEFT_RUNNING + ": ")).findFirst().orElseThrow();
+        assertTrue(field, field.contains("\"id\":\"bg7\"") && field.contains("\"port\":\"8081\"") && field.contains("\"cmd\":\"./mvnw -pl shopflow spring-boot:run\""));
+    }
+
+    /**
+     * R-34 (REC-209 item 4): while a call runs, the live view gets its logpoint lines so far, at most once per 2
+     * seconds; the recorded step at the call's end has them all.
+     */
+    public void testLogpointLinesWhileACallRuns() throws Exception {
+        agentStartsDebugging("ShopFlowApplication");
+        hook("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_use_id\":\"c1\","
+                + "\"tool_input\":{\"command\":\"curl -s http://localhost:8080/api/products?region=east\"}}");
+        for (int i = 0; i < 50; i++) recorder.logpointHit("PricingService.java:34", null, 34, "PRICE COMPUTED P" + i);
+        recorder.awaitRecorded();
+        String title = "Shell: curl -s http://localhost:8080/api/products?region=east";
+        assertFalse("nothing before 2 seconds", step(current(), title).details().stream().anyMatch(l -> l.startsWith(LogpointHits.HEADING)));
+        Thread.sleep(2600);
+        recorder.awaitRecorded();
+        assertTrue(step(current(), title).details().toString(),
+                step(current(), title).details().contains(LogpointHits.HEADING + " (50):"));
+        hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_use_id\":\"c1\","
+                + "\"tool_input\":{\"command\":\"curl -s http://localhost:8080/api/products?region=east\"},\"tool_response\":{\"stdout\":\"[]\"}}");
+        recorder.awaitRecorded();
+        assertTrue(step(current(), title).details().contains(LogpointHits.HEADING + " (50):"));
+    }
+
     /** R-32 (REC-134): a call that waited for your permission says how long, from Claude Code's own run time of the call. */
     public void testPermissionWaitInsideACall() throws Exception {
         agentStartsDebugging("ShopFlowApplication");

@@ -452,6 +452,19 @@ class StepsTest {
     }
 
     @Test
+    @DisplayName("U-100 (REC-207, REC-211): a command left running at the answer: the message kind, its words and the port its description or command names; the console output tool's title")
+    void leftRunningAndConsoleOutput() {
+        assertEquals("answer, waiting for you; 1 background command still running", Steps.answerLeftRunning(1));
+        assertEquals("2 background commands still running", Steps.leftRunningWords(2));
+        assertEquals("8081", Steps.portNamed("Start ShopFlow normally on port 8081", "./mvnw spring-boot:run"));
+        assertEquals("9090", Steps.portNamed("", "java -jar app.jar --server.port=9090"));
+        assertEquals("3000", Steps.portNamed(null, "npx serve --port 3000"));
+        assertNull(Steps.portNamed("Start ShopFlow", "./mvnw -pl shopflow spring-boot:run"), "none named: nothing guessed");
+        assertEquals("Read the program's console output", Steps.toolTitle(ToolName.of("mcp__idea__xdebug_get_process_output"),
+                Map.of("sessionId", "s1")));
+    }
+
+    @Test
     @DisplayName("U-75 (REC-132): background tasks: the ID a call leaves running, and the notification that ends it")
     void backgroundTasks() {
         assertEquals("bfecjdr27", Steps.backgroundTaskId("Monitor", Map.of("command", "until grep -q x log; do sleep 2; done"),
