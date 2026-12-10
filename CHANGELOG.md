@@ -17,6 +17,13 @@
   runs get a "Program" step of their own. A logpoint in a loop keeps its first 200 hits and counts the rest. Before,
   the output was recorded only if it came back in the agent's own debugger call, and a run with logpoints only showed
   "No pause yet".
+- While a call runs, the live view already shows the logpoint lines it printed so far, updated at most every
+  2 seconds.
+- A command the agent started in the background and left running at its answer (for example a server started with
+  `mvnw spring-boot:run` to check a fix) is shown: a note at the top of the Conclusion with the command, when it
+  started and the port it keeps busy, a line in the Overview, and a "still running" tag on its Timeline step. The
+  answer is now called an answer ("1 background command still running"), not an update; an answer while a Monitor
+  still runs stays an update.
 
 ### Changed
 
@@ -29,6 +36,8 @@
   system. Each part can be switched off in the Registry (`agent.debug.recorder.perf.*`). Reports are unchanged.
 - A call that sets several breakpoints at once (IntelliJ 2026.3) is shown as "Set 3 logpoints" with the logpoint tag
   when they don't pause, and "Remove logpoints" when it removes only logpoints; before, they were all called breakpoints.
+- IntelliJ's console output tool is shown as "Read the program's console output" instead of its tool name and
+  arguments.
 
 ## [0.5.1] - 2026-12-09
 

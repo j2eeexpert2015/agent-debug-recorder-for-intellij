@@ -18,11 +18,12 @@ class LogpointHitsTest {
     }
 
     @Test
-    @DisplayName("U-98 (REC-209): a logpoint hit is kept with the agent's call running at the time, or apart when none runs; the first 200 hits of each logpoint in a recording are kept, the rest counted; a new recording counts from zero")
+    @DisplayName("U-98 (REC-209): a logpoint hit is kept with the agent's call running at the time, or apart when none runs; the first 200 hits of each logpoint in a recording are kept, the rest counted; a new recording counts from zero; the hits so far can be read while the call runs")
     void keepsAndCounts() {
         LogpointHits hits = new LogpointHits();
         hits.add("call-1", hit(1, "PricingService.java:34", "a"));
         hits.add(null, hit(2, "PriceKey.java:31", "b"));
+        assertEquals(1, hits.peekCall("call-1").hits().size(), "seen while the call runs (live view), kept");
         LogpointHits.Batch call = hits.takeCall("call-1");
         assertNotNull(call);
         assertEquals(1, call.hits().size());

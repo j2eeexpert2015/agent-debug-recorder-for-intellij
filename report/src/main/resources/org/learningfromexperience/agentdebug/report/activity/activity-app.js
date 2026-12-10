@@ -748,7 +748,7 @@ function ovHTML0(st){var v=cvState(st);if(!v)return '';var A=esc(agT()),run=v.ru
   if(ovFolded){var mk={ok:'&#10003;',cur:'&#9679;',todo:'&#9675;',warn:'!',bad:'&#10007;'},marks=[];stages.replace(/class="cvstg (\w+)"/g,function(_,c){marks.push('<span class="ovm '+c+'">'+(mk[c]||'&#9675;')+'</span>');return _;});
     var where=!v.CE.length?(st.fin?'No code changed':'No code changed yet'):!st.fin&&v.cur==='validate'?'Validating\u2026':esc(resWords(r));
     return head+'<span class="p1sum ovsum">'+marks.join(' ')+' &#183; '+where+'</span></div>';}
-  return head+'</div><div class="cvbody">'+ovTop(st)+box+stages+'</div>';}
+  return head+'</div><div class="cvbody">'+ovTop(st)+box+lrBar(st)+stages+'</div>';}
 // REC-189 (Ayan, 8 Dec 23:10-23:31): the agent's and the run's details at the top of the Overview, kept apart: Agent (as
 // the agent reported it) and Run (observed), then the notes that explain what follows (REC-188 router mode with refused
 // calls, REC-190 breakpoints already set), then the tokens and cost tiles (REC-191 label; only with Show Tokens and Cost)
@@ -1221,7 +1221,7 @@ function card(st){
     var r=S[end];if(r&&r.kind==='STEP'&&r.start<=st.T){h+='<div class="conn">'+(st.done(r)?(r.status==='FAILED'?'&#9888; <b>Resume refused</b>':'&#9654; <b>Resumed</b>'):'<span class="spin"></span><b>Resuming</b>')+(r.args.purpose?' &#183; '+esc(r.args.purpose)+' <span class="tag agent">AGENT</span>':'')+'</div>';
       if(i===stops.length-1&&st.done(r)&&!st.fin){h+='<div class="conn live" id="after"><span class="spin"></span><b>Program running</b> &#183; the agent has not asked to wait for another pause &#183; '+dur(st.T-r.end)+'</div>';curKey='after';}}
   });
-  if(st.fin){curKey='fin';var a=an(),oc=D.outcome,fin='';
+  if(st.fin){curKey='fin';var a=an(),oc=D.outcome,fin=isIJ()?lrNote(st):'';
     anchors.push({g:'end',t:endAt(st,anchors)});h+='<div class="conn gend">&#9632; '+(oc&&oc!=='FINISHED'?(recStopped()?'Recording stopped':'Investigation ended'):isIJ()?'The agent finished its turn':'Program ended &#183; cleaned up')+GMARK('end')+'</div>'+GSLOT('end');
     var tv=a.trackedValue,seenAt=[],fvH=isIJ()&&D.conclusion?fixVerify(D.conclusion,st):null;
     if(tv&&tv.name){var key=String(tv.name).split('.').pop();st.pauses.forEach(function(p,pi){(p.vars||[]).forEach(function(v){if(v[0]===tv.name||v[0]===key)seenAt.push([pi,v[0],v[2]]);});});}
@@ -1252,7 +1252,7 @@ function card(st){
   else if(isIJ()){var ans=null;st.seen.forEach(function(s){var m=msgOf(s);if(m&&m.claude&&/answer/.test(m.kind)&&st.done(s))ans=s;});
     if(ans){var atxt=(ans.reader||[]).join('\n'),   // the whole answer (its lines are reader lines since v0.3-36)
       fvL=fixVerify(atxt,st),
-      afin='<div class="sub">Answer of the '+agT()+' at '+clk(ans.start)+'. The investigation is still open: a reply to the '+agT()+' in the same conversation continues it.</div>'
+      afin='<div class="sub">Answer of the '+agT()+' at '+clk(ans.start)+'. The investigation is still open: a reply to the '+agT()+' in the same conversation continues it.</div>'+lrNote(st)
         +(fvL?fvL+'<details class="more" data-k="md"><summary>The agent\'s full answer</summary><div class="md">'+md(atxt)+'</div></details>':'<div class="md">'+md(atxt)+'</div>'+edBlock(st));
       det.fin={t:'Conclusion <span class="tag agent">AGENT</span>',h:afin};
       finCard='<div class="card fin'+(finOpen?'':' shut')+'" id="fin"><h2 class="fh" onclick="finOpen=!finOpen;draw(window.__T);return false;" title="Click to '+(finOpen?'fold':'open')+'"><span class="fold">&#9662;</span>&#10003; Conclusion <span class="tag agent">AGENT</span><span class="at">'+clk(ans.start)+'</span></h2>'+(finOpen?afin:'<div class="sub">'+esc(atxt.split('\n')[0])+'</div>')+'</div>';}}
@@ -1387,13 +1387,38 @@ function tlTitle(s,ak){var t=esc(dtitle(s));if(!(isIJ()&&M&&M.live))return t;
   if(ak==='bp'||ak==='lp'||ak==='bpx')return t.replace(FV_REF,function(m,pre,f,n){var b=f.split('/').pop();
     return pre+'<a href="#" class="srcl" title="Open in the editor" onclick="return tlOpen(event,\''+esc(b).replace(/'/g,'')+'\',\''+n+'\')">'+esc(f)+':'+n+'</a>';});
   return t;}
+// REC-207 (Ayan, 9 Dec 20:46-20:56, mockup left-running.html): shell commands the agent started in the background and
+// left running at its latest answer (a server holding its port), from that answer's LeftRunning field. Each has its
+// command, the agent's description, the port it names, its start and the step that started it (same background task
+// ID). Empty when the latest answer has none. Worked out once per drawing (st._lr).
+function leftRunning(st){if(st._lr)return st._lr;var L=st.seen,ans=null,out=[];
+  for(var k=L.length-1;k>=0;k--)if(/^When the .* answered: /.test(L[k].title||'')){ans=L[k];break;}
+  var j=ans&&ans.args&&ans.args.LeftRunning;
+  if(j){var list=[];try{list=JSON.parse(j)||[];}catch(x){}
+    list.forEach(function(b){var id=String(b.id||''),t=(+b.t||0)-T0,src=L.filter(function(x){return x!==ans&&id&&fvArg(x,'backgroundTaskId').trim()===id;})[0]
+        ||L.filter(function(x){return x!==ans&&Math.abs(x.start-t)<1500&&/^\s+run_in_background: true/m.test((x.reader||[]).join('\n'));})[0];
+      out.push({cmd:String(b.cmd||''),what:String(b.what||''),port:b.port?String(b.port):'',t:t,n:src?src.n:0});});}
+  return st._lr=out;}
+function lrCount(n){return n+' background command'+(n===1?'':'s');}
+function lrLink(r){return r.n?' <a href="#" onclick="return fvGo('+r.n+')">Timeline &#8250;</a>':'';}
+// The note at the top of the Conclusion: what was left running, when it started, and the port it keeps busy
+function lrNote(st){return leftRunning(st).map(function(r){return '<div class="fvnote lr">&#9888; <b>Left running by the '+esc(agT())+':</b> <code>'+esc(r.cmd)+'</code>'
+    +(r.what?' &#183; \u201c'+esc(r.what)+'\u201d':'')+'<div class="lrs">Started in the background at '+clk(r.t)+(r.n?' (step '+r.n+')':'')+' and still running at its answer.'
+    +(r.port?' It keeps port '+esc(r.port)+' busy until you stop it.':'')+lrLink(r)+'</div></div>';}).join('');}
+// The Overview's line under the result
+function lrBar(st){var lr=leftRunning(st);if(!lr.length)return '';var r=lr[0];
+  return '<div class="cvres r11 lr" style="--rc:'+CV_COL.warn+'"><span class="r11m">&#9888;</span> <b>Left running: '+lrCount(lr.length)+'</b><span class="r11s"> &#183; <code>'+esc(r.cmd)+'</code>'
+    +(r.port?' &#183; port '+esc(r.port):'')+(lr.length>1?' &#183; and '+(lr.length-1)+' more':'')+' &#183;'+lrLink(r)+'</span></div>';}
+// The Timeline step that started one: a STILL RUNNING tag and a line under it
+function lrOf(st,s){return leftRunning(st).filter(function(r){return r.n===s.n;})[0]||null;}
 function callRow(st,s,k,L,cur,live){
     var mg=msgOf(s);if(mg)return tlfActive()?'':msgRow(st,s,k,L,cur,live,mg);
     var chk=tlChecks(st);if(chk.fold[s.n])return '';   // shown under its pause
     if(tlfActive()&&!tlfMatch(st,s))return '';   // REC-198: the Timeline's filter
     var ak=akind(s),rq=tlReq(st,s,ak),pc=chk.by[s.n],pe=isIJ()&&s.kind==='STOP'&&/^Paused/.test(s.title||'')?pauseEnd(st,st.seen,s):null;
-    var rd=chk.rd[s.n]||[],vs=isIJ()&&s.kind==='STOP'&&s.cls?tlVars(s):[],lo=isIJ()?tlLogOut(s):null;
-    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+preTag(s)+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')
+    var rd=chk.rd[s.n]||[],vs=isIJ()&&s.kind==='STOP'&&s.cls?tlVars(s):[],lo=isIJ()?tlLogOut(s):null,lr=isIJ()?lrOf(st,s):null;
+    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+preTag(s)+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')+(lr?' <span class="lrchip">STILL RUNNING</span>':'')
+      +(lr?'<div class="lrl">'+(lr.what?esc(lr.what)+' &#183; ':'')+'started in the background, not stopped by the '+esc(agT())+'</div>':'')
       +(pc?' <span class="rqn">&#183; '+[].concat.apply([],pc).length+' value'+([].concat.apply([],pc).length>1?'s':'')+' checked</span>':'')
       +(rd.length?' <span class="rqn">&#183; '+rd.length+(pc?' other':'')+' read'+(rd.length>1?'s':'')+'</span>':'')
       +(lo?(ak==='lp'?' <span class="rqn">&#183; '+lo.n+' logpoint line'+(lo.n===1?'':'s')+'</span>':' <span class="akl ak-lp lpl">&#9675; '+lo.n+' logpoint line'+(lo.n===1?'':'s')+'</span>')+tlLogOutBox(lo):'')
@@ -1424,7 +1449,7 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){try
 window.addEventListener('resize',function(){try{msgFit();}catch(x){}});
 function msgRow(st,s,k,L,cur,live,mg){var glow=(live||RPL.on)&&k===L.length-1&&!st.fin&&(RPL.on||st.idle<GLOW_MS),text=(s.reader||[]).join('\n'),
   long=msgLong(text),open=!!msgAll[s.n];
-  var tag=mg.claude?esc(AgT())+' &#8594; you':'You &#8594; '+esc(agT()),sub=mg.claude?(mg.permission?'needs your permission':mg.interim?'update, its background task still runs':mg.failed?'turn failed':'your turn'):(mg.prompt?'prompt':'reply');
+  var tag=mg.claude?esc(AgT())+' &#8594; you':'You &#8594; '+esc(agT()),lrm=/; (\d+ background commands? still running)$/.exec(mg.kind),sub=mg.claude?(mg.permission?'needs your permission':mg.interim?'update, its background task still runs':mg.failed?'turn failed':lrm?'its answer &#183; '+lrm[1]:'your turn'):(mg.prompt?'prompt':'reply');
   return '<tr class="cv '+(mg.claude?'c':'y')+(glow?' glow':'')+(k===cur?' cur':'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td>'
     +'<td><div class="cvh">'+tag+'<span class="wt">&#183; '+sub+'</span>'+(glow?'<span class="gdot"></span><span class="wt">'+(mg.claude?(mg.interim?'waiting for its background task':'waiting for you'):'just received')+'</span>':'')+'</div><div class="msg'+(long&&!open?' clip':'')+'"><div class="mt'+(mg.claude?' md':'')+'">'+(mg.claude?md(text):esc(text))+'</div></div>'
     +(long?'<button class="mm" onclick="event.stopPropagation();return msgToggle('+s.n+')">'+(open?'show less &#9652;':'show all &#9662;')+'</button>':'')+'</td>'

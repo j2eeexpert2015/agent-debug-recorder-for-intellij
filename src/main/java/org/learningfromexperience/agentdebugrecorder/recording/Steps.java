@@ -362,11 +362,45 @@ public final class Steps {
     public static final String MESSAGE_ANSWER = "answer, waiting for you";
     public static final String MESSAGE_PERMISSION = "asks for your permission";
     /**
-     * REC-132: the agent ended its turn while a background task of its own (a Monitor, a shell command left running)
-     * was still going: an update, not its answer. The debugging time does not end here and the time after it is not
+     * REC-132: the agent ended its turn while a background task it waits for (a Monitor, a subagent) was still going:
+     * an update, not its answer (a shell command left running does not count since REC-207: see answerLeftRunning). The debugging time does not end here and the time after it is not
      * "Waiting for you".
      */
     public static final String MESSAGE_INTERIM = "update, its background task is still running";
+
+    /**
+     * REC-207: the agent's answer while a shell command it started in the background ({@code run_in_background}) still
+     * runs, a server it started and did not stop: its answer, not an update (only a Monitor or another background task
+     * the agent waits for makes it an update). "answer, waiting for you; 1 background command still running".
+     */
+    public static @NotNull String answerLeftRunning(int commands) {
+        return MESSAGE_ANSWER + "; " + leftRunningWords(commands);
+    }
+
+    /** REC-207: "1 background command still running", "2 background commands still running". */
+    public static @NotNull String leftRunningWords(int commands) {
+        return commands + " background command" + (commands == 1 ? "" : "s") + " still running";
+    }
+
+    /** REC-207: technical field of the answered step with the commands left running, as JSON for the report. */
+    public static final String LEFT_RUNNING = "LeftRunning";
+
+    private static final Pattern PORT = Pattern.compile(
+            "(?i)\\bport\\s*[=:]?\\s*(\\d{2,5})\\b|server\\.port=(\\d{2,5})\\b|--port[= ](\\d{2,5})\\b");
+
+    /**
+     * REC-207: the port a background command says it uses, from its description or command ("on port 8081",
+     * {@code --server.port=8081}, {@code --port 3000}); null when neither names one. Only what the agent wrote, nothing
+     * guessed from the program.
+     */
+    public static @Nullable String portNamed(@Nullable String description, @Nullable String command) {
+        for (String text : new String[] {description, command}) {
+            if (text == null) continue;
+            Matcher m = PORT.matcher(text);
+            if (m.find()) for (int g = 1; g <= m.groupCount(); g++) if (m.group(g) != null) return m.group(g);
+        }
+        return null;
+    }
     /** REC-134: the title of the agent's permission request, so it reads as a wait for you, not as the agent's words. */
     public static final String PERMISSION_TITLE = "Waiting for your permission";
     /** REC-134: technical line with the measured wait for your permission inside a tool call, in milliseconds. */
@@ -650,6 +684,8 @@ public final class Steps {
             }
             case "xdebug_get_stack" -> "Read the call stack";
             case "xdebug_get_threads" -> "List threads";
+            // REC-211 (Ayan, 10 Dec): the program's console output (System.out, logpoint lines) as IntelliJ's Console shows it
+            case "xdebug_get_process_output" -> "Read the program's console output";
             case "xdebug_get_value_by_path" -> "Read " + cut(valuePath(input.get("path")), 60);
             case "xdebug_run_to_line" -> "Run to " + (where == null ? "a line" : where);
             case "xdebug_set_variable" -> {

@@ -1954,6 +1954,42 @@ class ActivityBrowserTest {
     }
 
     @Test
+    @DisplayName("BR-50 (REC-207): a command the agent started in the background and left running at its answer: a note at the top of the Conclusion with its command, description, start, step and port; a line in the Overview; a STILL RUNNING tag and a line on its Timeline step; its answer says so")
+    void leftRunning() {
+        String lr = "[{\"id\":\"bg7\",\"t\":" + java.time.Instant.parse("2026-11-30T17:25:20Z").toEpochMilli()
+                + ",\"cmd\":\"./mvnw -pl shopflow spring-boot:run\",\"what\":\"Start ShopFlow normally on port 8081\",\"port\":\"8081\"}]";
+        List<ActivityStore.Step> extra = List.of(
+                new ActivityStore.Step("OTHER", "Shell: ./mvnw -pl shopflow spring-boot:run", "OK", List.of("Arguments:",
+                        "  command: ./mvnw -pl shopflow spring-boot:run", "  run_in_background: true", "  description: Start ShopFlow normally on port 8081",
+                        "Result:", "  stdout: ", "  backgroundTaskId: bg7", ReportFormat.TECHNICAL_DETAILS, "Tool: Bash"), 300, "2026-11-30T17:25:20Z", "2026-11-30T17:25:20Z"),
+                new ActivityStore.Step("OTHER", "Agent (Claude): Root cause: PriceKey ignores the region.", "INFO", List.of("Root cause: PriceKey ignores the region.",
+                        ReportFormat.TECHNICAL_DETAILS, "Message: from agent (Claude), answer, waiting for you; 1 background command still running",
+                        "Source: agent hook, sent by the agent (Claude)"), 0, "2026-11-30T17:25:30Z", "2026-11-30T17:25:30Z"),
+                new ActivityStore.Step("OTHER", "When the agent (Claude) answered: program ended \u00b7 1 background command still running", "INFO",
+                        List.of("Left running by the agent (Claude): ./mvnw -pl shopflow spring-boot:run", ReportFormat.TECHNICAL_DETAILS,
+                                "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder", "LeftRunning: " + lr), 0, "2026-11-30T17:25:30Z", "2026-11-30T17:25:30Z"));
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, answered("RECORDED", extra, FIX_ANSWER, null));
+        try {
+            String note = (String) page.evaluate("() => document.querySelector('.fvnote.lr').innerText.replace(/\\s+/g, ' ')");
+            assertTrue(note.startsWith("\u26A0 Left running by the agent (Claude): ./mvnw -pl shopflow spring-boot:run \u00b7 \u201cStart ShopFlow normally on port 8081\u201d"), note);
+            assertTrue(note.contains("and still running at its answer. It keeps port 8081 busy until you stop it. Timeline \u203a")
+                    && note.matches(".*\\(step \\d+\\).*"), note);
+            page.click(tab("Overview"));
+            String bar = (String) page.evaluate("() => document.querySelector('.cvres.lr').innerText.replace(/\\s+/g, ' ')");
+            assertTrue(bar.contains("Left running: 1 background command") && bar.contains("./mvnw -pl shopflow spring-boot:run") && bar.contains("port 8081"), bar);
+            page.click(tab("Timeline"));
+            String row = (String) page.evaluate("() => document.querySelector('.lrchip').closest('tr').innerText.replace(/\\s+/g, ' ')");
+            assertTrue(row.contains("STILL RUNNING") && row.contains("Start ShopFlow normally on port 8081 \u00b7 started in the background, not stopped by the agent (Claude)"), row);
+            String text = (String) page.evaluate("() => document.getElementById('tcb').innerText");
+            assertTrue(text.contains("its answer \u00b7 1 background command still running"), "the answer says so");
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
     @DisplayName("BR-47 (PERF-2): live, a part that did not change is not written again; in Tabs only the tab shown is built, the next one when opened; nothing moves while live; hidden, the page stops its clock; each part can be switched off")
     void liveCostSavers() {
         for (boolean on : new boolean[]{true, false}) {

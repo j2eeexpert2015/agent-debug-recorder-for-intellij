@@ -92,6 +92,12 @@ public final class LogpointHits {
         return b == null || b.isEmpty() ? null : b;
     }
 
+    /** The call's batch so far, kept (for the live view while the call runs); null when none yet. */
+    public @Nullable Batch peekCall(@NotNull String call) {
+        Batch b = byCall.get(call);
+        return b == null || b.isEmpty() ? null : b;
+    }
+
     /** The hits with no call running, removed; null when there are none. */
     public @Nullable Batch takeLoose() {
         if (loose.isEmpty()) return null;
