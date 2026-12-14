@@ -12,7 +12,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // Browser tests (tag "browser"): the live view page and the report in headless Chromium, the engine JCEF is built
     // on. installChromium downloads Chromium once into the Playwright cache (docs/testing/testing.md).
-    testImplementation("com.microsoft.playwright:playwright:1.65.1")
+    testImplementation("com.microsoft.playwright:playwright:1.65.2")
 }
 
 tasks.withType<JavaCompile>().configureEach {
