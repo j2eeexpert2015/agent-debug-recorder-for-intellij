@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-17
+
+### Changed
+
+- Overview: tokens and cost are shown as Claude Code's `/usage` shows them, so the two can be read side by side: tiles
+  Model calls, Input, Output, Cache read and Cache write, then `/usage`'s own lines ("claude-haiku-5-5: 1.9k input,
+  19.7k output, 3.2m cache read, 98.6k cache write ($0.1918)" and "33 model calls · 97% of input tokens from cache").
+  This replaces "Input in all", which added input, cache read and cache write and looked far larger than `/usage`'s
+  input. Model calls also counts Claude Code's own small helper calls, so it can be a little higher than `/usage`.
+- Overview: IntelliJ's MCP mode (direct or router) and the router-mode note are no longer shown; the report keeps the
+  mode in its data for diagnosis.
+- A request whose output line ends in curl's status code 000 (nothing answered yet) now says "(no answer)" after it, in
+  the Overview and the Timeline.
+
 ## [0.5.2] - 2026-12-10
 
 ### Added
