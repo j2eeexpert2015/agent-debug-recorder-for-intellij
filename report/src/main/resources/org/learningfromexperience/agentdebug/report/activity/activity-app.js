@@ -379,6 +379,9 @@ function fvWhat(cmd,s){var d=fvArg(s,'description');if(d)return d;var w=fvWords(
   return w?w[0].replace(/^.*[\/\\]/,''):cmd.split(/\s+/)[0];}
 var FV_CUT=/\.\.\. \(\d+ more characters\)\s*$/;
 var FV_REQ=/curl|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|wget|https?:\/\//i,FV_RUN=/(^|[\s;&|(])(\.\/)?(mvnw?|gradlew?|java|npm|npx|yarn|pytest|dotnet)(\.cmd|\.bat)?\b/i;
+// 0.5.4 (Ayan, 17 Dec 2026): curl prints the status code 000 when nothing answered (the program not running yet); a
+// first output line that ends in 000 from a command asking curl for the status code gets "(no answer)" after it
+function noAnswer(cmd,line){return line&&/http_code/.test(cmd||'')&&/(^|[\s:=])000$/.test(line)?line+' (no answer)':line;}
 // One recorded shell step that sends requests or builds/tests: its requests, outcome and first output line; a background
 // request's answer from the agent's later read of its output. Used by Reproduce and by the Timeline rows.
 function fvCmdItem(st,s,cmd){
@@ -389,7 +392,7 @@ function fvCmdItem(st,s,cmd){
     else if(code==='000')out='no response (HTTP 000)';
     else if(code)out='HTTP '+code;
     else out=FV_REQ.test(cmd)?'no HTTP status recorded':'finished';
-    var o=fvOut(s);if(o&&/^HTTP \d{3}$/.test(o))o='';
+    var o=noAnswer(cmd,fvOut(s));if(o&&/^HTTP \d{3}$/.test(o))o='';
     var q=fvReqs(cmd),it={n:s.n,cmd:cmd,what:fvWhat(cmd,s),cut:FV_CUT.test(cmd),out:out,first:o.length>160?o.slice(0,160)+'\u2026':o,reqs:q.reqs,vars:q.vars,loop:q.loop,partial:q.partial,bg:bg};
     if(bg&&s.status!=='FAILED'){var b=fvBgAnswer(st,s);if(b){it.out=b.out;it.first=b.first;it.bgn=b.n;}}
     return it;}
@@ -499,7 +502,7 @@ function cvCheck(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
     if(CV_REQUEST.test(cmd)){var u=cmd.match(/https?:\/\/[^\s'"`()|;&]+/),meth=(cmd.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1];
       if(!meth)meth=/\s(-d|--data|--data-raw|-Body)\b/.test(cmd)?'POST':'GET';
       var so=String(edArg(s,'stdout')||''),hs=so.match(/HTTP\/[\d.]+\s+(\d{3})/),
-        first=so.split('\n').map(function(l){return l.trim();}).filter(function(l){return l;})[0]||'';
+        first=noAnswer(cmd,so.split('\n').map(function(l){return l.trim();}).filter(function(l){return l;})[0]||'');
       var out=s.status!=='OK'?'failed':edArg(s,'backgroundTaskId')?'sent in the background':hs?'HTTP '+hs[1]:first?first.slice(0,60)+(first.length>60?'\u2026':''):'no output';
       return {s:s,k:'req',name:u?meth.toUpperCase()+' '+u[0].replace(/^https?:\/\/(localhost|127\.0\.0\.1)/,''):cmd.slice(0,80),ok:s.status==='OK'?null:false,out:out};}
     return null;}
@@ -624,25 +627,31 @@ function cvStage(key,num,title,sub,mark,lines,v,st,extra){var cls=v.cur===key?'c
   return '<div class="cvstg '+cls+'"><div class="cvrail"><span class="cvm">'+mk+'</span><span class="cvrl"></span></div><div class="cvc"><div class="cvth"><div class="cvt">'+num+' &#183; '+title
     +(sub?'<small>'+sub+'</small>':'')+'</div>'+(stt?'<span class="cvst">'+(cls==='cur'&&!st.fin?'<i></i>':'')+stt+'</span>':'')+'</div>'+((lines=lines.filter(function(l){return l;})).length?'<ul>'+lines.map(function(l){return '<li>'+l+'</li>';}).join('')+'</ul>':'')+(extra||'')+'</div></div>';}
 // REC-162: the agent's model usage, from Claude Code's telemetry (Show Tokens and Cost), when the recording has it
-function cvNum(n){n=+n||0;return n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?Math.round(n/1e3)+'k':n>=1e3?(n/1e3).toFixed(1)+'k':String(n);}
-// Ayan, 7 Dec 18:40-18:45: what drives the cost first: the cost, the calls, the context each call sends (mostly read
-// from the cache), then the agent's own output; the exact split in the tooltip
-function cvUsageLine(u){var all=u.input+u.cacheRead+u.cacheWrite,per=u.calls?all/u.calls:0,pc=all?Math.round(u.cacheRead*100/all):0;
-  return '<span title="'+esc('Input '+all+' tokens in all: '+u.input+' new, '+u.cacheRead+' read from cache, '+u.cacheWrite+' written to cache; output '+u.output)+'">about <b>$'
-    +(+u.costUsd).toFixed(2)+'</b> &#183; '+u.calls+' model call'+(u.calls===1?'':'s')+' &#183; <b>'+cvNum(all)+'</b> input in all (~'+cvNum(per)+' per call, '+pc+'% read from cache) &#183; <b>'+cvNum(u.output)+'</b> output</span>';}
-// REC-170: the numbers as tiles (mockup overview-redesign-live, Ayan 22:14); the line with the exact split stays as the tooltip
-function cvTiles(u,st){var all=u.input+u.cacheRead+u.cacheWrite,per=u.calls?all/u.calls:0,pc=all?Math.round(u.cacheRead*100/all):0,
-    t=function(l,v,sub,cls){return '<div class="cvtile'+(cls?' '+cls:'')+'"><div class="cvtl">'+l+'</div><div class="cvtv">'+v+'</div>'+(sub?'<div class="cvts">'+sub+'</div>':'')+'</div>';};
+// 0.5.4 (Ayan, 17 Dec 2026): the numbers as Claude Code's /usage shows them (same names, order and rounding: 1.9k,
+// 3.2m, cost to 4 decimals), so the recorder and /usage can be read side by side; the old "Input in all" (input, cache
+// read and cache write added up) read as far more than /usage's "input" and confused people
+function cvNum(n){n=+n||0;return n>=1e6?(n/1e6).toFixed(1)+'m':n>=1e3?(n/1e3).toFixed(1)+'k':String(Math.round(n));}
+function cvSplit(u){return cvNum(u.input)+' input, '+cvNum(u.output)+' output, '+cvNum(u.cacheRead)+' cache read, '+cvNum(u.cacheWrite)
+  +' cache write ($'+(+u.costUsd).toFixed(4)+')';}
+function cvPct(u){var all=(+u.input||0)+(+u.cacheRead||0)+(+u.cacheWrite||0);return all?Math.round(u.cacheRead*100/all):0;}
+// Claude Code's /usage counts the requests of the main conversation; its telemetry also reports Claude Code's own small
+// helper calls, so the recorder's count can be a little higher
+var CV_CALLS='Every model call Claude Code reported for this recording, including its own small helper calls; /usage counts the main conversation only, so its number can be a little lower';
+function cvUsageLine(u){return '<span title="'+esc(CV_CALLS)+'">'+u.calls+' model call'+(u.calls===1?'':'s')+' &#183; '+cvSplit(u)+'</span>';}
+// REC-170: the numbers as tiles (mockup overview-redesign-live, Ayan 22:14), then /usage's own lines
+function cvTiles(u,st){var t=function(l,v,sub,cls,tt){return '<div class="cvtile'+(cls?' '+cls:'')+'"'+(tt?' title="'+esc(tt)+'"':'')+'><div class="cvtl">'+l+'</div><div class="cvtv">'+v+'</div>'+(sub?'<div class="cvts">'+sub+'</div>':'')+'</div>';};
   var rf=M&&M.refusedCount?t('Refused calls',String(M.refusedCount),esc(M.refusedCauses||''),'warn'):'';
-  return '<div class="cvtiles" title="'+esc('Input '+all+' tokens in all: '+u.input+' new, '+u.cacheRead+' read from cache, '+u.cacheWrite+' written to cache; output '+u.output)+'">'
-    +t(st.fin?'Estimated cost':'Estimated cost, so far','$'+(+u.costUsd).toFixed(2),'at API prices; on a Claude subscription, this run counts toward your usage limits instead')/* REC-191 */+t('Model calls',String(u.calls))
-    +t('Input in all',cvNum(all),'~'+cvNum(per)+' per call &#183; '+pc+'% from cache')+t('Output',cvNum(u.output))+rf+'</div>';}
+  var who=u.models&&u.models.length?u.models.join(', '):'All models';
+  return '<div class="cvtiles">'
+    +t(st.fin?'Estimated cost':'Estimated cost, so far','$'+(+u.costUsd).toFixed(2),'at API prices; on a Claude subscription, this run counts toward your usage limits instead')/* REC-191 */
+    +t('Model calls',String(u.calls),'',null,CV_CALLS)+t('Input',cvNum(u.input))+t('Output',cvNum(u.output))
+    +t('Cache read',cvNum(u.cacheRead))+t('Cache write',cvNum(u.cacheWrite))+rf+'</div>'
+    +'<div class="cvcc">'+esc(who)+': '+cvSplit(u)+'<br>'+u.calls+' model call'+(u.calls===1?'':'s')+' &#183; '+cvPct(u)+'% of input tokens from cache</div>';}
 function cvUsage(st){var u=M&&M.usage;if(!u||!u.calls)return '';st=st||{fin:D&&D.finish!=null};
   var ps=(u.prompts||[]).filter(function(p){return p.calls;});
   return '<div class="cvuse"><div class="cvuh">Tokens and cost <span class="tag obs">OBSERVED</span> <span class="cvus">from Claude Code\u2019s telemetry; the cost is estimated at API prices'
     +(st.fin?'':', so far')+(RPL.on?', for the whole recording':'')+'</span></div>'+cvTiles(u,st)
-    +(ps.length>1?'<ul>'+ps.map(function(p){return '<li><span class="cvup">'+esc(p.prompt||'another prompt')+'</span>: '+cvUsageLine(p)+'</li>';}).join('')+'</ul>':'')
-    +(u.models&&u.models.length?'<div class="cvus">Model'+(u.models.length>1?'s':'')+': '+esc(u.models.join(', '))+'</div>':'')+'</div>';}
+    +(ps.length>1?'<ul>'+ps.map(function(p){return '<li><span class="cvup">'+esc(p.prompt||'another prompt')+'</span>: '+cvUsageLine(p)+'</li>';}).join('')+'</ul>':'')+'</div>';}
 // REC-170 (Ayan, 7 Dec 22:09-22:20): the checks after a change grouped by kind, each with a mark for its outcome
 // (✓ passed, ✗ failed, ! passes alone, a spinner while it runs); an IntelliJ test run going on test by test.
 var CV_MARK={ok:'&#10003;',bad:'&#10007;',warn:'!',info:'&#9656;',pause:'&#8214;',run:'<span class="cvspin"></span>'};
@@ -754,14 +763,12 @@ function ovHTML0(st){var v=cvState(st);if(!v)return '';var A=esc(agT()),run=v.ru
 // calls, REC-190 breakpoints already set), then the tokens and cost tiles (REC-191 label; only with Show Tokens and Cost)
 function ovTop(st){if(!isIJ()||!D)return '';var a=agentName(),u=M&&M.usage,models=u&&u.models&&u.models.length?u.models.join(', '):D.agent.model||'';
   var sk=skillLine().replace(/^<div class="arec"><span class="tag obs">OBSERVED<\/span> <b>Debugging skill:<\/b> /,'').replace(/<\/div>$/,'');
+  // 0.5.4 (Ayan, 17 Dec 2026): IntelliJ's MCP mode (direct / router) is no longer shown in the Overview; the model
+  // keeps it (mcpMode) for diagnosis only
   var run=[models?'model '+esc(models):'',sk?'skill '+sk:'',u&&u.calls?u.calls+' model call'+(u.calls===1?'':'s'):'',
-    M&&M.mcpMode?'IntelliJ MCP: '+esc(M.mcpMode)+(M.mcpRouter>0?' ('+M.mcpRouter+' call'+(M.mcpRouter===1?'':'s')+' through execute_tool)':''):'',
     M&&M.refusedCount?M.refusedCount+' refused call'+(M.refusedCount===1?'':'s'):''].filter(Boolean).join(' &#183; ');
   var ag=[a.name?esc(a.name+(a.ver?' '+a.ver:'')):'',D.agent.effort?'effort '+esc(D.agent.effort):''].filter(Boolean).join(' &#183; ');
-  var notes='';
-  if(M&&M.mcpRouter>0&&M.refusedCount)notes+='<div class="ovnote">In router mode the '+esc(agT())+' does not see IntelliJ&#39;s tool list: '+M.refusedCount+' call'
-    +(M.refusedCount===1?' was':'s were')+' refused ('+esc(M.refusedCauses||'')+').</div>';
-  notes+=preBreakpoints();   // REC-190: a callout of its own (Ayan 9 Dec 01:31-01:34, option A, blue)
+  var notes=preBreakpoints();   // REC-190: a callout of its own (Ayan 9 Dec 01:31-01:34, option A, blue)
   return '<div class="ovtop">'+(ag?'<div class="ovln"><span class="ovlab">Agent</span>'+ag+' <span class="ovtg">AS REPORTED</span></div>':'')
     +(run?'<div class="ovln"><span class="ovlab">Run</span>'+run+' <span class="ovtg">OBSERVED</span></div>':'')+notes
     +(u&&u.calls?cvTiles(u,st||{fin:D.finish!=null})+cvPrompts(u):'')+'</div>';}

@@ -992,7 +992,7 @@ class ActivityBrowserTest {
     }
 
     @Test
-    @DisplayName("BR-33 (fix3c, REC-188): router mode and refused calls by cause are visible in the drawn page (the refused-calls chip; the mode and a router note at the top of the Overview, no mode chip), not only in the no-script fallback")
+    @DisplayName("BR-33 (fix3c, REC-188; 0.5.4): refused calls by cause are visible in the drawn page (the refused-calls chip); IntelliJ's MCP mode is shown nowhere in the Overview (no mode, no router note, no mode chip)")
     void mcpModeAndRefusalsVisible() {
         List<String> problems = new ArrayList<>();
         ActivityStore.Investigation inv = with(List.of(
@@ -1012,8 +1012,9 @@ class ActivityBrowserTest {
             String refused = (String) live.evaluate("() => M.refusedCount + (M.refusedCount === 1 ? ' CALL' : ' CALLS') + ' REFUSED'");
             assertTrue(!bar.contains("ROUTER MODE") && bar.contains(refused), "REC-188: no mode chip in the top bar: " + bar);
             String top = (String) live.evaluate("() => ovTop(state(Infinity))");
-            assertTrue(top.contains("IntelliJ MCP: router mode (") && top.contains("through execute_tool)"), top);
-            assertTrue(top.contains("In router mode the agent (Claude) does not see IntelliJ&#39;s tool list"), top);
+            // 0.5.4 (Ayan, 17 Dec 2026): no direct/router mode in the Overview; the refused calls stay
+            assertTrue(!top.contains("IntelliJ MCP") && !top.contains("router mode") && !top.contains("execute_tool")
+                    && top.contains("refused call"), top);
             // REC-153 (P9): the chip opens the list of refused calls: step link, cause, meaning, the next step
             live.click(".nowbar .chip.refc");
             String list = (String) live.evaluate("() => document.querySelector('.refl').innerText");
@@ -2110,7 +2111,7 @@ class ActivityBrowserTest {
     }
 
     @Test
-    @DisplayName("BR-39 (REC-162, REC-189, REC-191): tokens and cost at the top of the Overview under the Agent and Run lines, cost first and labelled as an estimate at API prices, in total and per prompt; nothing without them")
+    @DisplayName("BR-39 (REC-162, REC-189, REC-191; 0.5.4): tokens and cost at the top of the Overview under the Agent and Run lines, cost first and labelled as an estimate at API prices, then the numbers as Claude Code's /usage shows them, in total and per prompt; nothing without them")
     void tokensInOverview() {
         List<String> problems = new ArrayList<>();
         ActivityStore.Investigation i = answered("RECORDED", fixSteps(true), FIX_ANSWER, null);
@@ -2125,8 +2126,10 @@ class ActivityBrowserTest {
             assertTrue(text.contains("AGENT") && text.contains("AS REPORTED") && text.contains("RUN") && text.contains("OBSERVED")
                     && text.contains("model claude-opus-5-5") && text.contains("Estimated cost")
                     && text.contains("at API prices; on a Claude subscription, this run counts toward your usage limits instead")
-                    && text.contains("$0.02") && text.contains("Model calls") && text.contains("Input in all") && text.contains("32k")
-                    && text.contains("~16k per call \u00b7 95% from cache") && text.contains("Output")
+                    && text.contains("$0.02") && text.contains("Model calls") && text.contains("Input") && text.contains("Output")
+                    && text.contains("Cache read") && text.contains("Cache write") && !text.contains("Input in all")
+                    && text.contains("claude-opus-5-5: 130 input, 50 output, 30.0k cache read, 1.5k cache write ($0.0223)")
+                    && text.contains("2 model calls \u00b7 95% of input tokens from cache")
                     && text.contains("Why does the order stay?: ") && text.contains("Now fix it: "), text);
             assertEquals(0, ((Number) page.evaluate("() => document.querySelectorAll('#ag').length")).intValue(), "no Agent details section of its own");
         } finally {
