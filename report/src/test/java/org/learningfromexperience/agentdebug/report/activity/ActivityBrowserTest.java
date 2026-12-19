@@ -826,12 +826,16 @@ class ActivityBrowserTest {
     }
 
     private static ActivityStore.Investigation steps(int count, java.time.Instant now) {
+        return steps(count, now, false);
+    }
+
+    private static ActivityStore.Investigation steps(int count, java.time.Instant now, boolean finished) {
         List<ActivityStore.Step> list = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             java.time.Instant t = now.minusSeconds(400 - i * 4L);
             list.add(new ActivityStore.Step("OTHER", "Step " + i, "OK", List.of(), 0, t.toString(), t.plusMillis(50).toString()));
         }
-        return with(list, false);
+        return with(list, finished);
     }
 
     @Test
@@ -2302,5 +2306,105 @@ class ActivityBrowserTest {
             blurred.close();
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-54 (0.5.7, Ayan 19 Dec 2026): in the live view the Timeline follows from the start: a long Timeline opens at the newest row, a draw that makes the page taller without a new row keeps it there; scrolled up, it stays; an investigation already finished when the page opens is not followed")
+    void timelineFollowsFromTheStart() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        String bottom = "() => document.documentElement.scrollHeight - window.innerHeight";
+        String taller = "() => { var d = document.createElement('div'); d.style.height = '600px'; document.body.appendChild(d); draw(window.__T); }";
+        Page live = page(problems);
+        try {
+            live.setViewportSize(1000, 700);
+            live.setContent(ActivityApp.shell(false));
+            live.addScriptTag(new Page.AddScriptTagOptions()
+                    .setContent("window.adAction=function(){return '';};" + ActivityApp.update(steps(40, now), 0, ZONE)));
+            live.waitForTimeout(1200);
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.body.classList.contains('av-tl')"), "the live view opens on the Timeline");
+            double end = ((Number) live.evaluate(bottom)).doubleValue();
+            assertTrue(end > 400, "the Timeline is long enough to scroll (" + end + ")");
+            assertEquals(end, ((Number) live.evaluate("() => window.scrollY")).doubleValue(), 2.0, "opened at the newest row, without scrolling by hand");
+            // the page grows by 600 px without a new row (more than the 120 px of "at the bottom")
+            live.evaluate(taller);
+            live.waitForTimeout(1200);
+            assertEquals(((Number) live.evaluate(bottom)).doubleValue(), ((Number) live.evaluate("() => window.scrollY")).doubleValue(), 2.0,
+                    "still at the newest row after the page grew");
+            // scrolled up to read: the page stays, also when it grows and when rows arrive
+            live.evaluate("() => window.scrollTo(0, 200)");
+            live.waitForTimeout(200);
+            live.evaluate(taller);
+            live.addScriptTag(new Page.AddScriptTagOptions().setContent(ActivityApp.update(steps(43, now), 0, ZONE)));
+            live.waitForTimeout(1200);
+            assertEquals(200, ((Number) live.evaluate("() => window.scrollY")).doubleValue(), 2.0, "scrolled up: the page stays");
+            // back at the bottom: it follows again
+            live.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)");
+            live.waitForTimeout(200);
+            live.addScriptTag(new Page.AddScriptTagOptions().setContent(ActivityApp.update(steps(46, now), 0, ZONE)));
+            live.evaluate(taller);
+            live.waitForTimeout(1200);
+            assertEquals(((Number) live.evaluate(bottom)).doubleValue(), ((Number) live.evaluate("() => window.scrollY")).doubleValue(), 2.0,
+                    "back at the bottom: it follows again");
+        } finally {
+            live.close();
+        }
+        Page done = page(problems);
+        try {
+            done.setViewportSize(1000, 700);
+            done.setContent(ActivityApp.shell(false));
+            done.addScriptTag(new Page.AddScriptTagOptions()
+                    .setContent("window.adAction=function(){return '';};" + ActivityApp.update(steps(40, now, true), 0, ZONE)));
+            done.waitForTimeout(1200);
+            assertEquals(0, ((Number) done.evaluate("() => window.scrollY")).doubleValue(), 2.0, "a finished investigation opens where it did, at the top");
+        } finally {
+            done.close();
+        }
+        assertEquals(List.of(), problems);
+    }
+
+    @Test
+    @DisplayName("BR-55 (0.5.7, Ayan 19 Dec 2026 23:31): in One page the live Timeline follows its newest row, scrolled up it stays; in Tabs, Communication and Call Log follows only in a window wide enough to keep the diagram beside the log (1100 px)")
+    void onePageAndCommunicationFollow() {
+        List<String> problems = new ArrayList<>();
+        java.time.Instant now = java.time.Instant.now();
+        String end = "() => { var b = document.getElementById('p2b').getBoundingClientRect().bottom; return b; }";
+        Page one = liveView(problems, steps(40, now));
+        try {
+            one.setViewportSize(1000, 700);
+            one.evaluate("() => avSet('page', null)");
+            one.addScriptTag(new Page.AddScriptTagOptions().setContent(ActivityApp.update(steps(43, now), 0, ZONE)));
+            one.waitForTimeout(1200);
+            double e = ((Number) one.evaluate(end)).doubleValue();
+            assertTrue(e <= 700 && e > 100, "One page: the Timeline's newest row is in view (its end at " + e + ")");
+            one.evaluate("() => window.scrollTo(0, 0)");
+            one.waitForTimeout(200);
+            one.addScriptTag(new Page.AddScriptTagOptions().setContent(ActivityApp.update(steps(46, now), 0, ZONE)));
+            one.waitForTimeout(1200);
+            assertEquals(0, ((Number) one.evaluate("() => window.scrollY")).doubleValue(), 2.0, "One page, scrolled up: the page stays");
+        } finally {
+            one.close();
+        }
+        String bottom = "() => document.documentElement.scrollHeight - window.innerHeight";
+        for (int width : List.of(1300, 900)) {
+            Page ad = liveView(problems, steps(40, now));
+            try {
+                ad.setViewportSize(width, 600);
+                ad.evaluate("() => avSet('tabs', 'ad')");
+                ad.waitForTimeout(200);
+                ad.evaluate("() => window.scrollTo(0, 0)");
+                ad.waitForTimeout(200);
+                if (width == 1300) ad.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)");
+                ad.waitForTimeout(200);
+                ad.addScriptTag(new Page.AddScriptTagOptions().setContent(ActivityApp.update(steps(46, now), 0, ZONE)));
+                ad.waitForTimeout(1200);
+                double y = ((Number) ad.evaluate("() => window.scrollY")).doubleValue();
+                if (width == 1300) assertEquals(((Number) ad.evaluate(bottom)).doubleValue(), y, 2.0, "wide: Communication follows to the newest entry");
+                else assertEquals(0, y, 2.0, "narrow: Communication does not scroll, the diagram stays in view");
+            } finally {
+                ad.close();
+            }
+        }
+        assertEquals(List.of(), problems);
     }
 }

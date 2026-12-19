@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+## [0.5.7] - 2026-12-19
+
+### Fixed
+
+- The live view's Timeline (Tabs) now follows the newest row from the start. Before, it stayed at the top until you
+  scrolled to the bottom yourself: the first draw never moved, and a draw that made the page taller without a new row
+  (values under a pause, a longer message, rows wrapping in a narrow tool window) ended the following. Scrolled up to
+  read, the page still stays where you are; back at the bottom, it follows again.
+
+### Changed
+
+- In One page, the live view now follows the Timeline's newest row (scrolled away, it stays where you are), instead of
+  jumping to the current pause card. When the investigation ends it still goes to the Conclusion.
+- In Tabs, Communication and Call Log follows the newest entry too, but only when the window is at least 1100 px wide,
+  where the diagram stays beside the log. In a narrower window the diagram is above the log and the page does not move.
+
 ## [0.5.6] - 2026-12-19
 
 ### Fixed
