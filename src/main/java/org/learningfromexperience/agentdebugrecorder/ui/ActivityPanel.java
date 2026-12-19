@@ -38,7 +38,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>The page's buttons reach IntelliJ through {@code window.adAction(name, a, b)} (v0.3-38), a {@link JBCefJSQuery}:
  * "stopRecording" (Stop Recording; "endInvestigation" until v0.3-40), "openReport" (Open report: this investigation's HTML report in the browser),
- * "copyReportPath", and since REC-121 "openSource" (a {@code File.java:line} the agent named, opened in the editor) and
+ * "copyReportPath", and since REC-121 "openSource" (a {@code File.java:line} the agent named, opened in the editor), since
+ * 0.5.8 "open" (a pause's {@code Class.method:line}: the class's file at that line) and
  * "copyText" (the Fix and verify section's Copy buttons). The Eclipse page's stop and clean up is not offered here.
  * The call does not wait for IntelliJ; the page shows the result with its next update.
  */
@@ -141,6 +142,11 @@ final class ActivityPanel implements Disposable {
             }
             case "openSource" -> {
                 if (parts.length > 2) SourceOpener.open(project, parts[1], parts[2]);
+            }
+            // 0.5.8: a pause's Class.method:line asks "open" with the class name (the page's name for it, shared with
+            // Eclipse); until now nothing answered it, so the link showed a hand and did nothing
+            case "open" -> {
+                if (parts.length > 2 && !parts[1].isBlank()) SourceOpener.open(project, SourceOpener.classFile(parts[1]), parts[2]);
             }
             // PERF-3: the page's own redraw times, once a minute while a recording runs, for idea.log
             case "perfLog" -> {

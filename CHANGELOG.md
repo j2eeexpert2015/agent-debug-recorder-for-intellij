@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.5.8] - 2026-12-20
+
+### Fixed
+
+- A pause's place in the live view (`Class.method:line`) now opens that line in the editor. The link showed a hand
+  but nothing answered the click; breakpoint and logpoint places (`File.java:line`) already worked.
+
 ## [0.5.7] - 2026-12-19
 
 ### Fixed
