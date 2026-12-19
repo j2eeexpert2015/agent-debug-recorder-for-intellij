@@ -143,6 +143,7 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-103 | D2: a tool window you hid yourself stays hidden | `LiveViewPlacementTest.hiddenByYou` |
 | U-104 | D2: a tool window you show again yourself stays shown; no stale show later | `LiveViewPlacementTest.shownByYou` |
 | U-105 | D2: a new recording shows the tool window by itself only while the live view is open nowhere else | `LiveViewPlacementTest.showOnStart` |
+| U-106 | D11: a pause's class gives its file for opening: package as folders, top-level class as the file name, inner classes and spaces dropped (0.5.8) | `SourceOpenerTest.classFile` |
 | U-94 | REC-200: the skill asks for a fix to be checked with requests to a program started normally, not in debug mode, unless a pause is needed there | `DebugSkillTest.checkFixWithoutDebugger` |
 | U-93 | REC-194: the skill asks for `projectPath` from the very first call (in the example the agent copies), says not to change or remove breakpoints or logpoints the agent did not set while debugging, checks the status once more at the end and stops a session that started late, does not wait again after a build or launch timeout, and says each router rule once | `DebugSkillTest.part5Rules` |
 | U-92 | REC-185: IntelliJ IDEA 2026.3's breakpoint tools: lists of breakpoints (also JSON text in router mode), removal by ids, exception breakpoints titled in plain words; their kind is BREAKPOINT | `StepsTest.listBreakpointTools` |

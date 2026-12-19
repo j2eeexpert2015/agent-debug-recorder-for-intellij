@@ -73,6 +73,18 @@ final class SourceOpener {
                 .showCenteredInCurrentWindow(project);
     }
 
+    /**
+     * 0.5.8 (Ayan, 20 Dec 2026 00:50): a pause names its place by class ({@code Class.method:line}); the page asks
+     * {@code "open"} with the class's full name. Its file, for {@link #open}: the package as folders and the top-level
+     * class as the file name ({@code com.shopflow.order.OrderService$Line} is {@code com/shopflow/order/OrderService.java}).
+     */
+    static @NotNull String classFile(@NotNull String className) {
+        String c = className.trim();
+        int inner = c.indexOf('$');
+        if (inner >= 0) c = c.substring(0, inner);
+        return c.replace('.', '/') + ".java";
+    }
+
     private static void navigate(Project project, VirtualFile file, int line) {
         new OpenFileDescriptor(project, file, line - 1, 0).navigate(true);
     }
