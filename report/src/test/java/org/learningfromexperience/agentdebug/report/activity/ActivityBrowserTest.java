@@ -2407,4 +2407,34 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems);
     }
+
+    @Test
+    @DisplayName("BR-56 (0.5.9, Ayan 20 Dec 2026 01:43): in the live view the place of a logpoint output line (File.java:line) opens the editor; the saved report keeps it as text")
+    void logpointOutputOpensCode() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> extra = List.of(new ActivityStore.Step("OTHER", "Debug session: drain events", "OK", List.of("Arguments:",
+                "  action: DRAIN_EVENTS", "Result:", "  status: running", "  logpoint output (1):",
+                "    InventoryService.java:25 \u00b7 reserve P-BACKPACK qty=1 stockBefore=25",
+                ReportFormat.TECHNICAL_DETAILS, "Tool: xdebug_control_session"), 30, "2026-11-30T17:25:20Z", "2026-11-30T17:25:20Z"));
+        Page live = liveView(problems, with(extra, false));
+        try {
+            live.evaluate("() => { window.__calls = []; window.adAction = function (n, a, b) { window.__calls.push([n, a, b]); return ''; }; }");
+            live.click(tab("Timeline"));
+            live.click(".tllo a.srcl:has-text('InventoryService.java:25')");
+            assertEquals(List.of("openSource", "InventoryService.java", "25"), live.evaluate("() => window.__calls[0]"));
+        } finally {
+            live.close();
+        }
+        Page page = page(problems);
+        try {
+            page.setContent(ActivityApp.report(answered("RECORDED", extra, FIX_ANSWER, null), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            page.click(tab("Timeline"));
+            assertEquals(0, ((Number) page.evaluate("() => document.querySelectorAll('.tllo a').length")).intValue(), "the report keeps the place as text");
+            String box = (String) page.evaluate("() => document.querySelector('.tllo').innerText");
+            assertTrue(box.contains("InventoryService.java:25"), box);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }

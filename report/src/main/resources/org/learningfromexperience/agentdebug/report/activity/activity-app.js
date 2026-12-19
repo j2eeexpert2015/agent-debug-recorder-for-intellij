@@ -1396,10 +1396,14 @@ function tlLogOut(s){var r=s.reader||[],i=-1,n=0;
   if(i<0)r.some(function(l,k){var m=/^  logpoint output \((\d+)\):$/.exec(l);if(m){i=k;n=+m[1];return true;}return false;});
   if(i<0)return null;var out=[];for(var k=i+1;k<r.length&&/^    /.test(r[k]);k++)out.push(r[k].slice(4));return {n:n,lines:out};}
 // More than 10 lines: the first 8, the rest behind "show N more" (REC-209: a logpoint in a loop prints up to 200 a place)
-function tlLogOutBox(lo){var row=function(l){var m=/^(\S+:\d+) \u00b7 (.*)$/.exec(l);return '<div class="tlvr">'+(m?'<span class="tlvy">'+esc(m[1])+' &#183;</span> <span class="tlvv">'+esc(m[2])+'</span>':'<span class="tlvv">'+esc(l)+'</span>')+'</div>';};
+// 0.5.9 (Ayan, 20 Dec 2026 01:43): the place a logpoint line was printed at (File.java:line) opens the code in the live
+// view, like a breakpoint's place in its row; the saved report keeps it as text.
+function tlLogPlace(p){var m=/^(\S+\.(?:java|kt)):(\d+)$/.exec(p);if(!m||!(isIJ()&&M&&M.live))return esc(p);
+  return '<a href="#" class="srcl" title="Open in the editor" onclick="return tlOpen(event,\''+esc(m[1].split('/').pop()).replace(/'/g,'')+'\',\''+m[2]+'\')">'+esc(p)+'</a>';}
+function tlLogOutBox(lo){var row=function(l){var m=/^(\S+:\d+) \u00b7 (.*)$/.exec(l);return '<div class="tlvr">'+(m?'<span class="tlvy">'+tlLogPlace(m[1])+' &#183;</span> <span class="tlvv">'+esc(m[2])+'</span>':'<span class="tlvv">'+esc(l)+'</span>')+'</div>';};
   var head='<div class="tlv tllo"><div class="tlvh">Logpoint output &#183; '+lo.n+' line'+(lo.n===1?'':'s')+' <span class="tag obs">OBSERVED</span></div>';
   if(lo.lines.length>10)return head+lo.lines.slice(0,8).map(row).join('')+'<details class="lpmore"><summary>show '+(lo.lines.length-8)+' more</summary>'+lo.lines.slice(8).map(row).join('')+'</details></div>';
-  return head+lo.lines.map(function(l){var m=/^(\S+:\d+) \u00b7 (.*)$/.exec(l);return '<div class="tlvr">'+(m?'<span class="tlvy">'+esc(m[1])+' &#183;</span> <span class="tlvv">'+esc(m[2])+'</span>':'<span class="tlvv">'+esc(l)+'</span>')+'</div>';}).join('')+'</div>';}
+  return head+lo.lines.map(row).join('')+'</div>';}
 function tlReadsBox(list,checked){return '<div class="tlchk tlrd"><div class="tlchh">'+(checked?'Also read here':'Read while paused here')+' <span class="tag obs">OBSERVED</span></div>'+list.map(tlReadHtml).join('')+'</div>';}
 // Timeline rows with a code place open it in the editor (REC-126, Ayan 6 Dec 02:03-02:06): breakpoints and logpoints
 // by File.java:line, pauses by class and line. Live view only; the saved report keeps the text.

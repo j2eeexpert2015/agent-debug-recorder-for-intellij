@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.5.9] - 2026-12-20
+
+### Fixed
+
+- The place a logpoint line was printed at (`File.java:line` under "Logpoint output") opens that line in the editor,
+  like a breakpoint's place. Before it was plain text.
+
 ## [0.5.8] - 2026-12-20
 
 ### Fixed
