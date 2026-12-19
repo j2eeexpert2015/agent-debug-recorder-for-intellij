@@ -2237,4 +2237,60 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
+
+    @Test
+    @DisplayName("BR-53 (0.5.6, Ayan 19 Dec 2026): in the live view, an update that arrives while the mouse button is down waits, so the click is not lost; it is drawn right after; never more than 1.5 s, and losing the focus ends the wait")
+    void updatesWaitForAPress() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Investigation first = liveWith(null, "BatchDiscountApp");
+        ActivityStore.Step extra = new ActivityStore.Step("OTHER", "Shell: echo one more", "OK", List.of(), 5,
+                "2026-11-30T17:25:20Z", "2026-11-30T17:25:20.005Z");
+        String next = ActivityApp.update(liveWith(extra, "BatchDiscountApp"), 0, ZONE);
+        String count = "() => document.querySelector('#avbar .avt .avn').textContent";
+        Page live = liveView(problems, first);
+        try {
+            String before = (String) live.evaluate(count);
+            // press on the Prompt tab, an update arrives (the Timeline's count changes, which rebuilds the tab bar), release
+            live.hover(tab("Prompt"));
+            live.mouse().down();
+            live.evaluate("() => { window.__btn = document.querySelector(\"#avbar .avt:nth-child(1)\"); }");
+            live.addScriptTag(new Page.AddScriptTagOptions().setContent(next));
+            assertEquals(before, live.evaluate(count), "the update waits while the button is down");
+            assertEquals(Boolean.TRUE, live.evaluate("() => window.__btn.isConnected"), "the tabs were not rebuilt under the press");
+            live.mouse().up();
+            assertEquals(Boolean.TRUE, live.evaluate("() => document.body.classList.contains('av-pr')"), "the click on Prompt counted");
+            live.waitForTimeout(100);
+            assertEquals(String.valueOf(Integer.parseInt(before) + 1), live.evaluate(count), "the waiting update is drawn after the click");
+        } finally {
+            live.close();
+        }
+        // a press longer than 1.5 s (selecting text) lets updates through
+        Page held = liveView(problems, first);
+        try {
+            String before = (String) held.evaluate(count);
+            held.hover("#top");
+            held.mouse().down();
+            held.waitForTimeout(1600);
+            held.addScriptTag(new Page.AddScriptTagOptions().setContent(next));
+            assertEquals(String.valueOf(Integer.parseInt(before) + 1), held.evaluate(count), "after 1.5 s the update is drawn under the press");
+            held.mouse().up();
+        } finally {
+            held.close();
+        }
+        // the button released outside the page: losing the focus ends the wait
+        Page blurred = liveView(problems, first);
+        try {
+            String before = (String) blurred.evaluate(count);
+            blurred.hover("#top");
+            blurred.mouse().down();
+            blurred.addScriptTag(new Page.AddScriptTagOptions().setContent(next));
+            assertEquals(before, blurred.evaluate(count));
+            blurred.evaluate("() => window.dispatchEvent(new Event('blur'))");
+            blurred.waitForTimeout(100);
+            assertEquals(String.valueOf(Integer.parseInt(before) + 1), blurred.evaluate(count), "drawn once the focus is gone");
+        } finally {
+            blurred.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }
