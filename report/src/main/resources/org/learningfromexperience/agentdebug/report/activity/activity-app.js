@@ -84,7 +84,7 @@ function adUpdate(m){if(pressHeld()){PRESS.m=m;return;}PRESS.m=null;
   if(clearedId&&!m.none&&m.id===clearedId){M=m;D=null;draw(0);return;}   // cleared: wait for the next investigation
   clearedId=null;
   var newId=!M||M.id!==m.id;M=m;hostLinks();D=m.none?null:build(m);
-  if(newId){if(typeof CV_NET!=='undefined')CV_NET={};TLF={on:{},q:''};var _q=document.getElementById('tlfq');if(_q)_q.value='';if(isIJ()){avChosen=false;avOn=false;avTab='tl';}avPos={};avBottom={};endClose();finOpen=true;userScrolled=false;lastKey=null;promptAll=false;openId=null;hlKey=null;RPL.on=false;RPL.i=-1;rplStop();lastRowKey=null;seenRows=0;prevSumKey='';var a=document.getElementById('app');if(a)a.innerHTML='';}
+  if(newId){if(typeof CV_NET!=='undefined')CV_NET={};TLF={on:{},q:''};var _q=document.getElementById('tlfq');if(_q)_q.value='';if(isIJ()){avChosen=false;avOn=false;avTab='tl';}avPos={};avBottom={};TLS.stick={tl:true,ad:true,op:true};TLS.run=false;TLS.anim=0;endClose();finOpen=true;userScrolled=false;lastKey=null;promptAll=false;openId=null;hlKey=null;RPL.on=false;RPL.i=-1;rplStop();lastRowKey=null;seenRows=0;prevSumKey='';var a=document.getElementById('app');if(a)a.innerHTML='';}
   if(!RPL.on)draw(nowT());}
 
 function il(s){return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');}
@@ -1804,7 +1804,38 @@ function mdInline(x){return esc(x).replace(/`([^`]+)`/g,'<code>$1</code>').repla
 // in Tabs it did not): when a new Timeline row arrives and you were at the bottom of the page, the page scrolls down
 // to it, like a chat. Scrolled up to read, it stays where you are until you come back to the bottom. Follow off: never.
 // The older Follow (scroll to the current card when it changes) is for One page.
-var tlRows=-1;
+// 0.5.7 (Ayan, 19 Dec 2026 23:09: "initially it does not follow ... if I scroll down, then it starts working"): the
+// page used to check "at the bottom" afresh before each draw and moved only for new rows. So the first draw never moved
+// (a Timeline already taller than the window stayed at the top), and a draw that made the page taller without a new
+// row (values under a pause, a longer message, rows wrapping in a narrow tool window) left it more than 120 px above
+// the bottom; from then on nothing followed until you scrolled down yourself. Now each followed part remembers whether
+// it is following: it starts following, keeps the newest entry in view after every draw, and stops only when you
+// scroll away; back at the end, it follows again. Our own smooth scroll is never taken for yours.
+// Where (Ayan, 19 Dec 23:25-23:31): Tabs, Timeline ('tl'); Tabs, Communication and Call Log ('ad') only when the
+// window is wide enough (1100 px, the same width at which the diagram sits beside the log and stays in view; narrower,
+// the diagram is above the log and following would push it out); One page, the Timeline only ('op'), while the
+// investigation runs (when it ends, the page goes to the Conclusion as before). An investigation that had already
+// finished when the page opened is not followed.
+var TLS={stick:{tl:true,ad:true,op:true},run:false,anim:0,y:0};
+function tlPart(){if(!(M&&M.live&&!RPL.on&&follow))return '';
+  if(!avOn)return D&&D.finish==null?'op':'';
+  return avTab==='tl'?'tl':avTab==='ad'&&window.innerWidth>=1100?'ad':'';}
+function tlOpEnd(){var b=document.getElementById('p2b');return b&&b.getClientRects().length?b.getBoundingClientRect().bottom:null;}
+function tlAtEnd(part){if(part!=='op'){var d=document.documentElement;return d.scrollHeight-window.innerHeight-window.scrollY<=2;}
+  var e=tlOpEnd();return e==null||e<=window.innerHeight;}
+function tlNearEnd(part){if(part!=='op')return atBottom();
+  var e=tlOpEnd(),t=document.getElementById('top');return e!=null&&e>=(t?t.getBoundingClientRect().bottom:0)&&e<=window.innerHeight+120;}
+window.addEventListener('scroll',function(){var y=window.scrollY,part=tlPart();
+  if(part){if(tlNearEnd(part))TLS.stick[part]=true;
+    else if(!(TLS.anim&&Date.now()-TLS.anim<1500&&y>TLS.y-40)&&!(part!=='op'&&y>=TLS.y-1))TLS.stick[part]=false;}   // you left the end
+  TLS.y=y;});
+['wheel','keydown','touchmove','mousedown'].forEach(function(ev){window.addEventListener(ev,function(){TLS.anim=0;},{passive:true});});   // you scroll: it counts
+// The page's own jumps (a tab change, the switch to One page) are not yours: tlOwn(y) before them (0.5.7, BR-55: the
+// switch to One page scrolls to the top, which was taken for you scrolling up and ended the Timeline's follow at once).
+function tlOwn(y){TLS.anim=Date.now();TLS.y=y;}
+function tlFollow(){var part=tlPart();if(!part||!TLS.run||!TLS.stick[part]||tlAtEnd(part))return;
+  var top=part==='op'?window.scrollY+tlOpEnd()-window.innerHeight+8:document.documentElement.scrollHeight;
+  TLS.anim=Date.now();TLS.y=window.scrollY;window.scrollTo({top:top,behavior:'smooth'});}
 function atBottom(){var d=document.documentElement;return window.innerHeight+window.scrollY>=d.scrollHeight-120;}
 // PERF-2 (Ayan, 9 Dec 16:13; docs/testing/performance.md). Measured on a 2-core machine: the page took a third of the
 // machine during a live run, most of it in rebuilding and restyling the whole page every second. Each part can be
@@ -1823,7 +1854,7 @@ function rootVar(n,v){var d=document.documentElement.style;if(pf('a')&&d.getProp
 function perfKey(T){var n=0;(D?D.steps:[]).forEach(function(s){if(s.start<=T)n++;if(s.end!=null&&s.end<=T)n++;});return n;}
 function adShown(v){if(!pf('hid'))return;adHidden=!v;document.body.classList.toggle('adhid',!v);if(v&&D&&window.__T!==undefined)draw(M&&M.live&&D.finish==null&&!RPL.on?nowT():window.__T);}
 function draw(T){
-  window.__T=T;var _atb=atBottom();document.body.classList.toggle('calm',pf('calm'));if(D){PT.key=perfKey(T);PT.at=Date.now();}
+  window.__T=T;document.body.classList.toggle('calm',pf('calm'));if(D){PT.key=perfKey(T);PT.at=Date.now();}
   if(!D){document.getElementById('top').innerHTML='<div class="nowbar now work" style="--kc:'+(clearedId?CHIPC.READY:'#64748b')+'"><span class="chip">'+(clearedId?'READY':'WAITING')+'</span><span class="what">'+(clearedId?'Ready for the next investigation':'No active investigation')+'</span><span class="tools"><span id="toast"></span>'+(clearedId?'<button onclick="return showLast()" title="Show the investigation that was cleared">Show the last one again</button>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';var a0=document.getElementById('app');if(a0)a0.innerHTML='';return;}
   // PERF-2 a: a change on the page's root restyles all of it (8 ms on a 5,000-element page), so the animations' phase is
   // not moved on every draw, and the root's sizes are only set when they changed (rootVar)
@@ -1868,14 +1899,13 @@ function draw(T){
   var _hadd=avHid('ad'),_pl=_hadd?null:document.querySelector('#ad .p1l');if(_pl)rootVar('--diagh',Math.max(220,_pl.offsetHeight)+'px');
   // PERF-2 b: the diagram's state is kept even when its tab is hidden (small; BR-14)
   updStage(st,R);msgFit();if(window.requestAnimationFrame)requestAnimationFrame(function(){try{msgFit();}catch(x){}});
-  if(M.live&&follow&&!RPL.on&&c.key!==lastKey&&window.innerWidth>=760){
+  if(M.live&&follow&&!RPL.on&&c.key!==lastKey&&window.innerWidth>=760&&(avOn||c.key==='fin')){   // 0.5.7: in One page the Timeline's follow (tlFollow) replaces the card follow while it runs
     if(c.key==='fin'&&lastKey===null)window.scrollTo(0,0);   // opened on a finished investigation: start at the top
     else{var fe=document.getElementById(c.key);if(fe)fe.scrollIntoView({block:c.key==='fin'?'start':'nearest',behavior:'smooth'});}}
   lastKey=c.key;
   if(!avHid('tl'))tcFit();if(!_hadd)lgFit();avBar();
-  if(avOn&&avTab==='tl'&&M.live&&!RPL.on){var _n=document.querySelectorAll('#p2b tr').length;
-    if(follow&&tlRows>=0&&_n>tlRows&&_atb)window.scrollTo({top:document.documentElement.scrollHeight,behavior:'smooth'});
-    tlRows=_n;}else tlRows=-1;
+  if(D&&D.finish==null)TLS.run=true;   // 0.5.7: this page saw the investigation running
+  tlFollow();
 }
 // 1 Dec 10:58 (Ayan: no small scroll bars): the diagram is no longer sized to the window; it takes the height it needs.
 function fitAd(){var e=document.getElementById('ad');if(!e)return;if(true){e.style.maxHeight='';e.style.height='';return;}
@@ -2080,9 +2110,9 @@ function avOpen(){if(!avOn)return;
 // is stored: a new page or a new investigation starts fresh (BR-16).
 var avPos={},avBottom={};
 function avRestore(){var t=avTab,d=document.documentElement;
-  if(t==='tl'&&M&&M.live&&follow&&!RPL.on&&(avPos[t]===undefined||avBottom[t])){
-    window.scrollTo(0,d.scrollHeight);requestAnimationFrame(function(){window.scrollTo(0,d.scrollHeight);});}
-  else{var y=avPos[t]||0;window.scrollTo(0,y);requestAnimationFrame(function(){window.scrollTo(0,y);});}}
+  if((t==='tl'||t==='ad'&&window.innerWidth>=1100)&&M&&M.live&&follow&&!RPL.on&&(avPos[t]===undefined||avBottom[t])){
+    tlOwn(window.scrollY);window.scrollTo(0,d.scrollHeight);requestAnimationFrame(function(){tlOwn(window.scrollY);window.scrollTo(0,d.scrollHeight);});}
+  else{var y=avPos[t]||0;tlOwn(y);window.scrollTo(0,y);requestAnimationFrame(function(){tlOwn(y);window.scrollTo(0,y);});}}
 function avSet(view,tab){if(avOn){avPos[avTab]=window.scrollY;avBottom[avTab]=atBottom();}
   if(view){avOn=view==='tabs';avChosen=true;}if(tab)avTab=tab;
   // a message still flying was placed for the old layout: stop it, the next one is placed for the new layout
@@ -2091,7 +2121,7 @@ function avSet(view,tab){if(avOn){avPos[avTab]=window.scrollY;avBottom[avTab]=at
   // Agent Debug Recorder for IntelliJ (Ayan, 1 Dec 16:34; report/ORIGIN.md): the part to show is chosen before the page
   // draws, so the diagram and its message are measured where they are shown (the arrow was cut short otherwise).
   document.body.classList.toggle('av',avOn);AV_TABS.forEach(function(t){document.body.classList.toggle('av-'+t[0],avOn&&avTab===t[0]);});
-  avOpen();draw(window.__T);if(avOn)avRestore();else window.scrollTo(0,0);return false;}
+  avOpen();draw(window.__T);if(avOn)avRestore();else{tlOwn(0);window.scrollTo(0,0);tlFollow();}return false;}   // 0.5.7: One page live lands at the Timeline's newest row
 function avBar(){var top=document.getElementById('top');if(!top)return;
   if(!avChosen&&isIJ()&&!avOn){avOn=true;avOpen();}/* REC-187: Tabs opens on the Timeline */var b=document.getElementById('avbar');
   if(!b){b=document.createElement('nav');b.id='avbar';top.parentNode.insertBefore(b,top.nextSibling);}
