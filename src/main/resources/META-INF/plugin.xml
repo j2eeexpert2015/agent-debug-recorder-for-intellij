@@ -89,6 +89,9 @@
         <!-- IntelliJ's finished test runs, with the counts of its Run window's test tree (observed only, REC-152) -->
         <listener class="org.learningfromexperience.agentdebugrecorder.launch.TestRunListener"
                   topic="com.intellij.execution.testframework.sm.runner.SMTRunnerEventsListener"/>
+        <!-- 0.5.6: the live view's editor tab opened or closed: the tool window makes way for it, and comes back -->
+        <listener class="org.learningfromexperience.agentdebugrecorder.ui.LiveViewEditorListener"
+                  topic="com.intellij.openapi.fileEditor.FileEditorManagerListener"/>
     </projectListeners>
 
     <actions>

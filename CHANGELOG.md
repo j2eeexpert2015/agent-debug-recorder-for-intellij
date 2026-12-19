@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-19
+
+### Fixed
+
+- Clicks in the live view no longer go unanswered while the agent (Claude) is working. An update that arrived between
+  pressing and releasing the mouse button rebuilt the tabs or rows under the pointer, so the click was lost; above all
+  in a separate window. While the button is down, updates now wait (at most 1.5 s) and are drawn right after the click.
+- The report's Follow kept the current row in view only from the second step on when Play or Next came right after a
+  tab change: the tab's own scroll cancelled it. The follow scroll now comes after it.
+
+### Changed
+
+- Open in Separate Window and Open in Editor move the live view there: the tool window hides while the separate window
+  or the editor tab is open and comes back when the last of them closes, unless you had hidden it yourself. A new
+  recording no longer shows the tool window by itself while the live view is open elsewhere. Showing the same page twice
+  made the machine do every update twice.
+
 ## [0.5.5] - 2026-12-19
 
 ### Changed

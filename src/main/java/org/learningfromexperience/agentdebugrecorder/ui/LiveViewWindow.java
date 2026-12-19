@@ -51,6 +51,11 @@ final class LiveViewWindow extends FrameWrapper {
         return !isDisposed() && getFrame().isShowing();
     }
 
+    /** Not closed yet (shown or minimized); 0.5.6, for {@link LiveView}'s count of views open outside the tool window. */
+    boolean isAlive() {
+        return !isDisposed();
+    }
+
     /** Brings the window back, also from the taskbar when it was minimized. */
     void bringToFront() {
         Window frame = getFrame();

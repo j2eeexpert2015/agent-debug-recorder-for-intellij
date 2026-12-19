@@ -64,7 +64,23 @@ function hostText(t){if(!isIJ())return t;return String(t).replace(/Agentic Debug
   .replace(/Eclipse plugin/g,'Debugger').replace(/JDT debugger/g,'debugger');}
 function hostLinks(){var ij=isIJ();HOPN.plugin=ij?'debugger':'plugin';
   LINK['mcp>plugin']=ij?'tool call':'Bridge';LINK['plugin>mcp']=ij?'result':'Bridge';LINK['plugin>vm']=ij?'debugger':'JDT debugger';LINK['vm>plugin']=ij?'debugger event':'JDT event';}
-function adUpdate(m){lastModel=m;noticeWatch(m);
+// 0.5.6 (Ayan, 19 Dec 2026: tabs and rows in the live view, above all in a separate window, sometimes ignored a click
+// while the agent was working). A click counts only when the mouse button is pressed and released on the same element,
+// and an update that arrives in between rebuilds the tabs, the Timeline's rows or the call log. So while the left
+// button is down in the live view, IntelliJ's updates and the clock's redraw wait, and the newest one is drawn right
+// after the click (setTimeout 0). Never more than 1.5 s: a longer press (selecting text) and a release outside the
+// view (pointerup never comes) let updates through as before; losing the window's focus ends the wait at once.
+// Only IntelliJ's updates wait: what you do yourself (Play, the slider, a tab, a row) draws at once, and a report,
+// which gets no updates, is unchanged.
+var PRESS={on:false,at:0,m:null};
+function pressHeld(){return PRESS.on&&Date.now()-PRESS.at<1500;}
+function pressEnd(){PRESS.on=false;var m=PRESS.m;PRESS.m=null;
+  if(m)setTimeout(function(){if(pressHeld()){if(!PRESS.m)PRESS.m=m;return;}adUpdate(m);},0);}
+document.addEventListener('pointerdown',function(ev){if(ev.button===0&&M&&M.live){PRESS.on=true;PRESS.at=Date.now();}},true);
+document.addEventListener('pointerup',pressEnd,true);document.addEventListener('pointercancel',pressEnd,true);
+window.addEventListener('blur',pressEnd);
+function adUpdate(m){if(pressHeld()){PRESS.m=m;return;}PRESS.m=null;
+  lastModel=m;noticeWatch(m);
   if(clearedId&&!m.none&&m.id===clearedId){M=m;D=null;draw(0);return;}   // cleared: wait for the next investigation
   clearedId=null;
   var newId=!M||M.id!==m.id;M=m;hostLinks();D=m.none?null:build(m);
@@ -1740,10 +1756,16 @@ function rplShow(i){if(rplIdeOff())return;var R=rplRows();if(!R.length)return;RP
 // above it stays where it is
 function rplLogFollow(){var b=document.getElementById('logsc'),r=b&&b.querySelector('li.cur');if(r)b.scrollTop=r.offsetTop-b.clientHeight/2;}
 function rplIdeOff(){return isIJ()&&!!M&&!!M.live;}
-function rplFollow(){if(avOn&&avTab==='ad'){rplLogFollow();return;}var sel=avOn?{tl:'#p2b tr.cur',rs:'#seqbox .cur'}[avTab]:null,
-    e=sel?document.querySelector(sel):(hlKey&&document.getElementById(hlKey));
-  if(!e&&avOn&&avTab==='tl'&&hlKey)e=document.getElementById(hlKey);if(!e)return;
-  e.scrollIntoView({block:sel?'center':'nearest',behavior:'smooth'});}
+// 0.5.6 (CI, 19 Dec 2026): the scroll waits for the next frame. Changing tab (avRestore) puts the page back where it
+// was with window.scrollTo now and once more in the next frame; a step shown right after the tab change (Play, Next)
+// started its scroll first, and that second scrollTo cancelled it, so the row stayed out of view. A frame callback
+// registered later runs later in the same frame, so the follow scroll now comes after the tab's.
+function rplFollow(){if(avOn&&avTab==='ad'){rplLogFollow();return;}
+  var go=function(){var sel=avOn?{tl:'#p2b tr.cur',rs:'#seqbox .cur'}[avTab]:null,
+      e=sel?document.querySelector(sel):(hlKey&&document.getElementById(hlKey));
+    if(!e&&avOn&&avTab==='tl'&&hlKey)e=document.getElementById(hlKey);if(!e)return;
+    e.scrollIntoView({block:sel?'center':'nearest',behavior:'smooth'});};
+  if(window.requestAnimationFrame)requestAnimationFrame(go);else go();}
 function rplHand(){if(!RPL.timer||!follow||!M||M.live)return;follow=false;var c=document.getElementById('rplf');if(c)c.checked=false;}
 window.addEventListener('wheel',rplHand,{passive:true});window.addEventListener('touchmove',rplHand,{passive:true});
 window.addEventListener('keydown',function(ev){if(/^(PageUp|PageDown|ArrowUp|ArrowDown|Home|End)$/.test(ev.key))rplHand();});
@@ -2024,7 +2046,8 @@ function theme(){var l=!document.body.classList.contains('light');document.body.
 function adLook(dark){document.body.classList.toggle('light',!dark);try{draw(RPL.on?window.__T:nowT());}catch(x){}}
 function stopInv(){return adCall('stop');}
 // live: the clock and the timers move every second until the investigation ends
-setInterval(function(){if(!(M&&M.live&&D&&D.finish==null&&!RPL.on&&!document.hidden)||adHidden)return;
+setInterval(function(){if(PRESS.on&&!pressHeld())pressEnd();if(pressHeld())return;   // 0.5.6: no redraw under a press
+  if(!(M&&M.live&&D&&D.finish==null&&!RPL.on&&!document.hidden)||adHidden)return;
   var T=nowT();if(!pf('a')||perfKey(T)!==PT.key||Date.now()-PT.at>=5000){draw(T);return;}
   window.__T=T;var tm=document.querySelector('#nowh .tm');if(tm)tm.textContent=clk(Math.max(0,T));},1000);   // PERF-2 a: the clock only
 

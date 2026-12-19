@@ -59,7 +59,8 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | ID | Feature | What it does | Tested by |
 |---|---|---|---|
 | D1 | Tool window | The Agent Debug Recorder tool window shows the recording; it opens by itself when a recording starts | platform UI-01 |
-| D2 | Open in Editor, Open in Separate Window | The live view in an editor tab or in a window of its own (minimize, maximize, taskbar) | manual |
+| D2 | Open in Editor, Open in Separate Window | The live view in an editor tab or in a window of its own (minimize, maximize, taskbar); since 0.5.6 the tool window makes way while either is open and comes back when the last closes, unless you hid it yourself (REC-215) | unit U-101 to U-105; manual |
+| D2a | Clicks while the agent works | In the live view, an update waits while the mouse button is down (at most 1.5 s), so a click on a tab or row is never lost (0.5.6, REC-215) | browser BR-53 |
 | D3 | Tabs and one page | Timeline, Communication and Call Log, Runtime Sequence, Prompt, Changes & Validation (when code changed), Conclusion, Overview (with the agent's and the run's details); Tabs opens on the Timeline (REC-187); or everything on one page; each tab keeps its place | browser BR-06, BR-16, BR-20 |
 | D4 | Follows the newest step | On Timeline the page follows new rows while you are at the bottom (Follow) | browser BR-19, BR-20 |
 | D4a | Narrow Timeline | At 620 px wide or less (the tool window next to the agent's terminal) the start time and duration columns are hidden so rows stay short; the time is in the tooltip of the step's number and status, and in its details; wider views unchanged (0.5.5, REC-214) | browser BR-52 |
