@@ -2211,7 +2211,12 @@ class ActivityBrowserTest {
             // Tabs first, then One Page; tab names in title case
             assertEquals(List.of("Tabs", "One Page"), page.evaluate("() => [...document.querySelectorAll('#avbar .avsw button')].map(b => b.textContent)"));
             page.click(tab("Timeline"));
-            page.evaluate("() => {document.getElementById('rplf').click();window.scrollTo(0,0);rplShow(0);rplShow(rplRows().length-1);}");
+            // a tab change puts the page back where that tab was, now and once more in the next frame (avRestore):
+            // let it finish before the page is moved to the top, so only Follow can move it afterwards
+            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+            page.evaluate("() => {document.getElementById('rplf').click();window.scrollTo(0,0);}");
+            assertEquals(0, ((Number) page.evaluate("() => Math.round(window.scrollY)")).intValue(), "at the top before the replay steps");
+            page.evaluate("() => {rplShow(0);rplShow(rplRows().length-1);}");
             page.waitForTimeout(700);
             assertEquals(0, ((Number) page.evaluate("() => Math.round(window.scrollY)")).intValue(), "Follow off: the page stays where it is");
             assertEquals(List.of(), problems, "no script error and no dialog");
