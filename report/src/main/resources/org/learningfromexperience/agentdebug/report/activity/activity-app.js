@@ -1756,10 +1756,16 @@ function rplShow(i){if(rplIdeOff())return;var R=rplRows();if(!R.length)return;RP
 // above it stays where it is
 function rplLogFollow(){var b=document.getElementById('logsc'),r=b&&b.querySelector('li.cur');if(r)b.scrollTop=r.offsetTop-b.clientHeight/2;}
 function rplIdeOff(){return isIJ()&&!!M&&!!M.live;}
-function rplFollow(){if(avOn&&avTab==='ad'){rplLogFollow();return;}var sel=avOn?{tl:'#p2b tr.cur',rs:'#seqbox .cur'}[avTab]:null,
-    e=sel?document.querySelector(sel):(hlKey&&document.getElementById(hlKey));
-  if(!e&&avOn&&avTab==='tl'&&hlKey)e=document.getElementById(hlKey);if(!e)return;
-  e.scrollIntoView({block:sel?'center':'nearest',behavior:'smooth'});}
+// 0.5.6 (CI, 19 Dec 2026): the scroll waits for the next frame. Changing tab (avRestore) puts the page back where it
+// was with window.scrollTo now and once more in the next frame; a step shown right after the tab change (Play, Next)
+// started its scroll first, and that second scrollTo cancelled it, so the row stayed out of view. A frame callback
+// registered later runs later in the same frame, so the follow scroll now comes after the tab's.
+function rplFollow(){if(avOn&&avTab==='ad'){rplLogFollow();return;}
+  var go=function(){var sel=avOn?{tl:'#p2b tr.cur',rs:'#seqbox .cur'}[avTab]:null,
+      e=sel?document.querySelector(sel):(hlKey&&document.getElementById(hlKey));
+    if(!e&&avOn&&avTab==='tl'&&hlKey)e=document.getElementById(hlKey);if(!e)return;
+    e.scrollIntoView({block:sel?'center':'nearest',behavior:'smooth'});};
+  if(window.requestAnimationFrame)requestAnimationFrame(go);else go();}
 function rplHand(){if(!RPL.timer||!follow||!M||M.live)return;follow=false;var c=document.getElementById('rplf');if(c)c.checked=false;}
 window.addEventListener('wheel',rplHand,{passive:true});window.addEventListener('touchmove',rplHand,{passive:true});
 window.addEventListener('keydown',function(ev){if(/^(PageUp|PageDown|ArrowUp|ArrowDown|Home|End)$/.test(ev.key))rplHand();});

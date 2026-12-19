@@ -2193,9 +2193,14 @@ class ActivityBrowserTest {
             assertEquals(Boolean.TRUE, page.evaluate("() => document.getElementById('rplf').checked"), "Follow starts on");
             page.click(tab("Timeline"));
             page.evaluate("() => rplShow(rplRows().length-1)");
-            page.waitForTimeout(700);
             String inView = "() => {const r=document.querySelector('#p2b tr.cur');if(!r)return 'no current row';"
                     + "const b=r.getBoundingClientRect();return b.bottom>0&&b.top<window.innerHeight?'ok':'out of view '+b.top;}";
+            // the follow scroll is smooth and starts in the next frame: wait for it (up to 5 s on a slow CI runner)
+            try {
+                page.waitForFunction("() => (" + inView + ")() === 'ok'", null, new Page.WaitForFunctionOptions().setTimeout(5000));
+            } catch (com.microsoft.playwright.TimeoutError timeout) {
+                // reported by the assertion below, with where the row is
+            }
             assertEquals("ok", page.evaluate(inView), "Follow: the current Timeline row is in view");
             // Follow in the call log: its current row in view inside the log's own box
             page.click(tab("Communication and Call Log"));
