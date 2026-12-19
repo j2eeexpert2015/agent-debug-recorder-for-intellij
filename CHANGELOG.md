@@ -4,6 +4,30 @@
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-19
+
+### Changed
+
+- An IntelliJ recording is replayed in its HTML report only. Once the recording ends, the tool window shows Open report;
+  Previous, Play, Next, Restart, the speed and "Drag to any moment" are in the report.
+- The report's replay steps through every call. The choice between "Replay all calls" and "Replay debugger events only"
+  is gone.
+- The report's replay has Follow, on by default: while it plays, the current step stays in view in the tab you have
+  open (the Timeline row, the call-log row, the Runtime sequence box; in One page, its card). Scrolling by hand turns
+  it off; tick it again to follow.
+- IntelliJ's MCP mode (direct or router) is no longer shown in the status line at the top or in the agent's details;
+  the report keeps it in its data for diagnosis.
+- The report's Follow also works in Communication and Call Log: the call log keeps its current row in view inside its own
+  box, so the diagram above it stays put.
+- The view switch reads Tabs, then One Page; Tabs is still the view a recording opens in.
+- Tab names are in title case, as JetBrains' UI guidelines ask for tabs: Communication and Call Log, Runtime Sequence,
+  Changes & Validation (and, in Eclipse, Agent Details); the matching section titles in One Page too (Runtime Sequence,
+  Changes & Validation, Call Log).
+- Timeline in a narrow view (620 px or less, for example the tool window docked next to the agent's terminal): the
+  start time and duration columns are hidden so each step's text has room and rows stay short. The time is in the
+  tooltip of the step's number and status, and in its details. A wider view (a separate or maximized window) is
+  unchanged.
+
 ## [0.5.4] - 2026-12-17
 
 ### Changed

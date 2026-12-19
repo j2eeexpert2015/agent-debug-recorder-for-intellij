@@ -563,7 +563,8 @@ public final class ActivityPage {
         out.append(chip("model", "Model", model, "not stated"));
         out.append(chip("skill", "Skill", skill, "none reported"));
         out.append(chip("effort", "Effort", effort, "not stated"));
-        McpMode mcp = mcpMode(inv.steps());
+        // 0.5.5 (Ayan, 19 Dec 2026): an IntelliJ recording does not show the MCP mode (direct or router); the model keeps it
+        McpMode mcp = RECORDED.equals(inv.mode()) ? null : mcpMode(inv.steps());
         if (mcp != null) out.append(chip("mcp", "IntelliJ MCP", mcp.mode().substring(0, 1).toUpperCase(java.util.Locale.ROOT)
                 + mcp.mode().substring(1), "not used"));
         out.append("</div>");
@@ -687,7 +688,7 @@ public final class ActivityPage {
                 + " refused, retried by the agent";
         // REC-135: why, grouped, as the tooltip of the line; REC-133: how the agent reached IntelliJ's MCP server
         String causes = refused == 0 ? "" : refusalSummary(inv.steps());
-        McpMode mcp = mcpMode(inv.steps());
+        McpMode mcp = RECORDED.equals(inv.mode()) ? null : mcpMode(inv.steps());   // 0.5.5: not for IntelliJ recordings
         if (mcp != null) extra += " · " + mcp.mode();
         String timer = inv.finished() ? "took <span id=\"timer\"></span>" : "<span id=\"timer\"></span>";
         StringBuilder out = new StringBuilder("<div class=\"banner ").append(cls)

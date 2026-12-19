@@ -826,8 +826,8 @@ function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,
       return '<tr'+(c.s.n<v.last?' class="cvoldr"':'')+'><td>'+fvStepLink(c.s.n)+'</td><td>'+clk(c.s.start)+'</td><td>'+{test:'TEST',req:'REQUEST',dbg:'DEBUGGER',build:'BUILD',launch:'START'}[c.k]
         +'</td><td>'+esc(c.name)+(c.s.n<v.last?' <span class="cvold">before the last change</span>':'')+(c.cmd?'<code class="cvcmd">'+esc(c.cmd)+'</code>':'')+'</td><td>'+esc(c.out)+'</td></tr>';}).join('')+'</table>'
     :'<div class="fvmiss">Nothing was checked after the change.</div>';
-  if(cvFolded&&!avOn)return '<div class="phd" onclick="cvFolded=false;draw(window.__T)" title="Click to open"><span class="fold">&#9662;</span><b>Changes &amp; validation</b><span class="secsub">the recorded change per file, line by line, and the same check before and after</span><span class="p1sum">'+esc(r[0])+'</span></div>';
-  return '<div class="phd"'+(avOn?'':' onclick="cvFolded=true;draw(window.__T)" title="Click to fold"')+'>'+(avOn?'':'<span class="fold">&#9662;</span>')+'<b>Changes &amp; validation</b><span class="secsub">what the '+A+' changed and how the change was checked, from the recording</span></div><div class="cvbody">'
+  if(cvFolded&&!avOn)return '<div class="phd" onclick="cvFolded=false;draw(window.__T)" title="Click to open"><span class="fold">&#9662;</span><b>Changes &amp; Validation</b><span class="secsub">the recorded change per file, line by line, and the same check before and after</span><span class="p1sum">'+esc(r[0])+'</span></div>';
+  return '<div class="phd"'+(avOn?'':' onclick="cvFolded=true;draw(window.__T)" title="Click to fold"')+'>'+(avOn?'':'<span class="fold">&#9662;</span>')+'<b>Changes &amp; Validation</b><span class="secsub">what the '+A+' changed and how the change was checked, from the recording</span></div><div class="cvbody">'
     +cvResBox(v,st)+'<h3 class="cvh">1 &#183; How the change was validated</h3>'+list+'<h3 class="cvh">2 &#183; What changed</h3>'+files
     +'<h3 class="cvh">3 &#183; The reported problem, before and after</h3>'+ba+'<h3 class="cvh">4 &#183; Every check after the change</h3>'+every+'</div>';}
 function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
@@ -1418,13 +1418,17 @@ function lrBar(st){var lr=leftRunning(st);if(!lr.length)return '';var r=lr[0];
     +(r.port?' &#183; port '+esc(r.port):'')+(lr.length>1?' &#183; and '+(lr.length-1)+' more':'')+' &#183;'+lrLink(r)+'</span></div>';}
 // The Timeline step that started one: a STILL RUNNING tag and a line under it
 function lrOf(st,s){return leftRunning(st).filter(function(r){return r.n===s.n;})[0]||null;}
+// 0.5.5 (Ayan, 19 Dec 2026): a narrow view (the tool window docked next to the terminal) hides the Timeline's two time
+// columns so the step's text gets their room (activity-app.css, max-width 620px); the time stays in the tooltip of the
+// step's number and status, and in its details. A wide view (separate window, maximized) is unchanged.
+function tlWhen(at,took){return ' title="'+esc(clk(at)+(took?' &#183; '+took:''))+'"';}
 function callRow(st,s,k,L,cur,live){
     var mg=msgOf(s);if(mg)return tlfActive()?'':msgRow(st,s,k,L,cur,live,mg);
     var chk=tlChecks(st);if(chk.fold[s.n])return '';   // shown under its pause
     if(tlfActive()&&!tlfMatch(st,s))return '';   // REC-198: the Timeline's filter
     var ak=akind(s),rq=tlReq(st,s,ak),pc=chk.by[s.n],pe=isIJ()&&s.kind==='STOP'&&/^Paused/.test(s.title||'')?pauseEnd(st,st.seen,s):null;
     var rd=chk.rd[s.n]||[],vs=isIJ()&&s.kind==='STOP'&&s.cls?tlVars(s):[],lo=isIJ()?tlLogOut(s):null,lr=isIJ()?lrOf(st,s):null;
-    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+preTag(s)+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')+(lr?' <span class="lrchip">STILL RUNNING</span>':'')
+    return '<tr class="'+(k===cur?'cur':'')+(live&&st.cur===s?' live':'')+(live&&!st.cur&&k===L.length-1?' last':'')+(isIJ()?' ak'+(ak?' ak-'+(rq?'cmd':ak):''):'')+'"><td class="n"'+tlWhen(s.start,pe?dur(Math.max(0,pe.at-s.start)):st.done(s)?dur(s.ms):'')+'>'+s.n+'</td><td'+tlWhen(s.start,pe?dur(Math.max(0,pe.at-s.start)):st.done(s)?dur(s.ms):'')+'><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td><td>'+(rq||tlTitle(s,ak))+preTag(s)+(ak?' <span class="akl">'+(rq?'request':esc(akLabel(ak,s)))+'</span>':'')+(lr?' <span class="lrchip">STILL RUNNING</span>':'')
       +(lr?'<div class="lrl">'+(lr.what?esc(lr.what)+' &#183; ':'')+'started in the background, not stopped by the '+esc(agT())+'</div>':'')
       +(pc?' <span class="rqn">&#183; '+[].concat.apply([],pc).length+' value'+([].concat.apply([],pc).length>1?'s':'')+' checked</span>':'')
       +(rd.length?' <span class="rqn">&#183; '+rd.length+(pc?' other':'')+' read'+(rd.length>1?'s':'')+'</span>':'')
@@ -1457,7 +1461,7 @@ window.addEventListener('resize',function(){try{msgFit();}catch(x){}});
 function msgRow(st,s,k,L,cur,live,mg){var glow=(live||RPL.on)&&k===L.length-1&&!st.fin&&(RPL.on||st.idle<GLOW_MS),text=(s.reader||[]).join('\n'),
   long=msgLong(text),open=!!msgAll[s.n];
   var tag=mg.claude?esc(AgT())+' &#8594; you':'You &#8594; '+esc(agT()),lrm=/; (\d+ background commands? still running)$/.exec(mg.kind),sub=mg.claude?(mg.permission?'needs your permission':mg.interim?'update, its background task still runs':mg.failed?'turn failed':lrm?'its answer &#183; '+lrm[1]:'your turn'):(mg.prompt?'prompt':'reply');
-  return '<tr class="cv '+(mg.claude?'c':'y')+(glow?' glow':'')+(k===cur?' cur':'')+'"><td class="n">'+s.n+'</td><td><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td>'
+  return '<tr class="cv '+(mg.claude?'c':'y')+(glow?' glow':'')+(k===cur?' cur':'')+'"><td class="n"'+tlWhen(s.start,'')+'>'+s.n+'</td><td'+tlWhen(s.start,'')+'><span class="st '+stCls(st,s)+'">'+stTxt(st,s)+'</span></td>'
     +'<td><div class="cvh">'+tag+'<span class="wt">&#183; '+sub+'</span>'+(glow?'<span class="gdot"></span><span class="wt">'+(mg.claude?(mg.interim?'waiting for its background task':'waiting for you'):'just received')+'</span>':'')+'</div><div class="msg'+(long&&!open?' clip':'')+'"><div class="mt'+(mg.claude?' md':'')+'">'+(mg.claude?md(text):esc(text))+'</div></div>'
     +(long?'<button class="mm" onclick="event.stopPropagation();return msgToggle('+s.n+')">'+(open?'show less &#9652;':'show all &#9662;')+'</button>':'')+'</td>'
     +'<td class="t">'+clk(s.start)+'</td><td class="t"></td></tr>';}
@@ -1614,7 +1618,7 @@ function skillLine(){if(!isIJ()||!D||!D.steps)return '';
   else return '';
   return '<div class="arec"><span class="tag obs">OBSERVED</span> <b>Debugging skill:</b> '+v+'</div>';}
 function recordedLines(){if(!M)return '';
-  return skillLine()+(M.mcpMode?'<div class="arec"><span class="tag obs">OBSERVED</span> <b>IntelliJ MCP:</b> '+esc(M.mcpMode)+' &#183; '+M.mcpRouter+' call'+(M.mcpRouter===1?'':'s')+' through execute_tool (router), '+M.mcpDirect+' direct &#183; first at step '+M.mcpFirstStep+'</div>':'')
+  return skillLine()+(M.mcpMode&&!isIJ()?'<div class="arec"><span class="tag obs">OBSERVED</span> <b>IntelliJ MCP:</b> '+esc(M.mcpMode)+' &#183; '+M.mcpRouter+' call'+(M.mcpRouter===1?'':'s')+' through execute_tool (router), '+M.mcpDirect+' direct &#183; first at step '+M.mcpFirstStep+'</div>':'')
     +(M.refusedCount&&!(isIJ()&&M.usage&&M.usage.calls)?'<div class="arec"><span class="tag obs">OBSERVED</span> <b>Refused calls:</b> '+esc(M.refusedCauses||String(M.refusedCount))+'</div>':'');}
 function agentDetails(a){var v=[a.name?a.name+(a.ver?' '+a.ver:''):'',D.agent.model||'',D.agent.skill||'',D.agent.effort?'effort '+D.agent.effort:''].filter(function(x){return x;});
   // REC-162 (Ayan, 7 Dec 18:45): tokens and cost in the same box as the agent's details; the cost also in the folded line
@@ -1623,7 +1627,7 @@ function agentDetails(a){var v=[a.name?a.name+(a.ver?' '+a.ver:''):'',D.agent.mo
   return '<section class="part agsec'+(agFolded?' folded':'')+'" id="ag" title="The agent reported these itself; '+(isIJ()?'the recorder':'Eclipse')+' cannot verify them"><div class="phd" onclick="agFolded=!agFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent details</b><span class="secsub">as the agent reported them</span>'+(agFolded?'<span class="p1sum">'+esc(v.join(' · '))+'</span>':'')+'</div>'
     +'<div class="ainfo"><div class="arow">'+(a.name?chip('an','Agent',a.name+(a.ver?' '+a.ver:'')):'')+(D.agent.model?chip('md','Model',D.agent.model):'')+(D.agent.skill?chip('sk','Skill',D.agent.skill):'')+(D.agent.effort?chip('ef','Effort',D.agent.effort):'')+'</div>'+rec+'</div></section>';}
 function setTab(t){rightTab=t;draw(window.__T||0);return false;}
-var RPL={on:false,i:-1,timer:null,scope:'all',speed:1400},hlKey=null,lastRowKey=null,animOn=true;
+var RPL={on:false,i:-1,timer:null,speed:1400},hlKey=null,lastRowKey=null,animOn=true;
 function blockOf(k){var S=D.steps,s=S[k];if(!s)return null;
   if(s.kind==='CLEANUP')return 'fin';
   var pi=-1;for(var j=0;j<=k;j++){if(S[j].kind==='STOP'&&S[j].cls)pi++;}
@@ -1725,25 +1729,41 @@ function updStage(st,R){var stg=document.getElementById('stage');if(!stg)return;
     put(p1,false);void pk.offsetWidth;put(p2,true);
     mfTimer=setTimeout(function(){var n=document.getElementById('n-'+h[1]);if(n){n.classList.remove('hit');void n.offsetWidth;n.classList.add('hit');}i++;if(i<H.length)hop();},dt);})();
 }
-function rplRows(){var R=rows(state(D.finish+10));if(RPL.scope==='pauses')R=R.filter(function(r){return r.k==='evt';});return R;}
-function rplShow(i){var R=rplRows();if(!R.length)return;RPL.i=Math.max(0,Math.min(R.length-1,i));RPL.on=true;var r=R[RPL.i];hlKey=blockOf(r.si);window.__T=r.at+1;draw(r.at+1);
-  var e=hlKey&&document.getElementById(hlKey);if(e)e.scrollIntoView({block:'nearest',behavior:'smooth'});}
+// 0.5.5 (Ayan, 19 Dec 2026): one replay, every call; "debugger events only" skipped steps the tabs still showed
+function rplRows(){return rows(state(D.finish+10));}
+function rplShow(i){if(rplIdeOff())return;var R=rplRows();if(!R.length)return;RPL.i=Math.max(0,Math.min(R.length-1,i));RPL.on=true;var r=R[RPL.i];hlKey=blockOf(r.si);window.__T=r.at+1;draw(r.at+1);
+  if(follow||!M||M.live)rplFollow();}
+// 0.5.5 (Ayan, 19 Dec 2026): an IntelliJ recording is replayed in its HTML report only; the IDE's view keeps Open report.
+// The report's replay follows the current step in the tab you have open (Timeline: its row; Communication: the call-log
+// row; Runtime sequence: the current box); One page as before, its card. Scrolling by hand while it plays turns Follow off.
+// The call log (Communication and Call Log) follows inside its own box, the current row in its middle, so the diagram
+// above it stays where it is
+function rplLogFollow(){var b=document.getElementById('logsc'),r=b&&b.querySelector('li.cur');if(r)b.scrollTop=r.offsetTop-b.clientHeight/2;}
+function rplIdeOff(){return isIJ()&&!!M&&!!M.live;}
+function rplFollow(){if(avOn&&avTab==='ad'){rplLogFollow();return;}var sel=avOn?{tl:'#p2b tr.cur',rs:'#seqbox .cur'}[avTab]:null,
+    e=sel?document.querySelector(sel):(hlKey&&document.getElementById(hlKey));
+  if(!e&&avOn&&avTab==='tl'&&hlKey)e=document.getElementById(hlKey);if(!e)return;
+  e.scrollIntoView({block:sel?'center':'nearest',behavior:'smooth'});}
+function rplHand(){if(!RPL.timer||!follow||!M||M.live)return;follow=false;var c=document.getElementById('rplf');if(c)c.checked=false;}
+window.addEventListener('wheel',rplHand,{passive:true});window.addEventListener('touchmove',rplHand,{passive:true});
+window.addEventListener('keydown',function(ev){if(/^(PageUp|PageDown|ArrowUp|ArrowDown|Home|End)$/.test(ev.key))rplHand();});
 function rplStop(){if(RPL.timer){clearInterval(RPL.timer);RPL.timer=null;}}
 function rplPlay(){if(RPL.timer){rplStop();draw(window.__T);return false;}if(!RPL.on||RPL.i>=rplRows().length-1)RPL.i=-1;rplShow(RPL.i+1);
   RPL.timer=setInterval(function(){if(RPL.i>=rplRows().length-1){rplStop();draw(window.__T);return;}rplShow(RPL.i+1);},RPL.speed);draw(window.__T);return false;}
 function rplExit(){rplStop();RPL.on=false;RPL.i=-1;hlKey=null;lastRowKey=null;var t=nowT();window.__T=t;draw(t);return false;}
-function scrubBar(st){var e=document.getElementById('scrub');if(!e)return;if(!st.fin&&!RPL.on){e.innerHTML='';return;}
+function scrubBar(st){var e=document.getElementById('scrub');if(!e)return;if((!st.fin&&!RPL.on)||rplIdeOff()){e.innerHTML='';return;}
   var R=rplRows(),N=R.length,i=RPL.on?RPL.i:N-1,r=R[i]||{};
   var ticks=R.map(function(x,k){return x.k==='evt'&&/Breakpoint/.test(x.m)?'<i style="left:'+(N>1?k/(N-1)*100:0)+'%" title="'+esc(x.m)+'"></i>':'';}).join('');
   var inp=e.querySelector('input');if(inp&&+inp.max===N-1){if(document.activeElement!==inp)inp.value=i;e.querySelector('.sbv').innerHTML=clk10(r.at||0)+' &#183; '+esc((r.kl==='Debugger event'?'':r.kl+' ')+(r.m||''));return;}
   e.innerHTML='<div class="sb"><span class="sbl">Drag to any moment</span><div class="sbt"><input type="range" min="0" max="'+(N-1)+'" value="'+i+'" oninput="rplStop();rplShow(+this.value)"><div class="tk">'+ticks+'</div></div><span class="sbv">'+clk10(r.at||0)+' &#183; '+esc((r.kl==='Debugger event'?'':r.kl+' ')+(r.m||''))+'</span></div>';
 }
 function p1Controls(st){if(!st.fin&&!RPL.on)return '<div class="ctl"><label><input type="checkbox" '+(animOn?'checked':'')+' onchange="animOn=this.checked;document.body.classList.toggle(\'still\',!animOn)"> Animation</label></div>';
+  if(rplIdeOff())return '';
   var N=rplRows().length;
   return '<div class="ctl"><button onclick="rplStop();rplShow(RPL.i-1);return false;"'+(RPL.i<=0?' disabled':'')+'>Previous</button><button class="p" onclick="return rplPlay()">'+(RPL.timer?'Pause':'Play')+'</button><button onclick="rplStop();rplShow(RPL.i+1);return false;"'+(RPL.i>=N-1?' disabled':'')+'>Next</button><button onclick="rplStop();rplShow(0);return false;">Restart</button>'
-   +'<select title="Which call-log rows Previous, Play and Next step through; the call log itself always lists everything" onchange="RPL.scope=this.value;rplStop();rplShow(0)"><option value="all"'+(RPL.scope==='all'?' selected':'')+' title="Which call-log rows Previous, Play and Next step through">Replay all calls</option><option value="pauses"'+(RPL.scope==='pauses'?' selected':'')+'>Replay debugger events only</option></select>'
    +'<select onchange="RPL.speed=+this.value;if(RPL.timer){rplStop();rplPlay();}"><option value="2600"'+(RPL.speed===2600?' selected':'')+'>0.5&#215;</option><option value="1400"'+(RPL.speed===1400?' selected':'')+'>1&#215;</option><option value="700"'+(RPL.speed===700?' selected':'')+'>2&#215;</option><option value="350"'+(RPL.speed===350?' selected':'')+'>4&#215;</option><option value="175"'+(RPL.speed===175?' selected':'')+'>8&#215;</option></select>'
-   +'<label><input type="checkbox" '+(animOn?'checked':'')+' onchange="animOn=this.checked;document.body.classList.toggle(\'still\',!animOn)"> Animation</label><span class="sp"></span>'
+   +'<label><input type="checkbox" '+(animOn?'checked':'')+' onchange="animOn=this.checked;document.body.classList.toggle(\'still\',!animOn)"> Animation</label>'
+   +(M&&!M.live?'<label title="While the replay runs, keep the current step in view, in the tab you have open. Scrolling by hand turns it off."><input type="checkbox" id="rplf" '+(follow?'checked':'')+' onchange="follow=this.checked;if(follow&&RPL.on)rplFollow()"> Follow</label>':'')+'<span class="sp"></span>'
    +(RPL.on?'<button onclick="return rplExit()">Exit replay</button>':'')+'<span class="cnt2">'+(RPL.on?(RPL.i+1)+' of '+N:N+' entries')+'</span></div>';}
 // IntelliJ's live view (v0.3-38, Ayan 2 Dec 16:56-17:05): "Open report" as soon as a report file exists (it is first
 // written at the agent's answer), and "Stop Recording" while one is open (End investigation until v0.3-40; Ayan 3 Dec
@@ -1797,7 +1817,7 @@ function draw(T){
   var rl=refList();if(rl)document.getElementById('nowh').insertAdjacentHTML('beforeend',rl);
   if(n.rows)document.getElementById('nowh').insertAdjacentHTML('beforeend','<div class="lrows">'+n.rows.map(function(r){return '<span class="lk">'+esc(r[0])+'</span><span class="lv">'+esc(r[1])+'</span>';}).join('')+'</div>');
   var c=card(st),app=document.getElementById('app');
-  if(!document.getElementById('hd')){app.innerHTML='<div class="cl2"><div class="lcol"><div id="hd"></div><section class="part" id="dbg"><div class="phd" title="Click to fold or open. Click a step for its details; its N calls button shows or hides its calls" onclick="tlFolded=!tlFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Timeline</b><span class="secsub">what the agent asked and what the program did, step by step</span><span class="secsub tln" id="tln"></span><span class="tog" id="tlm"></span></div><div id="tlf" class="tlf"></div><div id="p2b"></div></section></div><div class="rcol"><section class="part" id="cv"></section><section class="part" id="ov"></section><div id="cc"></div><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh" title="Click to fold or open" onclick="lgFolded=!lgFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Call log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="event.stopPropagation();lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section></div></div>';}
+  if(!document.getElementById('hd')){app.innerHTML='<div class="cl2"><div class="lcol"><div id="hd"></div><section class="part" id="dbg"><div class="phd" title="Click to fold or open. Click a step for its details; its N calls button shows or hides its calls" onclick="tlFolded=!tlFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Timeline</b><span class="secsub">what the agent asked and what the program did, step by step</span><span class="secsub tln" id="tln"></span><span class="tog" id="tlm"></span></div><div id="tlf" class="tlf"></div><div id="p2b"></div></section></div><div class="rcol"><section class="part" id="cv"></section><section class="part" id="ov"></section><div id="cc"></div><section class="part" id="rs"><div class="phd" id="rsh" onclick="rsFolded=!rsFolded;draw(window.__T)"></div><div id="seqbox"></div></section><section class="part" id="ad"><div class="phd" onclick="p1Folded=!p1Folded;draw(window.__T)"><span class="fold">&#9662;</span><b>Agent and debugger</b><span class="secsub">click to fold</span><span id="p1sum" class="p1sum"></span></div><div class="p1b"><div class="p1l">'+stageHTML()+'</div><div class="p1r"><div class="rh" title="Click to fold or open" onclick="lgFolded=!lgFolded;draw(window.__T)"><span class="fold">&#9662;</span><b>Call Log</b><span id="p1n" class="n"></span><button id="lgx" class="tcx" onclick="event.stopPropagation();lgAll=!lgAll;draw(window.__T);return false;"></button></div><div id="p1log"></div></div></div></section></div></div>';}
   setH(document.getElementById('hd'),headHTML());
   // 1 Dec 11:07 (Ayan): left = prompt, Agent details, Timeline; right = the Conclusion on top once it is there
   setH(document.getElementById('cc'),c.fin||'');
@@ -1811,14 +1831,14 @@ function draw(T){
   // part 2
   var tog='<span class="tog"><button class="'+(pathMode==='pauses'?'on':'')+'" onclick="event.stopPropagation();return setMode(\'pauses\')">Pauses</button><button class="'+(pathMode==='call'?'on':'')+'" onclick="event.stopPropagation();return setMode(\'call\')">Call path</button></span>';
   document.getElementById('rs').classList.toggle('folded',rsFolded);
-  document.getElementById('rsh').innerHTML='<span class="fold">&#9662;</span><b>Runtime sequence</b><span class="secsub">'+(pathMode==='call'?'how the program got to each pause':isIJ()&&lpItems(st)?'where the program paused or logged, in order':'where the program paused, in order')+' &#183; click a box</span>'+(rsFolded?'':tog);
+  document.getElementById('rsh').innerHTML='<span class="fold">&#9662;</span><b>Runtime Sequence</b><span class="secsub">'+(pathMode==='call'?'how the program got to each pause':isIJ()&&lpItems(st)?'where the program paused or logged, in order':'where the program paused, in order')+' &#183; click a box</span>'+(rsFolded?'':tog);
   document.getElementById('dbg').classList.toggle('folded',tlFolded);var _p1r=document.querySelector('#ad .p1r');if(_p1r)_p1r.classList.toggle('lgfold',lgFolded);
   document.getElementById('tln').textContent=st.seen.length?st.seen.length+' call'+(st.seen.length>1?'s':''):'';
   document.getElementById('tlm').innerHTML='<button class="'+(tlMode==='step'?'on':'')+'" onclick="event.stopPropagation();return setTl(\'step\')" title="The calls inside the step they were made in">By step</button><button class="'+(tlMode==='all'?'on':'')+'" onclick="event.stopPropagation();return setTl(\'all\')" title="All calls in one list, in order">All calls</button>';
   if(!avHid('tl')){tlfDraw(st);setH(document.getElementById('p2b'),'<div class="flowcol" id="tcb">'+(tlMode==='all'?calls(st):timeline(st,c))+'</div>',hlKey);}scrubBar(st);
   if(!avHid('rs'))setH(document.getElementById('seqbox'),'<div class="mapcol">'+(pathMode==='call'?callMap(st):map(st))+'</div>',hlKey);
   document.querySelectorAll('details[data-k]').forEach(function(d){var k=d.getAttribute('data-k');if(open[k])d.open=true;});
-  var _nl=document.getElementById('logsc');if(_nl){if(RPL.on){var cr=_nl.querySelector('li.cur');if(cr)_nl.scrollTop=cr.offsetTop-_nl.clientHeight/2;}else _nl.scrollTop=(follow&&_lf)?_nl.scrollHeight:_lt;}
+  var _nl=document.getElementById('logsc');if(_nl){if(RPL.on){var cr=(follow||M.live)&&_nl.querySelector('li.cur');if(cr)_nl.scrollTop=cr.offsetTop-_nl.clientHeight/2;else _nl.scrollTop=_lt;}else _nl.scrollTop=(follow&&_lf)?_nl.scrollHeight:_lt;}
   if(hlKey){var hb=document.getElementById(hlKey);if(hb)hb.classList.add('hl');}
   rootVar('--toph',(document.getElementById('top').offsetHeight+6)+'px');
   window.__det=c.det;sheet();
@@ -2014,8 +2034,9 @@ setInterval(function(){if(!(M&&M.live&&D&&D.finish==null&&!RPL.on&&!document.hid
 // and open that part if it was folded. The choice and the tab are remembered in this browser when it allows it.
 // Ayan, 7 Dec 17:40: Agent details at the top of the Overview; Prompt, then Changes & validation, then Conclusion
 // REC-187 (Ayan, 8 Dec 15:27-23:04): the Overview is the last tab, after the Conclusion, not the first
-var AV_TABS=[['tl','Timeline'],['ad','Communication and call log'],['rs','Runtime sequence'],['pr','Prompt'],
-  ['cv','Changes &amp; validation'],['cc','Conclusion'],['ov','Overview'],['ag','Agent details']];
+// 0.5.5 (Ayan, 19 Dec 2026): tab names in title case, as JetBrains' UI guidelines ask for tabs and buttons
+var AV_TABS=[['tl','Timeline'],['ad','Communication and Call Log'],['rs','Runtime Sequence'],['pr','Prompt'],
+  ['cv','Changes &amp; Validation'],['cc','Conclusion'],['ov','Overview'],['ag','Agent Details']];
 // REC-154: Overview only for IntelliJ recordings; Changes & validation only once the agent changed code. REC-157 (Ayan,
 // 7 Dec 17:10): in IntelliJ recordings Agent details is part of the Overview (under the stages), not a tab of its own.
 function avShown(t){if(t==='ov')return isIJ();
@@ -2055,9 +2076,9 @@ function avBar(){var top=document.getElementById('top');if(!top)return;
   var n={tl:D?D.steps.length:0};
   setH(b,'<div class="avtabs">'+(avOn?AV_TABS.filter(function(t){return avShown(t[0]);}).map(function(t){return '<button class="avt'+(t[0]===avTab?' on':'')
       +'" onclick="return avSet(null,\''+t[0]+'\')">'+t[1]+(n[t[0]]?'<span class="avn">'+n[t[0]]+'</span>':'')+'</button>';}).join('')
-      :'<span class="avlbl">One page</span>')+'</div>'
-    +'<div class="avsw" title="How the investigation is shown"><button class="'+(avOn?'':'on')+'" onclick="return avSet(\'page\')">One page</button>'
-    +'<button class="'+(avOn?'on':'')+'" onclick="return avSet(\'tabs\')">Tabs</button></div>');
+      :'<span class="avlbl">One Page</span>')+'</div>'
+    +'<div class="avsw" title="How the investigation is shown"><button class="'+(avOn?'on':'')+'" onclick="return avSet(\'tabs\')">Tabs</button>'
+    +'<button class="'+(avOn?'':'on')+'" onclick="return avSet(\'page\')">One Page</button></div>');   // 0.5.5: Tabs first
   document.body.classList.toggle('av',avOn);
   AV_TABS.forEach(function(t){document.body.classList.toggle('av-'+t[0],avOn&&avTab===t[0]);});}
 avOpen();

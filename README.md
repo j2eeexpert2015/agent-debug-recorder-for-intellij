@@ -118,7 +118,7 @@ IntelliJ shows *Debugging report written* with **Open report**.
 ## What you get
 
 - **Live view** (tool window, **Open in Editor**, **Open in Separate Window**), in tabs: Timeline, Communication and
-  call log, Runtime sequence, Prompt, Conclusion, Agent details; or everything on one page. It follows IntelliJ's light or
+  Call Log, Runtime Sequence, Prompt, Changes & Validation, Conclusion, Overview; or everything on one page. It follows IntelliJ's light or
   dark theme.
 - **Who did what:** each row has a coloured bar and a label (debugger, breakpoint, logpoint, pause, command, code,
   IntelliJ) and names its source ("Agent (Claude) ran: …", "IntelliJ: …"). Breakpoints are in IntelliJ's red; a
