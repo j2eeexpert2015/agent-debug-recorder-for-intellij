@@ -1095,3 +1095,8 @@ table.cvtab th{background:var(--panel)}table.cvtab td:nth-child(-n+3),table.cvta
 .cvuse ul{margin:4px 0 2px;padding-left:18px}.cvuse .cvup{color:var(--muted)}
 /* Ayan, 7 Dec 18:45: the prompt as a readable paragraph, not one line across a wide window */
 .prompt .ptxt{max-width:100ch}
+
+/* 0.5.5 (Ayan, 19 Dec 2026): narrow view, e.g. the tool window next to the agent's terminal: the Timeline's start time
+   and duration columns give their room to the step's text (time in the tooltip of the number and status, and in the
+   step's details). Wider than 620px (a separate or maximized window) nothing changes. */
+@media (max-width:620px){table.c td.t{display:none}}

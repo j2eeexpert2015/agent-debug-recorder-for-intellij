@@ -299,10 +299,10 @@ class ActivityBrowserTest {
     // REC-157: in IntelliJ recordings Agent details is shown in the Overview, not as a tab of its own
     // REC-187, REC-189 (0.5.1): the Overview last; the agent's and the run's details are inside it (no #ag in IntelliJ)
     private static final String[][] TABS = {{"Timeline", "#dbg"},
-            {"Communication and call log", "#ad .p1l,#ad .p1r"},
-            {"Runtime sequence", "#rs"}, {"Prompt", "#hd .prompt"}, {"Conclusion", "#cc"}, {"Overview", "#ov"}};
+            {"Communication and Call Log", "#ad .p1l,#ad .p1r"},
+            {"Runtime Sequence", "#rs"}, {"Prompt", "#hd .prompt"}, {"Conclusion", "#cc"}, {"Overview", "#ov"}};
     /** The One page | Tabs switch, and a tab by its name (the page's buttons have no IDs of their own). */
-    private static final String ONE_PAGE = "#avbar .avsw button:has-text('One page')";
+    private static final String ONE_PAGE = "#avbar .avsw button:has-text('One Page')";
 
     private static String tab(String name) {
         return "#avbar .avt:has-text('" + name + "')";
@@ -322,7 +322,7 @@ class ActivityBrowserTest {
                 page.setContent(report);
                 assertTabBar(page, report, problems, "tabs " + at);
                 // REC-187: Overview last; Changes & validation only when the agent changed code (not in this recording)
-                assertEquals(List.of("Timeline", "Communication and call log", "Runtime sequence", "Prompt", "Conclusion", "Overview"),
+                assertEquals(List.of("Timeline", "Communication and Call Log", "Runtime Sequence", "Prompt", "Conclusion", "Overview"),
                         page.evaluate("() => Array.from(document.querySelectorAll('#avbar .avt')).map(b => b.firstChild.textContent)"),
                         at + ": the tabs, in order, shown by default for a recording");
                 for (String[] tab : TABS) {
@@ -1023,9 +1023,11 @@ class ActivityBrowserTest {
             live.click(".nowbar .chip.refc");
             assertEquals(0, ((Number) live.evaluate("() => document.querySelectorAll('.refl').length")).intValue(),
                     "a second click closes the list");
+            // 0.5.5 (Ayan, 19 Dec 2026): no mode in Agent details or the banner of an IntelliJ recording either
             String lines = (String) live.evaluate("() => recordedLines()");
-            assertTrue(lines.contains("router mode") && lines.contains("through execute_tool (router)")
-                    && lines.contains("project not recognized"), lines);
+            assertTrue(!lines.contains("router mode") && !lines.contains("execute_tool"), lines);
+            String banner = ActivityPage.banner(inv);
+            assertTrue(!banner.contains("router mode") && !banner.contains("direct mode") && banner.contains("refused"), banner);
             assertEquals(List.of(), problems, "no script error and no dialog");
         } finally {
             live.close();
@@ -1558,8 +1560,8 @@ class ActivityBrowserTest {
         ActivityStore.Investigation inv = answered("RECORDED", fixSteps(true), FIX_ANSWER, null);
         Page page = conclusion(problems, inv);
         try {
-            assertEquals(List.of("Timeline", "Communication and call log", "Runtime sequence", "Prompt",
-                    "Changes & validation", "Conclusion", "Overview"), page.evaluate("() => [...document.querySelectorAll('#avbar .avt')].map(b => b.childNodes[0].textContent)"));
+            assertEquals(List.of("Timeline", "Communication and Call Log", "Runtime Sequence", "Prompt",
+                    "Changes & Validation", "Conclusion", "Overview"), page.evaluate("() => [...document.querySelectorAll('#avbar .avt')].map(b => b.childNodes[0].textContent)"));
             assertEquals("\u270e 2 FILES CHANGED \u00b7 AGENT\u2019S TESTS PASSED", page.evaluate("() => document.querySelector('.nowbar .chip.edc').textContent"),
                     "REC-192: says whose tests passed");
             page.click(tab("Overview"));
@@ -2163,5 +2165,76 @@ class ActivityBrowserTest {
         } finally {
             live.close();
         }
+    }
+
+    @Test
+    @DisplayName("BR-51 (0.5.5, Ayan 19 Dec 2026): an IntelliJ recording is replayed in its HTML report only: the IDE's view, finished, has Open report and no replay controls; the report has one replay (every call) and Follow, which keeps the current Timeline row and call-log row in view in Tabs; Tabs before One Page")
+    void replayOnlyInTheReport() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Investigation done = withReportFile(finishedWithTable(), "C:/reports/run.html");
+        Page live = liveView(problems, done);
+        try {
+            String bar = (String) live.evaluate("() => document.querySelector('.nowbar').innerText");
+            assertTrue(bar.contains("Open report"), bar);
+            assertTrue(!bar.contains("Previous") && !bar.contains("Play") && !bar.contains("Restart"), bar);
+            assertEquals("", live.evaluate("() => document.getElementById('scrub').innerHTML"), "no Drag to any moment in the IDE");
+            live.evaluate("() => rplShow(0)");
+            assertEquals(Boolean.FALSE, live.evaluate("() => RPL.on"), "a replay cannot start in the IDE");
+        } finally {
+            live.close();
+        }
+        Page page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1000, 420));
+        page.onPageError(error -> problems.add("page error: " + error));
+        try {
+            page.setContent(ActivityApp.report(finishedWithTable(), 0, ZONE, "Agent Debug Recorder for IntelliJ"));
+            String bar = (String) page.evaluate("() => document.querySelector('.nowbar').innerText");
+            assertTrue(bar.contains("Previous") && bar.contains("Play") && bar.contains("Follow") && !bar.contains("debugger events only")
+                    && !bar.contains("Replay all calls"), bar);
+            assertEquals(Boolean.TRUE, page.evaluate("() => document.getElementById('rplf').checked"), "Follow starts on");
+            page.click(tab("Timeline"));
+            page.evaluate("() => rplShow(rplRows().length-1)");
+            page.waitForTimeout(700);
+            String inView = "() => {const r=document.querySelector('#p2b tr.cur');if(!r)return 'no current row';"
+                    + "const b=r.getBoundingClientRect();return b.bottom>0&&b.top<window.innerHeight?'ok':'out of view '+b.top;}";
+            assertEquals("ok", page.evaluate(inView), "Follow: the current Timeline row is in view");
+            // Follow in the call log: its current row in view inside the log's own box
+            page.click(tab("Communication and Call Log"));
+            page.evaluate("() => rplShow(rplRows().length-1)");
+            String logInView = "() => {const b=document.getElementById('logsc'),r=b&&b.querySelector('li.cur');if(!r)return 'no current row';"
+                    + "const x=b.getBoundingClientRect(),y=r.getBoundingClientRect();return y.bottom>x.top&&y.top<x.bottom?'ok':'out of the box';}";
+            assertEquals("ok", page.evaluate(logInView), "Follow: the current call-log row is in view");
+            // Tabs first, then One Page; tab names in title case
+            assertEquals(List.of("Tabs", "One Page"), page.evaluate("() => [...document.querySelectorAll('#avbar .avsw button')].map(b => b.textContent)"));
+            page.click(tab("Timeline"));
+            page.evaluate("() => {document.getElementById('rplf').click();window.scrollTo(0,0);rplShow(0);rplShow(rplRows().length-1);}");
+            page.waitForTimeout(700);
+            assertEquals(0, ((Number) page.evaluate("() => Math.round(window.scrollY)")).intValue(), "Follow off: the page stays where it is");
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            page.close();
+        }
+    }
+
+    @Test
+    @DisplayName("BR-52 (0.5.5, Ayan 19 Dec 2026): a narrow view (the tool window next to the terminal) hides the Timeline's two time columns, the time stays in the tooltip of the step's number; a wide view (separate or maximized window) keeps them")
+    void narrowTimelineDropsTimeColumns() {
+        List<String> problems = new ArrayList<>();
+        String report = ActivityApp.report(finishedWithTable(), 0, ZONE, "Agent Debug Recorder for IntelliJ");
+        String shown = "() => {const t=document.querySelector('#p2b table.c td.t');return t?getComputedStyle(t).display:'no time cell';}";
+        for (int[] size : new int[][]{{520, 600}, {1366, 700}}) {
+            boolean narrow = size[0] <= 620;
+            Page page = browser.newPage(new Browser.NewPageOptions().setViewportSize(size[0], size[1]));
+            page.onPageError(error -> problems.add("page error: " + error));
+            try {
+                page.setContent(report);
+                page.click(tab("Timeline"));
+                assertEquals(narrow ? "none" : "table-cell", page.evaluate(shown), size[0] + " px wide");
+                String tip = (String) page.evaluate("() => document.querySelector('#p2b table.c td.n').title");
+                assertTrue(tip.matches("\\d+:\\d\\d.*"), "the start time in the number's tooltip: " + tip);
+            } finally {
+                page.close();
+            }
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
     }
 }
