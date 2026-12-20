@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The "Set Up will:" summary of the Set Up dialog (REC-130): SET-29 to SET-31 in docs/testing/testing.md. */
 class SetupSummaryTest {
 
-    private static final DebugSkill.Plan ADD = new DebugSkill.Plan("x", false, "Add the debugging skill .claude/skills/intellij-debugging/SKILL.md");
+    private static final DebugSkill.Plan ADD = new DebugSkill.Plan("x", false, "Add the debugging skill .claude/skills/agent-debug-recorder/SKILL.md");
     private static final DebugSkill.Plan UP_TO_DATE = new DebugSkill.Plan(null, false, "The debugging skill is already up to date");
     private static final DebugSkill.Plan OLDER = new DebugSkill.Plan("x", false, "Update the debugging skill (written by an older Agent Debug Recorder)");
 

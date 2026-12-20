@@ -18,7 +18,7 @@ class DebugSkillTest {
     @DisplayName("U-47: the skill's text: the minutes, the server's tool names, build first only when chosen, no placeholders left")
     void text() {
         String skill = DebugSkill.render(3, false, "idea");
-        assertTrue(skill.startsWith("---\nname: intellij-debugging\ndescription: "));
+        assertTrue(skill.startsWith("---\nname: agent-debug-recorder\ndescription: "));
         assertTrue(skill.contains("for up to 3 minutes in total"));
         assertTrue(skill.contains("Do not call `mcp__idea__xdebug_start_debugger_session` again"));
         assertTrue(skill.contains("`mcp__idea__xdebug_get_debugger_status` every 15 to 20 seconds"));
@@ -41,7 +41,7 @@ class DebugSkillTest {
         assertEquals(DebugSkill.Found.OURS, DebugSkill.found(ours.replace("\n", "\r\n")), "line endings changed by git");
         String edited = ours.replace("every 15 to 20 seconds", "every 30 seconds");
         assertEquals(DebugSkill.Found.OURS_EDITED, DebugSkill.found(edited));
-        assertEquals(DebugSkill.Found.OTHER, DebugSkill.found("---\nname: intellij-debugging\n---\nMine.\n"));
+        assertEquals(DebugSkill.Found.OTHER, DebugSkill.found("---\nname: agent-debug-recorder\n---\nMine.\n"));
 
         assertEquals(ours, DebugSkill.configure(null, ours).newText());
         assertNull(DebugSkill.configure(ours, ours).newText(), "already up to date: nothing written");
@@ -57,11 +57,22 @@ class DebugSkillTest {
     }
 
     @Test
+    @DisplayName("U-107 (REC-220): Remove with \"delete the skill too\": our edited skill is removed as well; ours unedited as before; a skill the recorder did not write never")
+    void removeEditedToo() {
+        String ours = DebugSkill.render(3, false, "idea");
+        String edited = ours.replace("every 15 to 20 seconds", "every 30 seconds");
+        assertTrue(DebugSkill.removeEdited(edited).delete(), "edited, and you chose to delete it");
+        assertTrue(DebugSkill.removeEdited(ours).delete());
+        assertFalse(DebugSkill.removeEdited("---\nname: agent-debug-recorder\n---\nMine.\n").writes(), "not ours: kept");
+        assertFalse(DebugSkill.removeEdited(null).writes());
+    }
+
+    @Test
     @DisplayName("U-49: install, update and remove on a real folder; a file changed in between is not touched")
     void onDisk() throws Exception {
         Path root = Files.createTempDirectory("skill-test");
         Path file = DebugSkill.file(root);
-        assertEquals(root.resolve(".claude/skills/intellij-debugging/SKILL.md"), file);
+        assertEquals(root.resolve(".claude/skills/agent-debug-recorder/SKILL.md"), file);
         SettingsFile.Snapshot none = SettingsFile.read(file);
         SettingsFile.replace(none, DebugSkill.configure(none.text(), DebugSkill.render(3, false, "idea")).newText());
         assertEquals(DebugSkill.Found.OURS, DebugSkill.found(Files.readString(file)));

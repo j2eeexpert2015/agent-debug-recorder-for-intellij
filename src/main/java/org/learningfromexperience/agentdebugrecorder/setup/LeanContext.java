@@ -38,7 +38,12 @@ public final class LeanContext {
     public static final String CONNECTORS = "disableClaudeAiConnectors";
     public static final String BUILT_IN = "disableBundledSkills";
     public static final String OVERRIDES = "skillOverrides";
-    public static final String OURS = "intellij-debugging";
+    public static final String OURS = DebugSkill.NAME;
+    /**
+     * REC-222: the skill's name before 0.5.10. Never offered for turning off; an {@code "on"} an older Set Up wrote for it
+     * is taken out by Set Up and Remove (the skill itself is renamed by Set Up, see {@link DebugSkill#oldFile}).
+     */
+    public static final String OLD = DebugSkill.OLD_NAME;
     /** IntelliJ IDEA's own debugger skill (Settings > AI > Skills, installed for Claude Code as "Claude Agent (Global)"). */
     public static final String IJ = "ij-debugger";
     /** How the dialog's Exact changes name these lines. */
@@ -149,7 +154,7 @@ public final class LeanContext {
 
     /** Ours and IntelliJ's debugger skill: never offered for turning off (REC-183). */
     static boolean alwaysKept(@NotNull String name) {
-        return name.equalsIgnoreCase(OURS) || name.equalsIgnoreCase(IJ);
+        return name.equalsIgnoreCase(OURS) || name.equalsIgnoreCase(OLD) || name.equalsIgnoreCase(IJ);
     }
 
     /** Whether IntelliJ's debugger skill is installed for Claude Code, in the user's or the project's skill folder. */
@@ -243,6 +248,10 @@ public final class LeanContext {
                 overrides.put(OURS, "on");
                 changes.add(PREFIX + "keep " + OURS + " on.");
             }
+            if ("on".equals(overrides.get(OLD))) {   // REC-222: the old name's entry, written by an older Set Up
+                overrides.remove(OLD);
+                changes.add(PREFIX + "take out the entry for the old name " + OLD + ".");
+            }
             List<String> offNow = new ArrayList<>();
             for (String name : wanted.off()) {
                 if ("off".equals(overrides.get(name))) {
@@ -280,6 +289,10 @@ public final class LeanContext {
                 }
                 if ("on".equals(overrides.get(OURS))) {
                     overrides.remove(OURS);
+                    any = true;
+                }
+                if ("on".equals(overrides.get(OLD))) {   // REC-222
+                    overrides.remove(OLD);
                     any = true;
                 }
                 if (overrides.isEmpty()) root.remove(OVERRIDES);

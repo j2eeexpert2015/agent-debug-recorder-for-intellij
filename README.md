@@ -106,7 +106,7 @@ IntelliJ shows *Debugging report written* with **Open report**.
 - The hooks cover IntelliJ's MCP tools and these Claude Code tools: `Bash`, `PowerShell` and `Monitor` (commands),
   `Read`, `Grep`, `Glob` and `LSP` (reading code). Other tools (Edit, Write, web, subagents, other MCP servers) are not
   sent. After an update that adds tools, Set Up shows "update" once; run it again.
-- It also adds a Claude Code skill, `.claude/skills/intellij-debugging/SKILL.md` (on by default). It tells the agent how
+- It also adds a Claude Code skill, `.claude/skills/agent-debug-recorder/SKILL.md` (on by default; named `intellij-debugging` before 0.5.10). It tells the agent how
   to wait for a slow debug launch (IntelliJ builds first, and the agent's call can time out) instead of launching
   twice, and how long to wait for the started program to be ready (5 minutes each by default), never with a fixed
   sleep. The skill holds no token and may be committed. A skill you edited is never changed or removed.
@@ -147,9 +147,9 @@ IntelliJ shows *Debugging report written* with **Open report**.
 | To stop | Do this | What happens |
 |---|---|---|
 | One recording | **Stop Recording** (the red ■ in the tool window's title bar and in the live view) | The recording ends now and its report is written. The agent keeps working; your next prompt starts a new recording |
-| Recording in a project | Settings > Tools > Agent Debug Recorder > untick **Record agent debugging in this project** | The agent debugs exactly as before; nothing is recorded. The tool window says *Recording is turned off* with **Turn on**. Kept across restarts |
-| The hooks in a project | **Remove Agent Recording Setup (Claude Code)…** | Claude Code no longer calls the recorder for that project |
-| The plugin | Settings > Plugins > Agent Debug Recorder > **Disable** | Run *Remove Agent Recording Setup* in your projects first; otherwise Claude Code shows "hook failed" for every call there |
+| Recording in a project | Settings > Tools > Agent Debug Recorder > untick **Record agent debugging in this project** | Nothing is recorded, and the debugging skill is turned off for this project (`skillOverrides` in `.claude/settings.local.json`), so the agent debugs as it would without this plugin; start Claude Code again for it to apply. Turning it on puts the skill back as it was. The tool window says *Recording is turned off* with **Turn on**. Kept across restarts |
+| The hooks in a project | **Remove Agent Recording Setup (Claude Code)…** | Claude Code no longer calls the recorder for that project. The hooks and the recorder's settings are taken out, and the debugging skill is deleted; if you edited the skill, you choose whether to keep it or delete it too. The settings file itself, `debug-reports` and the tokens-and-cost setting (in your user settings, for all projects) stay |
+| The plugin | Settings > Plugins > Agent Debug Recorder > **Uninstall** | Its setup is taken out of every open project (hooks, the recorder's settings, the unedited debugging skill) and tokens and cost are turned off; reports and an edited skill stay. Projects that are not open keep their setup: run *Remove Agent Recording Setup* there first. **Disable** changes nothing: run *Remove Agent Recording Setup* first, otherwise Claude Code shows "hook failed" for every call there |
 
 ## Privacy and safety
 

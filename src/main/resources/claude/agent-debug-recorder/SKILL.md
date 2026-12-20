@@ -1,5 +1,5 @@
 ---
-name: intellij-debugging
+name: agent-debug-recorder
 description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_* and jvm_debug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, never to start a second one, how long to wait for the program to be ready, how to reproduce a problem the user describes in words, and how to write the final answer so a developer sees what happened and the fix can be applied and checked.
 ---
 
