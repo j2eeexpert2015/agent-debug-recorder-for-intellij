@@ -20,7 +20,7 @@ import java.util.List;
  *
  * <p>Claude Code reads {@code .claude/settings.local.json} from the folder it is started in, so the setup writes into
  * the project folder and the dialog says to start Claude Code there. Since v0.3-32 it also writes the debugging skill,
- * {@code .claude/skills/intellij-debugging/SKILL.md} ({@link DebugSkill}), and Remove takes it out again, when unedited.
+ * {@code .claude/skills/agent-debug-recorder/SKILL.md} ({@link DebugSkill}), and Remove takes it out again, when unedited.
  */
 @Service(Service.Level.PROJECT)
 public final class ClaudeSetupService {
@@ -40,11 +40,13 @@ public final class ClaudeSetupService {
      * @param skill    the debugging skill's file as read, or null when it couldn't be read
      * @param skills   the other skills Claude Code would load in this project (REC-179), without ours and IntelliJ's
      * @param ij       whether IntelliJ's debugger skill is installed for Claude Code (REC-183): shown as always kept
+     * @param oldSkill the skill under its name before 0.5.10 ({@link DebugSkill#oldFile}), or null (REC-222)
      */
     public record Preview(@NotNull Operation operation, @NotNull Path root, @NotNull Path file,
                           SettingsFile.@Nullable Snapshot snapshot, int port, @NotNull String token,
                           @NotNull GitExclude.Exclude exclude, @Nullable String problem,
-                          SettingsFile.@Nullable Snapshot skill, @NotNull List<LeanContext.Skill> skills, boolean ij) {
+                          SettingsFile.@Nullable Snapshot skill, @NotNull List<LeanContext.Skill> skills, boolean ij,
+                          SettingsFile.@Nullable Snapshot oldSkill) {
 
         /** The skill file's text, or null when there is none (or it couldn't be read). */
         public @Nullable String skillText() {
@@ -107,7 +109,13 @@ public final class ClaudeSetupService {
         }
         List<LeanContext.Skill> skills = LeanContext.find(LeanContext.userSkills(), root.resolve(".claude").resolve("skills"));
         boolean ij = LeanContext.ijInstalled(LeanContext.userSkills(), root.resolve(".claude").resolve("skills"));
-        return new Preview(operation, root, file, snapshot, port, token, exclude, problem, skill, skills, ij);
+        SettingsFile.Snapshot oldSkill = null;
+        try {
+            oldSkill = SettingsFile.read(DebugSkill.oldFile(root));
+        } catch (IOException e) {
+            // an old skill that can't be read is left alone
+        }
+        return new Preview(operation, root, file, snapshot, port, token, exclude, problem, skill, skills, ij, oldSkill);
     }
 
     /**
@@ -139,6 +147,22 @@ public final class ClaudeSetupService {
      * when unedited), or left alone. Pure.
      */
     public static @NotNull DebugSkill.Plan skillPlan(@NotNull Preview preview, boolean install, @NotNull String skillText) {
+        DebugSkill.Plan plan = newSkillPlan(preview, install, skillText);
+        // REC-222: the skill under its old name, written by an earlier version and unedited, goes (Set Up: replaced by
+        // the new one; Remove: taken out); an edited one stays and is named
+        if (preview.oldSkill() == null || (preview.operation() != Operation.REMOVE && !install)) return plan;
+        DebugSkill.Found old = DebugSkill.found(preview.oldSkill().text());
+        if (old == DebugSkill.Found.OURS)
+            return new DebugSkill.Plan(plan.newText(), plan.delete(), plan.change() + ". The skill's old name "
+                    + DebugSkill.OLD_NAME + ": its folder .claude/skills/" + DebugSkill.OLD_NAME + " is removed", true);
+        if (old == DebugSkill.Found.OURS_EDITED)
+            return new DebugSkill.Plan(plan.newText(), plan.delete(), plan.change() + ". The skill under its old name ("
+                    + ".claude/skills/" + DebugSkill.OLD_NAME + ") was edited by hand: kept; delete it yourself if you no longer need it",
+                    plan.removeOld());
+        return plan;
+    }
+
+    private static @NotNull DebugSkill.Plan newSkillPlan(@NotNull Preview preview, boolean install, @NotNull String skillText) {
         if (preview.skill() == null) return new DebugSkill.Plan(null, false, "The debugging skill's file can't be read: left as it is");
         if (preview.operation() == Operation.REMOVE) return DebugSkill.remove(preview.skillText());
         // fix4 (Ayan's screenshot, 6 Dec 16:06): unticked, Set Up never removes a skill that is there (Remove does);
@@ -151,17 +175,24 @@ public final class ClaudeSetupService {
 
     /** Writes or removes the skill as planned, if its file is unchanged since {@link #prepare}. Off the UI thread. */
     public void applySkill(@NotNull Preview preview, @NotNull DebugSkill.Plan plan) throws IOException {
-        if (preview.skill() == null || !plan.writes()) return;
-        Path file = DebugSkill.file(preview.root());
-        if (plan.delete()) {
-            SettingsFile.delete(preview.skill());
-            try {
-                java.nio.file.Files.deleteIfExists(file.getParent());   // only when empty
-            } catch (java.nio.file.DirectoryNotEmptyException ignored) {
-                // something else is in the folder: it stays
-            }
-        } else {
-            SettingsFile.replace(preview.skill(), plan.newText());
+        if (!plan.writes()) return;
+        if (preview.skill() != null && (plan.delete() || plan.newText() != null)) {
+            Path file = DebugSkill.file(preview.root());
+            if (plan.delete()) deleteSkill(preview.skill(), file);
+            else SettingsFile.replace(preview.skill(), plan.newText());
+            LocalFileSystem.getInstance().refreshIoFiles(List.of(file.toFile()));
+        }
+        if (plan.removeOld() && preview.oldSkill() != null)   // REC-222
+            deleteSkill(preview.oldSkill(), DebugSkill.oldFile(preview.root()));
+    }
+
+    /** Deletes a skill file if unchanged since read, and its folder when that is then empty. */
+    private static void deleteSkill(@NotNull SettingsFile.Snapshot skill, @NotNull Path file) throws IOException {
+        SettingsFile.delete(skill);
+        try {
+            java.nio.file.Files.deleteIfExists(file.getParent());   // only when empty
+        } catch (java.nio.file.DirectoryNotEmptyException ignored) {
+            // something else is in the folder: it stays
         }
         LocalFileSystem.getInstance().refreshIoFiles(List.of(file.toFile()));
     }
@@ -178,7 +209,7 @@ public final class ClaudeSetupService {
         if (found != DebugSkill.Found.OURS) return switch (found) {
             case NONE -> "The debugging skill is not in this project yet: Set Up Agent Recording (Claude Code) adds it.";
             case OURS_EDITED -> "The debugging skill was edited by hand, so it was not changed.";
-            default -> "A skill named intellij-debugging that the recorder did not write is there; it was not changed.";
+            default -> "A skill named agent-debug-recorder that the recorder did not write is there; it was not changed.";
         };
         ClaudeSetupState state = ClaudeSetupState.getInstance(project);
         DebugSkill.Plan plan = DebugSkill.configure(skill.text(), state.skillText(state.serverName()));
@@ -204,6 +235,59 @@ public final class ClaudeSetupService {
             LocalFileSystem.getInstance().refreshIoFiles(List.of(preview.file().toFile()));
         }
         if (preview.operation() == Operation.CONFIGURE) ClaudeSetupState.getInstance(project).serverName(serverName);
+    }
+
+    /**
+     * REC-221: the settings text with everything the recorder wrote taken out, as Remove does: its hooks, the agent
+     * context settings Set Up wrote, and its "off" for the skill (REC-219). Pure.
+     *
+     * @param newText the new text, or null when nothing changes
+     * @param problem why the file can't be changed, or null
+     */
+    public record Uninstall(@Nullable String newText, @Nullable String problem) {
+    }
+
+    static @NotNull Uninstall uninstallText(@Nullable String text, @NotNull LeanContext.Prior prior, @Nullable String skillBeforeOff) {
+        ClaudeHookSettings.Plan hooks = ClaudeHookSettings.remove(text);
+        if (hooks.problem() != null) return new Uninstall(null, hooks.problem());
+        String after = hooks.newText() != null ? hooks.newText() : text;
+        LeanContext.Result lean = LeanContext.apply(after, LeanContext.Wanted.NOTHING, prior);
+        if (lean.problem() != null) return new Uninstall(null, lean.problem());
+        if (lean.text() != null) after = lean.text();
+        RecordingSkill.Result skill = RecordingSkill.restore(after, skillBeforeOff, true);
+        if (skill.problem() != null) return new Uninstall(null, skill.problem());
+        if (skill.text() != null) after = skill.text();
+        return new Uninstall(after == text ? null : after, null);
+    }
+
+    /**
+     * REC-221: on uninstall, for this project, without asking: what Remove takes out ({@link #uninstallText}), and the
+     * debugging skill when unedited; an edited skill stays. Returns whether anything changed. Small files only.
+     */
+    public boolean removeForUninstall() throws IOException {
+        Path root = root();
+        if (root == null) return false;
+        ClaudeSetupState state = ClaudeSetupState.getInstance(project);
+        boolean changed = false;
+        Path file = settingsFile(root);
+        SettingsFile.Snapshot snapshot = SettingsFile.read(file);
+        Uninstall u = uninstallText(snapshot.text(), state.leanPrior(), state.skillBeforeOff());
+        if (u.problem() != null) throw new IOException(u.problem());
+        if (u.newText() != null) {
+            SettingsFile.replace(snapshot, u.newText());
+            LocalFileSystem.getInstance().refreshIoFiles(List.of(file.toFile()));
+            changed = true;
+        }
+        for (Path skillFile : List.of(DebugSkill.file(root), DebugSkill.oldFile(root))) {   // REC-222: the old name too
+            SettingsFile.Snapshot skill = SettingsFile.read(skillFile);
+            if (DebugSkill.remove(skill.text()).delete()) {
+                deleteSkill(skill, skillFile);
+                changed = true;
+            }
+        }
+        state.lean(LeanContext.Wanted.NOTHING, state.leanKept(), List.of());
+        state.skillBeforeOff(null);
+        return changed;
     }
 
     /** The project's current state, for the startup check after a port change. Off the UI thread. */
@@ -255,6 +339,9 @@ public final class ClaudeSetupService {
     /** REC-179: the agent-context line of Check Setup, from the settings files and the skills found now. */
     private static SetupCheck.Row leanRow(Path root, ClaudeSetupState state) {
         String local = textOrNull(settingsFile(root));
+        if (!state.recording() && state.skillBeforeOff() != null && "off".equals(LeanContext.oursSetting(local)))
+            return new SetupCheck.Row(SetupCheck.Level.INFO, "Debugging skill",
+                    "Off while recording is off in this project; turning recording on turns it back on");   // REC-219
         boolean localOn = "on".equals(LeanContext.oursSetting(local));
         boolean offElsewhere = !localOn && (LeanContext.turnsOursOff(textOrNull(LeanContext.userSkills().getParent().resolve("settings.json")))
                 || LeanContext.turnsOursOff(textOrNull(root.resolve(".claude").resolve("settings.json")))
@@ -283,6 +370,8 @@ public final class ClaudeSetupService {
         try {
             SettingsFile.Snapshot skill = SettingsFile.read(DebugSkill.file(root));
             SetupCheck.Skill found = SetupCheck.skill(skill.text(), true, state.skillText(state.serverName()));
+            if (found == SetupCheck.Skill.MISSING && state.installSkill()
+                    && java.nio.file.Files.isRegularFile(DebugSkill.oldFile(root))) return SetupCheck.Skill.OLDER;   // REC-222: Update renames it
             return found == SetupCheck.Skill.MISSING && !state.installSkill() ? SetupCheck.Skill.NOT_WANTED : found;
         } catch (IOException e) {
             return SetupCheck.skill(null, false, "");

@@ -33,6 +33,7 @@ public final class RecorderStartupActivity implements ProjectActivity {
     public @Nullable Object execute(@NotNull Project project, @NotNull Continuation<? super Unit> continuation) {
         HookServer server = HookServer.getInstance();
         server.ensureStarted();
+        org.learningfromexperience.agentdebugrecorder.setup.UninstallCleanup.getInstance();   // REC-221: listens for uninstall
         // the tool window button follows the recording state (v0.3-37); it changes on the UI thread only
         ApplicationManager.getApplication().invokeLater(() -> ToolWindowIcon.getInstance(project).start(), project.getDisposed());
         // A setup that points at an old port, or lacks hooks a newer version uses (v0.3-16: SessionEnd, StopFailure,

@@ -650,12 +650,15 @@ public final class RecorderService implements Disposable {
      */
     public void recordingOn(boolean on) {
         ClaudeSetupState.getInstance(project).recording(on);
+        // REC-219 (Ayan, 20 Dec 2026): off means off as a whole, the debugging skill too; on again puts it back as it was
+        org.learningfromexperience.agentdebugrecorder.setup.RecordingSkillSync.syncLater(project);
         if (on) return;
         submit(() -> {
             holdTurn = true;
             if (openId == null) return;
             close(Instant.now(), Steps.RECORDING_OFF, List.of("You turned recording off for this project in Agent Debug "
-                    + "Recorder's settings. The " + Steps.AGENT + " keeps debugging; nothing is recorded until you turn it on again."),
+                    + "Recorder's settings. The " + Steps.AGENT + " keeps debugging, without the debugging skill; nothing is recorded until "
+                    + "you turn it on again."),
                     Steps.RECORDER_SOURCE);
         });
     }

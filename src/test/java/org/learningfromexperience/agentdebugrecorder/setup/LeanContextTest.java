@@ -27,16 +27,17 @@ class LeanContextTest {
     }
 
     @Test
-    @DisplayName("SET-35: ticked: connectors and built-in skills off, the chosen skills off, intellij-debugging written as on; nothing else in the file changes; a second Set Up changes nothing")
+    @DisplayName("SET-35: ticked: connectors and built-in skills off, the chosen skills off, agent-debug-recorder written as on; nothing else in the file changes; a second Set Up changes nothing")
     void turnsOff() throws Exception {
         String before = "{\"permissions\":{\"allow\":[\"Bash(ls)\"]},\"skillOverrides\":{\"mine\":\"name-only\"}}";
-        LeanContext.Wanted wanted = new LeanContext.Wanted(true, false, List.of("docx", "eclipse-debugger", "intellij-debugging"));
+        LeanContext.Wanted wanted = new LeanContext.Wanted(true, false, List.of("docx", "eclipse-debugger", "agent-debug-recorder", "intellij-debugging"));
         LeanContext.Result r = LeanContext.apply(before, wanted, LeanContext.Prior.NONE);
         Map<String, Object> after = json(r.text());
         assertEquals(true, after.get(LeanContext.CONNECTORS));
         assertEquals(true, after.get(LeanContext.BUILT_IN));
         Map<String, Object> o = overrides(r.text());
-        assertEquals("on", o.get("intellij-debugging"), "ours is never turned off, and kept on explicitly");
+        assertEquals("on", o.get(LeanContext.OURS), "ours is never turned off, and kept on explicitly");
+        assertNull(o.get(LeanContext.OLD), "the old name is never written");
         assertEquals("off", o.get("docx"));
         assertEquals("off", o.get("eclipse-debugger"));
         assertEquals("name-only", o.get("mine"), "the user's own entry stays");
@@ -85,7 +86,8 @@ class LeanContextTest {
         write(user.resolve("folder-name").resolve("SKILL.md"), "no front matter\n");
         write(user.resolve(".trash").resolve("old").resolve("SKILL.md"), "---\nname: old\n---\n");
         write(user.resolve("eclipse").resolve("SKILL.md"), "---\nname: \"eclipse-debugger\"\n---\n");
-        write(project.resolve("intellij-debugging").resolve("SKILL.md"), "---\nname: intellij-debugging\n---\n");
+        write(project.resolve("agent-debug-recorder").resolve("SKILL.md"), "---\nname: agent-debug-recorder\n---\n");
+        write(project.resolve("intellij-debugging").resolve("SKILL.md"), "---\nname: intellij-debugging\n---\n");   // REC-222: the old name
         write(project.resolve("team").resolve("SKILL.md"), "---\nname: team-review\n---\n");
         // fix21-2: claude.ai skills are in synced/<account>/<skill>/ (Ayan's machine, 8 Dec)
         write(user.resolve("synced").resolve("a1_b2").resolve("course-video-script").resolve("SKILL.md"), "---\nname: course-video-script\n---\n");
@@ -100,18 +102,18 @@ class LeanContextTest {
     @Test
     @DisplayName("SET-38: Check Setup's Agent context line: small, not chosen, new skills on again (Update offered), ours off in another settings file")
     void checkLine() {
-        String local = "{\"disableClaudeAiConnectors\":true,\"skillOverrides\":{\"intellij-debugging\":\"on\",\"docx\":\"off\"}}";
+        String local = "{\"disableClaudeAiConnectors\":true,\"skillOverrides\":{\"agent-debug-recorder\":\"on\",\"docx\":\"off\"}}";
         List<LeanContext.Skill> found = List.of(new LeanContext.Skill("docx", "user"), new LeanContext.Skill("morning", "user"),
                 new LeanContext.Skill("kept-one", "user"));
         List<String> fresh = LeanContext.newSkills(local, found, List.of("kept-one"));
         assertEquals(List.of("morning"), fresh);
         assertEquals(LeanContext.State.NEW_SKILLS, LeanContext.state(true, false, fresh));
         assertEquals("1 new skill is on again: Update", LeanContext.row(LeanContext.State.NEW_SKILLS, fresh).text());
-        assertEquals("Small: only intellij-debugging and IntelliJ's tools", LeanContext.row(LeanContext.State.SMALL, List.of()).text());
+        assertEquals("Small: only agent-debug-recorder and IntelliJ's tools", LeanContext.row(LeanContext.State.SMALL, List.of()).text());
         assertEquals(SetupCheck.Level.INFO, LeanContext.row(LeanContext.State.NOT_CHOSEN, List.of()).level());
         assertEquals(LeanContext.State.OURS_OFF, LeanContext.state(false, true, List.of()));
         assertEquals(SetupCheck.Level.BAD, LeanContext.row(LeanContext.State.OURS_OFF, List.of()).level());
-        assertTrue(LeanContext.turnsOursOff("{\"skillOverrides\":{\"intellij-debugging\":\"off\"}}"));
+        assertTrue(LeanContext.turnsOursOff("{\"skillOverrides\":{\"agent-debug-recorder\":\"off\"}}"));
         assertEquals("on", LeanContext.oursSetting(local));
 
         Instant now = Instant.parse("2026-12-08T10:00:00Z");

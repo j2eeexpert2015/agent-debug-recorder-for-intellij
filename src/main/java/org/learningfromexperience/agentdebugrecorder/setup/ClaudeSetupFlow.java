@@ -187,17 +187,38 @@ public final class ClaudeSetupFlow {
             return;
         }
         DebugSkill.Plan skill = ClaudeSetupService.skillPlan(preview, false, "");
-        if (!plan.writes() && !skill.writes()) {
+        // REC-220: an edited skill of ours is kept unless you choose to delete it too
+        boolean edited = preview.skill() != null && DebugSkill.found(preview.skillText()) == DebugSkill.Found.OURS_EDITED;
+        if (!plan.writes() && !skill.writes() && !edited) {
             Messages.showInfoMessage(project, AgentDebugRecorderBundle.message("setup.remove.nothing"),
                     AgentDebugRecorderBundle.message("setup.remove.title"));
             return;
         }
-        int answer = Messages.showOkCancelDialog(project,
-                AgentDebugRecorderBundle.message("setup.remove.confirm", preview.file().toString()) + "\n\n" + skill.change(),
-                AgentDebugRecorderBundle.message("setup.remove.title"),
-                AgentDebugRecorderBundle.message("setup.remove.ok"), Messages.getCancelButton(),
-                Messages.getQuestionIcon());
-        if (answer != Messages.OK) return;
+        String confirm = AgentDebugRecorderBundle.message("setup.remove.confirm", preview.file().toString());
+        if (edited) {
+            int choice = Messages.showYesNoCancelDialog(project,
+                    confirm + "\n\n" + AgentDebugRecorderBundle.message("setup.remove.edited.question"),
+                    AgentDebugRecorderBundle.message("setup.remove.title"),
+                    AgentDebugRecorderBundle.message("setup.remove.edited.keep"),
+                    AgentDebugRecorderBundle.message("setup.remove.edited.delete"),
+                    Messages.getCancelButton(), Messages.getQuestionIcon());
+            if (choice == Messages.CANCEL) return;
+            if (choice == Messages.NO) {
+                DebugSkill.Plan delete = DebugSkill.removeEdited(preview.skillText());
+                skill = new DebugSkill.Plan(delete.newText(), delete.delete(), delete.change(), skill.removeOld());   // REC-222
+            }
+            if (!plan.writes() && !skill.writes()) {
+                Messages.showInfoMessage(project, AgentDebugRecorderBundle.message("setup.remove.nothing"),
+                        AgentDebugRecorderBundle.message("setup.remove.title"));
+                return;
+            }
+        } else {
+            int answer = Messages.showOkCancelDialog(project, confirm + "\n\n" + skill.change(),
+                    AgentDebugRecorderBundle.message("setup.remove.title"),
+                    AgentDebugRecorderBundle.message("setup.remove.ok"), Messages.getCancelButton(),
+                    Messages.getQuestionIcon());
+            if (answer != Messages.OK) return;
+        }
         state.lean(LeanContext.Wanted.NOTHING, state.leanKept(), java.util.List.of());   // REC-179: nothing of ours left
         write(project, preview, plan, skill, state.serverName());
     }
@@ -247,9 +268,11 @@ public final class ClaudeSetupFlow {
                 } else if (failure != null) {
                     error(project, AgentDebugRecorderBundle.message("setup.failed", failure));
                 } else if (preview.operation() == ClaudeSetupService.Operation.CONFIGURE) {
+                    RecordingSkillSync.syncLater(project);   // REC-219: recording off keeps the skill off after Set Up too
                     show(project, AgentDebugRecorderBundle.message("setup.done", preview.root().toString()),
                             NotificationType.INFORMATION);
                 } else {
+                    RecordingSkillSync.releaseLater(project);   // REC-219: nothing of ours left
                     show(project, AgentDebugRecorderBundle.message("setup.removed"), NotificationType.INFORMATION);
                 }
             }

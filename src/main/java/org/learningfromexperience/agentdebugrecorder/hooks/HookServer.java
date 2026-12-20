@@ -273,7 +273,10 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
         try {
             HookEvent event = HookEvents.parse(body);
             List<String> bases = new ArrayList<>();
-            for (Project p : ProjectManager.getInstance().getOpenProjects()) bases.add(p.getBasePath());
+            // REC-219: a project with recording off gets nothing from the recorder, not even this refresh
+            for (Project p : ProjectManager.getInstance().getOpenProjects())
+                if (!p.isDisposed() && org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupState.getInstance(p).recording())
+                    bases.add(p.getBasePath());
             String file = EditedFiles.changed(event, bases);
             if (file != null) EditedFileRefresher.refresh(file);
         } catch (RuntimeException e) {

@@ -4,6 +4,34 @@
 
 ## [Unreleased]
 
+## [0.5.10] - 2026-12-20
+
+### Changed
+
+- Turning recording off for a project now turns the debugging skill off too, so the agent debugs as it would without
+  this plugin. It uses Claude Code's own setting, `"skillOverrides": {"agent-debug-recorder": "off"}` in the project's
+  `.claude/settings.local.json` (the file Claude Code's /skills menu writes); the skill's file is not moved, edited or
+  deleted. Turning recording on puts back what was there before. An "off" you wrote yourself is never taken out, and a
+  change you make while recording is off stays. Remove Agent Recording Setup takes out what the recorder wrote.
+- With recording off, the recorder no longer makes IntelliJ refresh the files the agent edits in that project either.
+- Check Agent Recording Setup says when the skill is off because recording is off. If the setting can't be written, a
+  notification says so.
+- A Claude Code session started before the switch may still use the skill: start it again.
+- Remove Agent Recording Setup, when the debugging skill was edited by hand, now asks: keep the edited skill (as
+  before), or delete it too, so nothing of the recorder is left in the project. A skill the recorder did not write is
+  never deleted.
+- Uninstalling the plugin now takes its setup out of every open project, as Remove Agent Recording Setup does but
+  without asking: the hooks, the recorder's settings and its "off" for the skill, and the debugging skill if unedited
+  (an edited skill stays). It also turns tokens and cost off in the user settings (only the recorder's entries).
+  Reports stay. Projects that are not open are not touched; a notification says what was done. Disabling the plugin
+  changes nothing (it may be enabled again), and updating it never runs this.
+- The debugging skill is renamed from `intellij-debugging` to `agent-debug-recorder`
+  (`.claude/skills/agent-debug-recorder/SKILL.md`), so it is clearly the recorder's and not confused with IntelliJ's own
+  `ij-debugger`. After updating, Check Agent Recording Setup and a notification at startup say the skill is out of date;
+  Set Up (Update) writes the new skill and removes the old `intellij-debugging` folder if it was not edited (an edited
+  one is kept and named in the dialog). Remove Agent Recording Setup and uninstalling take out both names. Older reports
+  still show the old name as the recorder's skill.
+
 ## [0.5.9] - 2026-12-20
 
 ### Fixed

@@ -1629,9 +1629,10 @@ function refList(){if(!refOpen||!M||!M.refusals||!M.refusals.length||!D||!D.step
 function skillLine(){if(!isIJ()||!D||!D.steps)return '';
   var used=D.steps.filter(function(s){return s.tool==='Skill';}).map(function(s){return {n:s.n,name:String(fvArg(s,'skill')||s.title.replace(/^Load skill /,'')).trim()};});
   var pick=function(re){return used.filter(function(u){return re.test(u.name);})[0];};
-  var ours=pick(/(^|:)intellij-debugging$/i),ij=pick(/(^|:)ij-debugger$/i),
-      other=used.filter(function(u){return /debug/i.test(u.name)&&!/(^|:)(intellij-debugging|ij-debugger)$/i.test(u.name);})[0],v;
-  if(ours)v='<span class="sko">&#10003;</span> intellij-debugging '+fvStepLink(ours.n)+(ij?' &#183; also ij-debugger '+fvStepLink(ij.n):'');
+  // REC-222: the skill is agent-debug-recorder since 0.5.10 (intellij-debugging before; both are ours)
+  var ours=pick(/(^|:)(agent-debug-recorder|intellij-debugging)$/i),ij=pick(/(^|:)ij-debugger$/i),
+      other=used.filter(function(u){return /debug/i.test(u.name)&&!/(^|:)(agent-debug-recorder|intellij-debugging|ij-debugger)$/i.test(u.name);})[0],v;
+  if(ours)v='<span class="sko">&#10003;</span> '+esc(ours.name.replace(/^.*:/,''))+' '+fvStepLink(ours.n)+(ij?' &#183; also ij-debugger '+fvStepLink(ij.n):'');
   else if(ij)v='<span class="skw">!</span> Only ij-debugger: not the recorder&#39;s rules '+fvStepLink(ij.n);
   else if(other)v='<span class="skw">!</span> '+esc(other.name)+' instead '+fvStepLink(other.n);
   else if(D.finish!=null)v='<span class="skw">!</span> Not loaded';

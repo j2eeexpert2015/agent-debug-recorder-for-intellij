@@ -44,6 +44,11 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
         public List<String> leanWrittenOff = new ArrayList<>();
         public boolean leanWroteBuiltIn = false;
         public boolean leanWrote = false;
+        /**
+         * REC-219: what our skill's entry in skillOverrides was before recording off turned it "off" ({@link RecordingSkill#NONE}: none), so only
+         * that is put back; null when the recorder has no "off" of its own there.
+         */
+        public String skillBeforeOff = null;
     }
 
     private Settings settings = new Settings();
@@ -105,6 +110,15 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
 
     public synchronized void recording(boolean on) {
         settings.recording = on;
+    }
+
+    /** REC-219: see {@link Settings#skillBeforeOff}. */
+    public synchronized @org.jetbrains.annotations.Nullable String skillBeforeOff() {
+        return settings.skillBeforeOff;
+    }
+
+    public synchronized void skillBeforeOff(@org.jetbrains.annotations.Nullable String before) {
+        settings.skillBeforeOff = before;
     }
 
     public synchronized boolean buildFirst() {

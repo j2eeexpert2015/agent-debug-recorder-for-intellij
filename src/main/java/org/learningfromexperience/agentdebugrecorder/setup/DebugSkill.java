@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 
 /**
  * The Claude Code skill Set Up Agent Recording (Claude Code) writes into the project (Ayan, 2 Dec 2026, 11:02-11:07):
- * {@code .claude/skills/intellij-debugging/SKILL.md}. It tells Claude how to start a debug session with IntelliJ's
+ * {@code .claude/skills/agent-debug-recorder/SKILL.md} (named intellij-debugging before 0.5.10, REC-222). It tells Claude how to start a debug session with IntelliJ's
  * debugger tools and how to wait for a slow launch: after a timeout, check the debugger status every 15 to 20 s for up
  * to N minutes, never launch a second time. N comes from the project's setting (Settings | Tools | Agent Debug
  * Recorder, or the Set Up dialog), {@link #DEFAULT_MINUTES} when never set. Since REC-116 also how long to wait for the
@@ -46,19 +46,38 @@ public final class DebugSkill {
      *
      * @param newText the text to write, or null
      * @param delete  remove the file (ours, unedited)
-     * @param change  one line for the dialog, saying what happens
+     * @param change    one line for the dialog, saying what happens
+     * @param removeOld also remove the skill under its name before 0.5.10 (ours, unedited; REC-222)
      */
-    public record Plan(@Nullable String newText, boolean delete, @NotNull String change) {
+    public record Plan(@Nullable String newText, boolean delete, @NotNull String change, boolean removeOld) {
+        /** Nothing about the old skill (REC-222). */
+        public Plan(@Nullable String newText, boolean delete, @NotNull String change) {
+            this(newText, delete, change, false);
+        }
+
         public boolean writes() {
-            return newText != null || delete;
+            return newText != null || delete || removeOld;
         }
     }
 
     private DebugSkill() {
     }
 
+    /**
+     * REC-222 (Ayan, 20 Dec 2026 13:48: keep clear of IntelliJ's own ij-debugger and of the IntelliJ name): the skill's
+     * name, its folder and the {@code name:} in its front matter.
+     */
+    public static final String NAME = "agent-debug-recorder";
+    /** The name before 0.5.10: Set Up replaces such a skill (unedited) with the new one; Remove and uninstall take it out. */
+    public static final String OLD_NAME = "intellij-debugging";
+
     public static @NotNull Path file(@NotNull Path root) {
-        return root.resolve(".claude").resolve("skills").resolve("intellij-debugging").resolve("SKILL.md");
+        return root.resolve(".claude").resolve("skills").resolve(NAME).resolve("SKILL.md");
+    }
+
+    /** Where the skill was before 0.5.10 (REC-222). */
+    public static @NotNull Path oldFile(@NotNull Path root) {
+        return root.resolve(".claude").resolve("skills").resolve(OLD_NAME).resolve("SKILL.md");
     }
 
     public static int clamp(int minutes) {
@@ -86,6 +105,12 @@ public final class DebugSkill {
         return body + MARKER_START + digest(body) + " -->\n";
     }
 
+    /** The same skill, marked, under another name: how an older version wrote it (tests, REC-222). */
+    static @NotNull String named(@NotNull String skill, @NotNull String name) {
+        String body = skill.substring(0, skill.indexOf(MARKER_START)).replace("name: " + NAME + "\n", "name: " + name + "\n");
+        return body + MARKER_START + digest(body) + " -->\n";
+    }
+
     public static @NotNull Found found(@Nullable String text) {
         if (text == null) return Found.NONE;
         String normal = text.replace("\r\n", "\n");
@@ -99,24 +124,34 @@ public final class DebugSkill {
     /** Set Up: write ours (new, or updated when unedited); leave an edited one or someone else's alone. */
     public static @NotNull Plan configure(@Nullable String current, @NotNull String wanted) {
         return switch (found(current)) {
-            case NONE -> new Plan(wanted, false, "Add the debugging skill .claude/skills/intellij-debugging/SKILL.md");
+            case NONE -> new Plan(wanted, false, "Add the debugging skill .claude/skills/agent-debug-recorder/SKILL.md");
             case OURS -> wanted.equals(current.replace("\r\n", "\n"))
                     ? new Plan(null, false, "The debugging skill is already up to date")
                     : body(wanted).equals(body(current))
                     ? new Plan(wanted, false, "Update the debugging skill (written by an older Agent Debug Recorder)")
                     : new Plan(wanted, false, "Update the debugging skill (newer text or changed settings)");
             case OURS_EDITED -> new Plan(null, false, "The debugging skill was edited by hand: left as it is");
-            case OTHER -> new Plan(null, false, "A skill named intellij-debugging that the recorder did not write is there: left as it is");
+            case OTHER -> new Plan(null, false, "A skill named agent-debug-recorder that the recorder did not write is there: left as it is");
         };
     }
 
     /** Remove: delete ours when unedited; leave an edited one or someone else's. */
+    /**
+     * REC-220 (Ayan, 20 Dec 2026 13:27): Remove, when you chose "delete the edited skill too": our skill goes even if you
+     * edited it. A skill named agent-debug-recorder that the recorder did not write is never removed.
+     */
+    public static @NotNull Plan removeEdited(@Nullable String current) {
+        return found(current) == Found.OURS_EDITED
+                ? new Plan(null, true, "Remove the debugging skill .claude/skills/agent-debug-recorder/SKILL.md, although it was edited (your choice)")
+                : remove(current);
+    }
+
     public static @NotNull Plan remove(@Nullable String current) {
         return switch (found(current)) {
             case NONE -> new Plan(null, false, "No debugging skill to remove");
-            case OURS -> new Plan(null, true, "Remove the debugging skill .claude/skills/intellij-debugging/SKILL.md");
+            case OURS -> new Plan(null, true, "Remove the debugging skill .claude/skills/agent-debug-recorder/SKILL.md");
             case OURS_EDITED -> new Plan(null, false, "The debugging skill was edited by hand: kept (delete it yourself if you like)");
-            case OTHER -> new Plan(null, false, "A skill named intellij-debugging that the recorder did not write is there: kept");
+            case OTHER -> new Plan(null, false, "A skill named agent-debug-recorder that the recorder did not write is there: kept");
         };
     }
 
@@ -135,8 +170,8 @@ public final class DebugSkill {
     }
 
     private static String template() {
-        try (InputStream in = DebugSkill.class.getResourceAsStream("/claude/intellij-debugging/SKILL.md")) {
-            if (in == null) throw new IllegalStateException("Missing resource /claude/intellij-debugging/SKILL.md");
+        try (InputStream in = DebugSkill.class.getResourceAsStream("/claude/agent-debug-recorder/SKILL.md")) {
+            if (in == null) throw new IllegalStateException("Missing resource /claude/agent-debug-recorder/SKILL.md");
             return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException e) {
             throw new UncheckedIOException(e);

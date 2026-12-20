@@ -118,7 +118,7 @@ public final class SetupCheck {
             case EDITED -> new Row(Level.INFO, "Debugging skill", "Edited by hand: left as it is; Update does not change it");
             case MISSING -> new Row(Level.WARN, "Debugging skill", "Not in this project: the agent debugs without the recorder's instructions");
             case NOT_WANTED -> new Row(Level.INFO, "Debugging skill", "Not installed (your choice in Set Up)");
-            case OTHER -> new Row(Level.INFO, "Debugging skill", "A skill named intellij-debugging that the recorder did not write: left as it is");
+            case OTHER -> new Row(Level.INFO, "Debugging skill", "A skill named agent-debug-recorder that the recorder did not write: left as it is");
             case UNREADABLE -> new Row(Level.INFO, "Debugging skill", "Its file can't be read: left as it is");
         });
         if (tracked == GitExclude.Tracked.TRACKED)
