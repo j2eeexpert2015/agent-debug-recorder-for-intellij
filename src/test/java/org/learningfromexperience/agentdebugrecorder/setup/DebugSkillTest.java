@@ -149,7 +149,8 @@ class DebugSkillTest {
         assertTrue(skill.contains("`File.java:line`"));
         assertTrue(skill.contains("Keep what you observed at runtime apart from what you infer."));
         assertTrue(skill.contains("do not present a fix as certain"));
-        assertTrue(skill.contains("Say whether you\n  actually ran it."));
+        // REC-228 (0.5.12): "Say whether you actually ran it" became: whether it failed without the fix, its result with it
+        assertTrue(skill.contains("say whether you saw\n  it fail without the fix, and give its result with the fix."));
         assertTrue(skill.contains("Do not claim that a fix or test was\napplied, run or verified unless it was."));
         assertTrue(skill.contains("how to write the final answer"), "the description says when the skill applies");
     }
