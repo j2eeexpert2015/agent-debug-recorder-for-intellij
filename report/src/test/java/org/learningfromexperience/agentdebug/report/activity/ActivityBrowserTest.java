@@ -1653,6 +1653,30 @@ class ActivityBrowserTest {
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
 
+    @Test
+    @DisplayName("BR-59 (REC-230): when the agent changed the code itself, its own before/after blocks are folded under the Suggested fix (the recorded change is shown below); without a recorded change they show as before")
+    void appliedFixFoldsTheAgentsBlocks() {
+        List<String> problems = new ArrayList<>();
+        Page applied = conclusion(problems, answered("RECORDED", fixSteps(true), FIX_ANSWER, null));
+        try {
+            String fix = (String) applied.evaluate("() => document.querySelectorAll('.fv section.fvq')[1].querySelector('.fvp').innerText");
+            assertTrue(fix.contains("Use tier.strip() before the lookup.") && !fix.contains("Before:"), fix);
+            assertEquals(Boolean.FALSE, applied.evaluate("() => document.querySelector('.fv details.fvagcode').open"), "folded");
+            assertTrue(((String) applied.evaluate("() => document.querySelector('.fv details.fvagcode summary').innerText"))
+                    .startsWith("The agent (Claude)'s own before and after, as it wrote it"));
+            assertEquals(Boolean.TRUE, applied.evaluate("() => !!document.getElementById('fvcode')"), "the recorded change below");
+        } finally {
+            applied.close();
+        }
+        Page suggested = conclusion(problems, answered("RECORDED", List.of(), FIX_ANSWER, null));
+        try {
+            assertEquals(0, ((Number) suggested.evaluate("() => document.querySelectorAll('.fv details.fvagcode').length")).intValue(), "a suggestion only: shown as before");
+        } finally {
+            suggested.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
     /** REC-154: a fix as the skill asks for it: the regression test first (failing), the change, a build, the test again. */
     private static List<ActivityStore.Step> fixSteps(boolean passesAfter) {
         String obs = "Source: IntelliJ IDEA test results (its Run window's test tree), observed by Agent Debug Recorder";

@@ -200,12 +200,16 @@ it.
 
   Keep what you observed at runtime apart from what you infer. Say if any uncertainty remains; if you are not sure of
   the cause, say so and do not present a fix as certain.
-- `## Fix`: the smallest safe change, as one decision, not a choice. If you applied it, say so in its first sentence.
-  For each changed file: its project-relative path, then one code block that starts with a line `// before`, followed by
-  the lines as they were before the fix, then a line `// after`, followed by the changed lines (in a file whose comments
-  start with `#` or `--`, write `# before` and `# after`, or `-- before` and `-- after`). Write complete lines; do not
-  put `...` inside a line you change. Name any imports or configuration it needs. If another fix is reasonable, mention
-  it in one sentence after the code. Mention the main regression risk, if any. Before you suggest the fix, check its key
+- `## Fix`: the smallest safe change, as one decision, not a choice. If you applied it, say so in its first sentence,
+  and do not write the code again: for each changed file give its project-relative path and say in one or two
+  sentences what you changed and why (the recording and the IDE show the exact change). If you only suggest it, give
+  for each place you would change: the file's project-relative path, then one code block that starts with a line
+  `// before`, followed by the lines as they were before the fix, then a line `// after`, followed by the changed lines
+  (in a file whose comments start with `#` or `--`, write `# before` and `# after`, or `-- before` and `-- after`).
+  Show only real lines from the file: no `...`, and no comments that describe code instead of showing it. If the
+  change is in several places, give each place its own block. Name any imports or configuration it needs. If
+  another fix is reasonable, mention it in one sentence after the code. Mention the main regression risk, if any.
+  Before you suggest the fix, check its key
   expression at a pause or with a logpoint if you can (for example the changed condition or call, with the value you
   read) and say what it gave; if you could not, say that the fix is not checked. Look at where else the broken code is
   reached (other callers of the method you change, other entry points) and say whether your fix covers them.

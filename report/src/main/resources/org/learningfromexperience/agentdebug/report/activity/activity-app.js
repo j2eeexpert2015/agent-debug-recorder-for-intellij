@@ -369,6 +369,18 @@ function fvLcs(a,b){var n=a.length,m=b.length,T=[],i,j;for(i=0;i<=n;i++){T.push(
   var inA={},inB={};i=0;j=0;while(i<n&&j<m){if(a[i].trim()===b[j].trim()){inA[i]=1;inB[j]=1;i++;j++;}else if(T[i+1][j]>=T[i][j+1])i++;else j++;}return [inA,inB];}
 function fvCodeLines(lines,keep,mark,cls){return '<pre class="fvdiff '+cls+'">'+lines.map(function(l,i){var same=keep[i]||!l.trim()||/^\s*(\.\.\.|\u2026)\s*$/.test(l);
     return '<span class="'+(same?'fvsame':'fv'+cls)+'"><span class="fvmk">'+(same?' ':mark)+'</span>'+(esc(l)||' ')+'</span>';}).join('')+'</pre>';}
+// REC-230 (0.5.13; Ayan, 21 Dec 18:58): when the agent changed the code itself (a recorded edit of a file that is not a
+// test), the change is shown from the recording below ("Code changed during this investigation", − and +). The agent's
+// own before/after blocks are then folded: written from memory, they can hold "// ..." and lines that describe code
+// instead of showing it. Without a recorded change (a fix only suggested), its blocks show as before.
+function fvFixApplied(t,st){
+  var code=(edEntries(st.seen)||[]).some(function(e){return !/[\\\/]src[\\\/]test[\\\/]|(Test|Tests|IT)\.(java|kt)$/.test(String(e.file||''));});
+  if(!code)return fvFix(t);
+  var blocks=[],prose=String(t||'').replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$\n?/gm,function(b){blocks.push(b);return '';});
+  if(!blocks.length)return fvFix(t);
+  // labels that only introduced a block ("Before:", "**After the fix:**") go with it
+  prose=prose.split('\n').filter(function(l){return !/^\s*(\*\*|__)?(before|after)(\s+the\s+(fix|change))?\s*:?\s*(\*\*|__)?\s*$/i.test(l);}).join('\n');
+  return fvFix(prose.replace(/\n{3,}/g,'\n\n'))+'<details class="fvagcode" data-k="fvagcode"><summary>The '+esc(agT())+'\'s own before and after, as it wrote it · the recorded change is under “Code changed during this investigation”</summary>'+fvFix(blocks.join('\n'))+'</details>';}
 function fvFix(t){var segs=[],buf=[],code=null,lang='';String(t||'').split('\n').forEach(function(l){var f=l.match(/^\s*(```|~~~)\s*([\w-]*)/);
     if(f){if(code){segs.push({code:code,lang:lang});code=null;}else{segs.push({text:buf.join('\n')});buf=[];code=[];lang=f[2]||'';}return;}
     if(code)code.push(l);else buf.push(l);});
@@ -908,7 +920,7 @@ function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
        +blk('Where it goes wrong'+(where?': <span class="fvw">'+fvLinks(esc(where))+'</span>':''),OB,code)
        +blk('How the '+A+' knows',AG,has(p.evidence)?fvLinks('<div class="md">'+md(fvWithLines(p.evidence,refs))+'</div>'):miss);
   // 2 · Fix
-  var f=blk('Suggested fix',AG,'<div class="fvlbl">AGENT &#183; not verified by this report</div>'+(has(p.fix)?fvLinks('<div class="md">'+fvFix(p.fix)+'</div>'):miss))+edBlock(st);
+  var f=blk('Suggested fix',AG,'<div class="fvlbl">AGENT &#183; not verified by this report</div>'+(has(p.fix)?fvLinks('<div class="md">'+fvFixApplied(p.fix,st)+'</div>'):miss))+edBlock(st);
   // 3 · Verify
   var R=fvRepro(st),copy=[],items=R.map(function(r){
       if(r.start){copy.push('# '+r.text);return '<li class="fvst">'+esc(r.text)+' '+fvStepLink(r.n)+'</li>';}

@@ -17,6 +17,14 @@
 
 ### Changed
 
+- The debugging skill no longer asks the agent to write the code again when it applied the fix: it names each changed
+  file and says what it changed and why, since the recording shows the exact change. A fix that is only suggested
+  still comes as `// before` / `// after` blocks, now with real lines only (no `...`, no comments that describe code)
+  and a block for each place. After updating, Set Up (Update) writes the new skill.
+- In the Conclusion, when the agent changed the code itself, its own before/after blocks are folded under the
+  Suggested fix ("The agent's own before and after, as it wrote it"); the recorded change, with its − and + lines, is
+  right below. Before, a fix spread over several places showed the agent's blocks with "// ..." and comment lines
+  that only described the code. A fix that was only suggested shows its blocks as before.
 - A saved IntelliJ report also writes your user name as `%USERNAME%` (or `$USER`) where it appears as a word in what
   was recorded, for example Spring's "started by …" line or the owner column of `ls -l`. Names shorter than 4
   characters and common words (admin, user, test, …) are left as they are. The live view is unchanged.
