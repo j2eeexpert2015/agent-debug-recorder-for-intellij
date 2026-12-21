@@ -114,8 +114,13 @@ If the cause was already found earlier in this conversation, do not debug it aga
 once to see that it still fails (the code may have changed since), then fix and verify. Under `## Root cause` you may
 refer to your earlier answer instead of repeating it.
 
-Change the code under test, not the failing test, unless the user asks you to change the test. Add the regression test
-from `## Test` to the project, next to the existing tests.
+Change the code under test, not the failing test, unless the user asks you to change the test.
+
+If the project has tests, add a regression test for this bug next to them. The test must fail without your fix and
+pass with it. Write this test even if you also check the fix by sending requests to the running program: the requests
+show that the fix works now, the test keeps checking it later. Skip the test only when the project has no tests, or
+when the bug is not in the code (for example in a configuration file or in the environment). Then say under `## Test`
+why you did not write one.
 
 After changing code, build the project in IntelliJ IDEA before you run anything again; otherwise the old classes run.
 If IntelliJ's build or a new launch times out, do not wait for it again: run the test with the project's build tool as
@@ -204,8 +209,9 @@ it.
   expression at a pause or with a logpoint if you can (for example the changed condition or call, with the value you
   read) and say what it gave; if you could not, say that the fix is not checked. Look at where else the broken code is
   reached (other callers of the method you change, other entry points) and say whether your fix covers them.
-- `## Test`: a focused regression test that should fail before the fix and pass after it, if one fits. Say whether you
-  actually ran it. If a test does not fit, describe a better check.
+- `## Test`: whenever you changed code. Name the regression test you added (file and test name), say whether you saw
+  it fail without the fix, and give its result with the fix. If you did not write one, say why, and how you checked
+  the fix instead.
 - `## How to check`: what to run again (the requests or commands you used) and what to expect before and after the fix.
   If you applied the fix, give the result you saw before and after it. Keep recorded outcomes apart from predicted ones.
 - `## Evidence`: only values you actually read during this investigation, each with its `File.java:line`, and briefly

@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [0.5.12] - 2026-12-21
+
+### Changed
+
+- The debugging skill now says plainly that a fix includes a regression test when the project has tests: the test must
+  fail without the fix and pass with it, and checking the fix with requests to the running program does not replace
+  it. It may be skipped only when the project has no tests or the bug is not in the code, and the answer's `## Test`
+  then says why. The answer always has `## Test` after a code change: the test added, whether it failed without the
+  fix, and its result with the fix. Before, the skill said both "add the regression test" and "if one fits", and some
+  runs fixed the bug without a test or a word about it. After updating, Check Agent Recording Setup says the skill is
+  out of date; Set Up (Update) writes the new one.
+
 ## [0.5.11] - 2026-12-21
 
 ### Fixed

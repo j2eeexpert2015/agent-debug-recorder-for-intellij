@@ -251,7 +251,14 @@ class DebugSkillTest {
         // S9: no weakened test; the regression test goes into the project; an applied fix says so
         int test = skill.indexOf("Change the code under test, not the failing test, unless the user asks you to change the test.");
         assertTrue(fix < test && test < done);
-        assertTrue(skill.contains("Add the regression test\nfrom `## Test` to the project, next to the existing tests."));
+        // REC-228 (0.5.12): the regression test is part of a fix when the project has tests; a request check does not
+        // replace it; skipped only without tests or when the bug is not in the code, and then said under ## Test
+        int regression = skill.indexOf("If the project has tests, add a regression test for this bug next to them. The test must fail without your fix and\npass with it.");
+        assertTrue(fix < regression && regression < done, "in the fix rule");
+        assertTrue(skill.contains("Write this test even if you also check the fix by sending requests to the running program: the requests\nshow that the fix works now, the test keeps checking it later."));
+        assertTrue(skill.contains("Skip the test only when the project has no tests, or\nwhen the bug is not in the code (for example in a configuration file or in the environment). Then say under `## Test`\nwhy you did not write one."));
+        assertTrue(skill.contains("- `## Test`: whenever you changed code. Name the regression test you added (file and test name), say whether you saw\n  it fail without the fix, and give its result with the fix. If you did not write one, say why, and how you checked\n  the fix instead."));
+        assertFalse(skill.contains("if one fits"), "no open-ended way out (21 Dec: two runs fixed the bug and wrote no test)");
         assertTrue(skill.contains("If you applied it, say so in its first sentence."));
         assertTrue(skill.contains("the lines as they were before the fix"), "not \"as they are now\": after the fix they are the new lines");
         assertTrue(skill.contains("If you applied the fix, give the result you saw before and after it."));
