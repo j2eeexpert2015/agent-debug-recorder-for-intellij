@@ -37,7 +37,7 @@ final class ChangeValidation {
     private static final Pattern PUT_BACK = Pattern.compile("(^|[;&|(]\\s*|\\n\\s*)(cp|copy|Copy-Item|mv|move)\\s");
     private static final Pattern ONE_TEST = Pattern.compile("(-Dtest=|--tests[ =]|-Dit\\.test=)");
     private static final Pattern SHELL_RUN = Pattern.compile("(spring-boot:run|\\bbootRun\\b|\\bjava\\s+(-\\S+\\s+)*-jar\\s)");
-    private static final Pattern HTTP_STATUS = Pattern.compile("HTTP/[\\d.]+\\s+(\\d{3})");
+    private static final Pattern HTTP_STATUS = Pattern.compile("\\bHTTP(?:/[\\d.]+)?\\s+(\\d{3})\\b");   // REC-231: also "HTTP 409"
 
     /**
      * One check: its step number (1 = first recorded step), kind, what was checked, passed or not (null: no verdict).
@@ -60,6 +60,50 @@ final class ChangeValidation {
 
     static boolean isTestFile(String path) {
         return path != null && (path.matches("(?s).*[\\\\/]src[\\\\/]test[\\\\/].*") || path.matches("(?s).*(Test|Tests|IT)\\.(java|kt)$"));
+    }
+
+    /** A shell step's command: the recorded argument (all its lines), else the title. */
+    static String command(ActivityStore.Step s) {
+        String t = s.title() == null ? "" : s.title();
+        return first(ActivityKinds.block(ReportFormat.split(s.details()).reader(), "command"), t.replaceFirst("^(Shell|PowerShell|Monitor)(: | command$)", ""));
+    }
+
+    /** REC-233: the same check as a run without the fix (a test that fails then is what a regression test should do). */
+    static Check withoutTheFix(Check c) {
+        if (c.ctrl() || !"test".equals(c.kind())) return c;
+        boolean passed = Boolean.TRUE.equals(c.ok());
+        String out = "without the fix: " + c.out().replaceFirst(" \u00b7 failed: .*$", "")
+                + (passed ? " \u00b7 it passes without the fix, so it may not catch the problem" : " \u00b7 as a regression test should");
+        return new Check(c.n(), c.kind(), c.name(), !passed, out, c.passedNames(), c.failedNames(), c.suite(), true, passed);
+    }
+
+    /**
+     * REC-233: pairs of edits that took the fix out and put it back exactly (an Edit undoing an earlier Edit, then one
+     * undoing that), as {undo step, redo step}. An undo that is never put back is a real change, so it is not listed.
+     */
+    static List<int[]> undone(List<String[]> edits) {   // each {file, old_string, new_string, step}
+        List<int[]> out = new ArrayList<>();
+        Set<String> used = new java.util.HashSet<>();
+        for (int i = 0; i < edits.size(); i++) {
+            String[] x = edits.get(i);
+            if (used.contains(x[3])) continue;
+            boolean undoes = false;
+            for (int j = 0; j < i && !undoes; j++) {
+                String[] y = edits.get(j);
+                undoes = !used.contains(y[3]) && y[0].equals(x[0]) && x[1].equals(y[2]) && x[2].equals(y[1]);
+            }
+            if (!undoes) continue;
+            for (int k = i + 1; k < edits.size(); k++) {
+                String[] z = edits.get(k);
+                if (!used.contains(z[3]) && z[0].equals(x[0]) && z[1].equals(x[2]) && z[2].equals(x[1])) {
+                    used.add(x[3]);
+                    used.add(z[3]);
+                    out.add(new int[]{Integer.parseInt(x[3]), Integer.parseInt(z[3])});
+                    break;
+                }
+            }
+        }
+        return out;
     }
 
     /** The check a step is, or null. {@code ijTests}: the recording has IntelliJ's own test results (REC-152). */
@@ -94,7 +138,7 @@ final class ChangeValidation {
             return new Check(n, "test", name, ok, ok ? "passed (exit code 0)" : "failed (exit code " + exit.strip() + ")");
         }
         if (ActivityKinds.COMMAND.equals(ActivityKinds.kind(s))) {
-            String cmd = first(ActivityKinds.block(d.reader(), "command"), t.replaceFirst("^(Shell|PowerShell|Monitor)(: | command$)", ""));
+            String cmd = command(s);
             if (SHELL_TEST.matcher(cmd).find()) {
                 // REC-223: the counts from the JUnit reports when the recorder read them, as the page does
                 Matcher tp = Pattern.compile("passed=(\\d+)").matcher(first(ActivityKinds.line(d.technical(), "Tests: "), ""));
@@ -117,16 +161,19 @@ final class ChangeValidation {
             if (SHELL_RUN.matcher(cmd).find() && !REQUEST.matcher(cmd).find())
                 return new Check(n, "launch", cut(cmd, 70), "OK".equals(s.status()), !"OK".equals(s.status()) ? "failed"
                         : ActivityKinds.block(d.reader(), "backgroundTaskId") != null ? "started in the background" : "started");
+            if (STOPS.matcher(cmd).find()) return null;   // REC-231: stopping a process is clean-up, not a check
             if (REQUEST.matcher(cmd).find()) {
-                Matcher u = URL.matcher(cmd), mm = METHOD.matcher(cmd);
-                String method = mm.find() ? mm.group(1).toUpperCase(java.util.Locale.ROOT)
+                String[] pick = pickRequest(cmd);
+                Matcher u = URL.matcher(pick != null ? pick[1] : cmd), mm = METHOD.matcher(cmd);
+                String method = pick != null ? pick[0] : mm.find() ? mm.group(1).toUpperCase(java.util.Locale.ROOT)
                         : cmd.matches("(?s).*\\s(-d|--data|--data-raw|-Body)\\b.*") ? "POST" : "GET";
                 String stdout = first(ActivityKinds.block(d.reader(), "stdout"), "");
                 Matcher hs = HTTP_STATUS.matcher(stdout);
-                String firstLine = stdout.lines().map(String::strip).filter(l -> !l.isEmpty()).findFirst().orElse("");
+                String firstLine = stdout.lines().map(String::strip).filter(l -> !l.isEmpty() && !GREP_LINE.matcher(l).find()).findFirst().orElse("");
                 String out = !"OK".equals(s.status()) ? "failed" : ActivityKinds.block(d.reader(), "backgroundTaskId") != null
                         ? "sent in the background" : hs.find() ? "HTTP " + hs.group(1) : firstLine.isEmpty() ? "no output" : cut(firstLine, 60);
-                String name = u.find() ? method + " " + u.group().replaceFirst("^https?://(localhost|127\\.0\\.0\\.1)", "") : cut(cmd, 80);
+                String name = (u.find() ? method + " " + u.group().replaceFirst("^https?://(localhost|127\\.0\\.0\\.1)", "") : cut(cmd, 80))
+                        + (pick != null && !"0".equals(pick[2]) ? " + " + pick[2] + " more" : "");
                 return new Check(n, "req", name, "OK".equals(s.status()) ? null : false, out);
             }
             return null;
@@ -146,6 +193,38 @@ final class ChangeValidation {
         if (l.find() && !l.group(1).matches("(?i).*tests?$") && !isTestTarget(l.group(1)))
             return new Check(n, "launch", l.group(1), "OK".equals(s.status()), "started (Run)");
         return null;
+    }
+
+    /** REC-233: a line of grep -n's output ("3:import …", "File.java:12:…"), not a request's answer. */
+    private static final Pattern GREP_LINE = Pattern.compile("^([\\w./\\\\-]+:)?\\d+:");
+    private static final Pattern STOPS = Pattern.compile("(^|[;&|(]\\s*|\\n\\s*|\\$\\(\\s*)(taskkill|Stop-Process|pkill|kill)\\s");
+    private static final Pattern REQ_START = Pattern.compile("\\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\\b");
+    /** REC-231, REC-233: a readiness check, a reset of the demo data or a login: preparation, not the request that checks the problem. */
+    private static final Pattern HEALTH = Pattern.compile("(?i)/(ready|health|actuator|ping|status|reset|seed|login|auth|token)\\b");
+
+    /**
+     * REC-231: of the requests in one command, the one that says most: one that changes something, else one that is
+     * not a readiness or health check, else the first. {method, url, how many others}; null when no request names a URL.
+     */
+    static String[] pickRequest(String cmd) {
+        List<Integer> at = new ArrayList<>();
+        Matcher m = REQ_START.matcher(cmd);
+        while (m.find()) at.add(m.start());
+        List<String[]> found = new ArrayList<>();
+        for (int i = 0; i < at.size(); i++) {
+            String seg = cmd.substring(at.get(i), i + 1 < at.size() ? at.get(i + 1) : cmd.length()).split("[;\\n]|&&|\\|\\|")[0];
+            Matcher u = URL.matcher(seg);
+            if (!u.find()) continue;
+            Matcher me = METHOD.matcher(seg);
+            String method = me.find() ? me.group(1).toUpperCase(java.util.Locale.ROOT)
+                    : seg.matches("(?s).*\\s(-d|--data|--data-raw|-Body)\\b.*") ? "POST" : "GET";
+            found.add(new String[]{method, u.group()});
+        }
+        if (found.isEmpty()) return null;
+        String[] best = found.stream().filter(r -> !"GET".equals(r[0]) && !HEALTH.matcher(r[1]).find()).findFirst()
+                .orElse(found.stream().filter(r -> !"GET".equals(r[0])).findFirst()
+                .orElse(found.stream().filter(r -> !HEALTH.matcher(r[1]).find()).findFirst().orElse(found.get(0))));
+        return new String[]{best[0], best[1], Integer.toString(found.size() - 1)};
     }
 
     /** REC-223, REC-229: a test run with the fix taken out and put back in the same command. */
@@ -176,6 +255,7 @@ final class ChangeValidation {
         Map<String, List<Integer>> files = new LinkedHashMap<>();
         List<Integer> code = new ArrayList<>(), all = new ArrayList<>();
         List<Check> checks = new ArrayList<>();
+        List<String[]> edits = new ArrayList<>();   // REC-233: {file, old_string, new_string, step} of each Edit
         for (int i = 0; i < steps.size(); i++) {
             ActivityStore.Step s = steps.get(i);
             int n = base + i + 1;
@@ -185,19 +265,32 @@ final class ChangeValidation {
                 files.computeIfAbsent(path.replaceAll("^.*[\\\\/]", ""), k -> new ArrayList<>()).add(n);
                 all.add(n);
                 if (!isTestFile(path)) code.add(n);
+                String old = ActivityKinds.block(d.reader(), "old_string"), neu = ActivityKinds.block(d.reader(), "new_string");
+                if ("Edit".equals(ActivityKinds.line(d.technical(), "Tool: ")) && old != null && neu != null && !old.equals(neu))
+                    edits.add(new String[]{path, old, neu, Integer.toString(n)});
                 continue;
             }
             Check c = check(n, s, ijTests);
-            if (c != null) checks.add(c);
+            if (c == null) continue;
+            // REC-233: one command that starts the program and then sends requests to it is both
+            if ("req".equals(c.kind()) && SHELL_RUN.matcher(command(s)).find())
+                checks.add(new Check(n, "launch", cut(command(s).lines().findFirst().orElse(""), 70), "OK".equals(s.status()),
+                        "OK".equals(s.status()) ? "started" : "failed"));
+            checks.add(c);
         }
         if (all.isEmpty()) return null;
         // the change under validation is the change to the code; a test written first is how the agent checks it
         List<Integer> ce = code.isEmpty() ? all : code;
+        List<int[]> windows = undone(edits);
+        Set<Integer> undoRedo = new java.util.HashSet<>();
+        windows.forEach(w -> { undoRedo.add(w[0]); undoRedo.add(w[1]); });
+        checks.replaceAll(c -> windows.stream().anyMatch(w -> c.n() > w[0] && c.n() < w[1]) ? withoutTheFix(c) : c);
         int first = ce.get(0), last = ce.get(ce.size() - 1);
         List<Check> before = checks.stream().filter(c -> c.n() < first).toList();
         List<Check> after = checks.stream().filter(c -> c.n() > last).toList();
         List<Check> sinceFirst = checks.stream().filter(c -> c.n() > first).toList();
-        return new State(files, first, last, before, after, sinceFirst, result(before, after, sinceFirst, attempts(ce, sinceFirst)));
+        return new State(files, first, last, before, after, sinceFirst, result(before, after, sinceFirst,
+                attempts(ce.stream().filter(e -> !undoRedo.contains(e)).toList(), sinceFirst.stream().filter(c -> !c.ctrl()).toList())));
     }
 
     /** REC-223: how many times the code was changed and then checked: a new attempt starts with a change after a check. */

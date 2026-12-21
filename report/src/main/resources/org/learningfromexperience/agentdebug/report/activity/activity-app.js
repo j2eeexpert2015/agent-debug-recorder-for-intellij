@@ -46,8 +46,15 @@ function adToast(text){var t=document.getElementById('toast');if(!t)return false
 function adGo(e,cls,line){if(e){e.preventDefault();e.stopPropagation();}return adCall('open',cls,line);}
 function srcLink(cls,line,label){return M&&M.live?'<a href="#" class="srcl" title="Open in the editor" onclick="return adGo(event,\''+esc(cls).replace(/'/g,'')+'\','+(+line||0)+')">'+esc(label)+'</a>':esc(label);}
 var clearedId=null,lastModel=null;
-function clearView(){if(!M||!M.id)return false;endClose();clearedId=M.id;rplStop();RPL.on=false;RPL.i=-1;openId=null;D=null;sheet();draw(0);window.scrollTo(0,0);return false;}
-function showLast(){clearedId=null;var m=lastModel;M=null;if(m)adUpdate(m);return false;}
+function clearHere(){endClose();clearedId=M.id;rplStop();RPL.on=false;RPL.i=-1;openId=null;D=null;sheet();draw(0);window.scrollTo(0,0);}
+function showHere(){clearedId=null;var m=lastModel;M=null;if(m)adUpdate(m);}
+// REC-232 (Ayan, 21 Dec 23:21): in IntelliJ, Clear and Show the last one again also tell the plugin, which keeps the
+// cleared investigation for every view of the project (tool window, editor tab, window) and for the status line above
+function clearView(){if(!M||!M.id)return false;var id=M.id;clearHere();if(isIJ()&&window.adAction)window.adAction('viewCleared',id);return false;}
+function showLast(){var was=clearedId;showHere();if(isIJ()&&was&&window.adAction)window.adAction('viewShown',was);return false;}
+// from the plugin: another view was cleared or shown again; a view opened later is told before its first update
+function adCleared(id){if(!id||(M&&M.id!==id))return;if(D)clearHere();else clearedId=id;}
+function adShowLast(){if(clearedId)showHere();}
 // Host wording (added in Agent Debug Recorder for IntelliJ, 1 Dec 2026; report/ORIGIN.md there). A model recorded by
 // watching IntelliJ IDEA's own debugger (mode RECORDED) names IntelliJ's parts instead of the Eclipse plugin's, says
 // nothing about a cleanup the recorder never does, and offers no Stop button: the recorder never controls the debugger.
@@ -511,6 +518,21 @@ function cvIsTestTarget(s){var a=String(edArg(s,'configurationName')||edArg(s,'f
 // copying the fixed file in again (cp, copy, Copy-Item, mv, move) after the test, in the same command
 var CV_REVERT=/\bgit\s+(checkout\s+(?:[^\s;&|]+\s+)?--\s+[^\s;&|]|restore\s+(?:--?[\w=-]+\s+)*[^\s;&|-])/,
   CV_PUTBACK=/(^|[;&|(]\s*|\n\s*)(cp|copy|Copy-Item|mv|move)\s/g;
+// REC-231: of the requests in one command, the one that says most: one that changes something (POST, PUT, PATCH,
+// DELETE), else one that is not a readiness or health check, else the first; with how many others the command sends
+var CV_GREP_LINE=/^([\w.\/\\-]+:)?\d+:/,CV_STOPS=/(^|[;&|(]\s*|\n\s*|\$\(\s*)(taskkill|Stop-Process|pkill|kill)\s/,
+  CV_REQ_START=/\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b/g;
+function cvPickRequest(cmd){var at=[],m;CV_REQ_START.lastIndex=0;while((m=CV_REQ_START.exec(cmd)))at.push(m.index);
+  var R=[];at.forEach(function(a,i){var seg=cmd.slice(a,i+1<at.length?at[i+1]:cmd.length).split(/[;\n]|&&|\|\|/)[0],
+      u=seg.match(/https?:\/\/[^\s'"`()|;&]+/);if(!u)return;
+      var me=(seg.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1]||(/\s(-d|--data|--data-raw|-Body)\b/.test(seg)?'POST':'GET');
+      R.push({url:u[0],m:me.toUpperCase()});});
+  if(!R.length)return null;
+  // REC-233: a reset of the demo data, a login or a readiness check is preparation, not the request that checks the problem
+  var prep=function(r){return /\/(ready|health|actuator|ping|status|reset|seed|login|auth|token)\b/i.test(r.url);};
+  var best=R.filter(function(r){return r.m!=='GET'&&!prep(r);})[0]||R.filter(function(r){return r.m!=='GET';})[0]
+    ||R.filter(function(r){return !prep(r);})[0]||R[0];
+  return {url:best.url,m:best.m,more:R.length-1};}
 function cvWithoutFix(cmd,out){if(CV_STASH.test(cmd)&&(CV_POP.test(cmd)||/Dropped refs\/stash/.test(out)))return true;
   var r=cmd.search(CV_REVERT),t=cmd.search(CV_SHELL_TEST);if(r<0||t<r)return false;
   CV_PUTBACK.lastIndex=0;var m;while((m=CV_PUTBACK.exec(cmd)))if(m.index>t)return true;return false;}
@@ -519,8 +541,20 @@ var CV_STASH=/\bgit\s+stash(\s+(push|save)\b|\s*(&&|;|\|\||\n|$))/,CV_POP=/\bgit
 function cvCheck(s,ijTests){var c=cvCheck0(s,ijTests);if(c&&c.k==='test')cvMark(c,s);return c;}
 function cvMark(c,s){c.pn=(s.reader||[]).map(function(l){var x=String(l).match(/^Passed: (.+?)( \(|$)/);return x?x[1]:null;}).filter(function(x){return x;});
   if(!isShell(s))return;var cmd=cvShellCmd(s);c.suite=!CV_ONE_TEST.test(cmd);
-  if(!cvWithoutFix(cmd,String(edArg(s,'stdout')||'')))return;var passed=!!c.ok;c.ctrl=true;c.ctrlWarn=passed;c.ok=!passed;
+  if(cvWithoutFix(cmd,String(edArg(s,'stdout')||'')))cvCtrl(c);}
+function cvCtrl(c){if(c.ctrl)return;var passed=!!c.ok;c.ctrl=true;c.ctrlWarn=passed;c.ok=!passed;
   c.out='without the fix: '+String(c.out||'').replace(/ \u00b7 failed: .*$/,'')+(passed?' \u00b7 it passes without the fix, so it may not catch the problem':' \u00b7 as a regression test should');}
+// REC-233 (run of 22 Dec 00:30): the agent took its fix out with Edit (an edit that undoes an earlier edit exactly), ran
+// the test, and put the fix back the same way. Such a pair of edits is not an attempt at a fix, and a test run between
+// them is a run without the fix. Only when the fix was put back: an undo that stays is a real change.
+function cvUndo(E){var ed=E.map(function(e){var s=D.steps[e.n-1];return {n:e.n,tool:e.tool,f:String(edArg(s,'file_path')||e.file),
+      o:edArg(s,'old_string'),w:edArg(s,'new_string')};}).filter(function(x){return x.tool==='Edit'&&x.o!=null&&x.w!=null&&x.o!==x.w;}),
+    skip={},win=[];
+  ed.forEach(function(x,i){if(skip[x.n])return;
+    for(var j=0;j<i;j++){var y=ed[j];if(skip[y.n]||y.f!==x.f||x.o!==y.w||x.w!==y.o)continue;
+      for(var k=i+1;k<ed.length;k++){var z=ed[k];
+        if(!skip[z.n]&&z.f===x.f&&z.o===x.w&&z.w===x.o){skip[x.n]=skip[z.n]=true;win.push([x.n,z.n]);return;}}}});
+  return {skip:skip,win:win};}
 function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
   if(s.end==null)return null;
   if((m=t.match(CV_TEST_RUN))){var c=String(s.args.Tests||''),f=+(c.match(/failed=(\d+)/)||[0,0])[1],p=+(c.match(/passed=(\d+)/)||[0,0])[1];
@@ -550,12 +584,17 @@ function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
     // REC-223: a program started from the shell is a start of the program, as a Run is
     if(CV_SHELL_RUN.test(cmd)&&!CV_REQUEST.test(cmd))return {s:s,k:'launch',name:cvCmd(cmd).split('\n')[0].slice(0,70),ok:s.status==='OK',
       out:s.status!=='OK'?'failed':edArg(s,'backgroundTaskId')?'started in the background':'started'};
-    if(CV_REQUEST.test(cmd)){var u=cmd.match(/https?:\/\/[^\s'"`()|;&]+/),meth=(cmd.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1];
+    // REC-231 (0.5.14; run of 21 Dec 22:1x): a command that stops a process is clean-up, not a check of the problem,
+    // even when it then asks a port whether it is free
+    if(CV_STOPS.test(cmd))return null;
+    if(CV_REQUEST.test(cmd)){var pick=cvPickRequest(cmd),u=pick?[pick.url]:cmd.match(/https?:\/\/[^\s'"`()|;&]+/),
+        meth=pick?pick.m:(cmd.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1];
       if(!meth)meth=/\s(-d|--data|--data-raw|-Body)\b/.test(cmd)?'POST':'GET';
-      var so=String(edArg(s,'stdout')||''),hs=so.match(/HTTP\/[\d.]+\s+(\d{3})/),
-        first=noAnswer(cmd,so.split('\n').map(function(l){return l.trim();}).filter(function(l){return l;})[0]||'');
+      var so=String(edArg(s,'stdout')||''),hs=so.match(/\bHTTP(?:\/[\d.]+)?\s+(\d{3})\b/),   // REC-231: also curl's -w "HTTP %{http_code}"
+        // REC-233: not a line of grep -n's output ("3:import …", "File.java:12:…") when the command also searched files
+        first=noAnswer(cmd,so.split('\n').map(function(l){return l.trim();}).filter(function(l){return l&&!CV_GREP_LINE.test(l);})[0]||'');
       var out=s.status!=='OK'?'failed':edArg(s,'backgroundTaskId')?'sent in the background':hs?'HTTP '+hs[1]:first?first.slice(0,60)+(first.length>60?'\u2026':''):'no output';
-      return {s:s,k:'req',name:u?meth.toUpperCase()+' '+u[0].replace(/^https?:\/\/(localhost|127\.0\.0\.1)/,''):cmd.slice(0,80),ok:s.status==='OK'?null:false,out:out};}
+      return {s:s,k:'req',name:(u?meth.toUpperCase()+' '+u[0].replace(/^https?:\/\/(localhost|127\.0\.0\.1)/,''):cmd.slice(0,80))+(pick&&pick.more?' + '+pick.more+' more':''),ok:s.status==='OK'?null:false,out:out};}
     return null;}
   if(akind(s)==='ps')return {s:s,k:'dbg',name:'Paused at '+(s.cls?s.cls+'.'+s.method+':'+s.line:t.replace(/^Paused at /,'')),ok:null,out:'paused'};
   if(tool==='xdebug_evaluate_expression'){var e=String(edArg(s,'expression')||'').replace(/\s+/g,' '),rd=s.reader||[],ri=rd.findIndex(function(l){return /^Result:/.test(l);}),
@@ -599,7 +638,12 @@ function cvState(st){if(!isIJ()||!D||!D.steps)return null;
   if(CV_MEMO.k===key&&CV_MEMO.d===D)return CV_MEMO.v;var v=cvState0(st);CV_MEMO={k:key,d:D,v:v};return v;}
 function cvState0(st){
   var L=st.seen,ijTests=D.steps.some(function(s){return CV_TEST_RUN.test(s.title||'');}),E=edEntries(L);
-  var checks=[];L.forEach(function(s){if(!st.done(s))return;var c=cvCheck(s,ijTests);if(c)checks.push(c);});   // a step still running is the running line
+  var checks=[];L.forEach(function(s){if(!st.done(s))return;var c=cvCheck(s,ijTests);if(!c)return;
+    // REC-233: one command that starts the program and then sends requests to it is both
+    if(c.k==='req'&&CV_SHELL_RUN.test(cvShellCmd(s)))checks.push({s:s,k:'launch',name:cvCmd(cvShellCmd(s)).split('\n')[0].slice(0,70),
+      ok:s.status==='OK',out:s.status!=='OK'?'failed':'started'});
+    checks.push(c);});
+  var U=cvUndo(E);checks.forEach(function(c){if(c.k==='test'&&U.win.some(function(w){return c.s.n>w[0]&&c.s.n<w[1];}))cvCtrl(c);});   // a step still running is the running line
   // The change under validation is the change to the code; a test the agent writes is how it checks, so a test written
   // and run before the code changes reproduces the problem. Only test files changed: once the agent has finished, those
   // are the change; while it works, it may still be preparing the check.
@@ -618,7 +662,7 @@ function cvState0(st){
   var afterT=after.filter(function(c){return c.k==='test'&&!c.ctrl;}),ctrlAfter=sinceFirst.filter(function(c){return c.k==='test'&&c.ctrl;});
   var testsAfter=latest(afterT),
     failedBefore=[].concat.apply([],before.filter(function(c){return c.k==='test'&&!c.ok;}).map(function(c){return [c.name].concat((c.fn||[]).map(function(n){return n.replace(/\(\)$/,'');}));})),
-    cases=cvCases(afterT),attempts=cvAttemptCount(CE,sinceFirst),
+    cases=cvCases(afterT),attempts=cvAttemptCount(CE.filter(function(e){return !U.skip[e.n];}),sinceFirst.filter(function(c){return !c.ctrl;})),
     launchedBefore=before.some(function(c){return c.k==='launch';}),launchedAfter=after.some(function(c){return c.k==='launch';}),
     reqAfter=after.filter(function(c){return c.k==='req';}),dbgAfter=after.filter(function(c){return c.k==='dbg';}),
     res=null;
@@ -868,7 +912,8 @@ function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,
   var chk=function(m,text){return '<li class="cvk '+m+'"><span class="cvkm">'+{ok:'✓',warn:'!',todo:'○'}[m]+'</span>'+text+'</li>';};
   var testsB=v.before.filter(function(c){return c.k==='test';}),reqB=v.before.filter(function(c){return c.k==='req';}),
     pausesB=v.before.filter(function(c){return c.k==='dbg';}),builds=v.after.filter(function(c){return c.k==='build';}),
-    keys={};reqB.forEach(function(c){keys[c.name]=1;});var again=v.reqAfter.filter(function(c){return keys[c.name];});
+    // REC-231: the same request, whatever else its command sent (" + N more")
+    keys={};var rk=function(c){return String(c.name).replace(/ \+ \d+ more$/,'');};reqB.forEach(function(c){keys[rk(c)]=1;});var again=v.reqAfter.filter(function(c){return keys[rk(c)];});
   var list='<ul class="cvlist">'
     +chk(testsB.some(function(c){return !c.ok;})||reqB.length?'ok':'todo','Problem reproduced before the change'+(testsB.length||reqB.length?': '+testsB.concat(reqB).slice(0,4).map(cvLine).join(' &#183; '):''))
     +chk(pausesB.length?'ok':'todo','Cause seen in the debugger'+(pausesB.length?' '+cvLinks(pausesB.slice(0,6)):': not in this recording'))
@@ -1952,7 +1997,8 @@ function perfKey(T){var n=0;(D?D.steps:[]).forEach(function(s){if(s.start<=T)n++
 function adShown(v){if(!pf('hid'))return;adHidden=!v;document.body.classList.toggle('adhid',!v);if(v&&D&&window.__T!==undefined)draw(M&&M.live&&D.finish==null&&!RPL.on?nowT():window.__T);}
 function draw(T){
   window.__T=T;document.body.classList.toggle('calm',pf('calm'));if(D){PT.key=perfKey(T);PT.at=Date.now();}
-  if(!D){document.getElementById('top').innerHTML='<div class="nowbar now work" style="--kc:'+(clearedId?CHIPC.READY:'#64748b')+'"><span class="chip">'+(clearedId?'READY':'WAITING')+'</span><span class="what">'+(clearedId?'Ready for the next investigation':'No active investigation')+'</span><span class="tools"><span id="toast"></span>'+(clearedId?'<button onclick="return showLast()" title="Show the investigation that was cleared">Show the last one again</button>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';var a0=document.getElementById('app');if(a0)a0.innerHTML='';return;}
+  if(!D){if(isIJ()){var ab0=document.getElementById('avbar');if(ab0)ab0.remove();}   // REC-232: no tabs (or their counts) of a cleared investigation
+    document.getElementById('top').innerHTML='<div class="nowbar now work" style="--kc:'+(clearedId?CHIPC.READY:'#64748b')+'"><span class="chip">'+(clearedId?'READY':'WAITING')+'</span><span class="what">'+(clearedId?'Ready for the next investigation':'No active investigation')+'</span><span class="tools"><span id="toast"></span>'+(clearedId?'<button onclick="return showLast()" title="Show the investigation that was cleared">Show the last one again</button>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';var a0=document.getElementById('app');if(a0)a0.innerHTML='';return;}
   // PERF-2 a: a change on the page's root restyles all of it (8 ms on a 5,000-element page), so the animations' phase is
   // not moved on every draw, and the root's sizes are only set when they changed (rootVar)
   // PERF-2 b: a new recording opens in Tabs (avBar, REC-187) before its parts are built, so the hidden tabs never are

@@ -59,6 +59,17 @@ public final class ActivityApp {
                 + (dark ? "" : " class=\"light\"") + ">" + body() + "<script>" + SCRIPT + "</script></body></html>";
     }
 
+    /**
+     * REC-232: the script that tells a live view that the investigation with this id was cleared in another view, or,
+     * with null, that it was shown again. A view showing another investigation ignores it.
+     */
+    public static String clearedScript(String id) {
+        if (id == null) return "window.adShowLast&&adShowLast();";
+        StringBuilder o = new StringBuilder("window.adCleared&&adCleared(");
+        string(o, id);
+        return o.append(");").toString();
+    }
+
     /** The script call that shows this state of the investigation (no investigation yet: a waiting page). */
     public static String update(ActivityStore.Investigation inv, long droppedEvents, ZoneId zone) {
         return "adUpdate(" + model(inv, droppedEvents, true, null) + ");";

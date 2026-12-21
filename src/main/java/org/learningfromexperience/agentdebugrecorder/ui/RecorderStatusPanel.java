@@ -51,6 +51,8 @@ final class RecorderStatusPanel implements Disposable {
     private long shownRevision = -1;
     /** Whether the strip shows recording on; it changes with the switch, not with the recording. */
     private @org.jetbrains.annotations.Nullable Boolean shownOn;
+    /** REC-232: the cleared investigation the line was last drawn for. */
+    private @org.jetbrains.annotations.Nullable String shownCleared;
     /** "Turn on", shown only while recording is turned off for this project (v0.3-40, REC-95). */
     private final ActionLink turnOn;
 
@@ -146,9 +148,11 @@ final class RecorderStatusPanel implements Disposable {
     private void refresh() {
         long revision = store.revision();
         boolean on = RecorderService.getInstance(project).recordingOn();
-        if (revision == shownRevision && Boolean.valueOf(on).equals(shownOn)) return;
+        String clearedId = LiveViewUpdates.getInstance(project).clearedId();
+        if (revision == shownRevision && Boolean.valueOf(on).equals(shownOn) && java.util.Objects.equals(clearedId, shownCleared)) return;
         shownRevision = revision;
         shownOn = on;
+        shownCleared = clearedId;
         turnOn.setVisible(!on);
         if (!on) {
             state.setText(AgentDebugRecorderBundle.message("status.off"));
@@ -156,7 +160,7 @@ final class RecorderStatusPanel implements Disposable {
             return;
         }
         ActivityStore.Investigation inv = store.current();
-        if (inv == null) {
+        if (inv == null || cleared(inv, clearedId)) {
             state.setText(AgentDebugRecorderBundle.message("status.not.recording"));
             detail.setText(AgentDebugRecorderBundle.message("status.not.recording.detail"));
             return;
@@ -181,5 +185,13 @@ final class RecorderStatusPanel implements Disposable {
     public void dispose() {
         disposed = true;
         timer.stop();
+    }
+
+    /**
+     * REC-232: the line says "Not recording" for an investigation cleared in the live view, as when IntelliJ starts; only
+     * a finished one (Clear is offered only then), so a running recording is never hidden.
+     */
+    static boolean cleared(@NotNull ActivityStore.Investigation inv, @org.jetbrains.annotations.Nullable String clearedId) {
+        return inv.finished() && inv.id().equals(clearedId);
     }
 }

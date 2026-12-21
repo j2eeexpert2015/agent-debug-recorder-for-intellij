@@ -1,5 +1,6 @@
 package org.learningfromexperience.agentdebug.report.activity;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -201,5 +202,13 @@ class ActivityAppTest {
             assertTrue(page.contains("body.light{--bg:#FFFFFF;--panel:#F7F8FA;--panel2:#FFFFFF}"));
             assertTrue(page.contains("--sans:Inter,'Segoe UI'") && page.contains("--mono:'JetBrains Mono',Consolas"));
         }
+    }
+
+    @Test
+    @DisplayName("U-110 (REC-232): the script that tells the other views about Clear keeps the id as text; null shows the last one again")
+    void clearedScript() {
+        assertEquals("window.adCleared&&adCleared(\"intellij-20261221-230547-1\");", ActivityApp.clearedScript("intellij-20261221-230547-1"));
+        assertEquals("window.adCleared&&adCleared(\"a\\\"\\u003c/script\\u003e\");", ActivityApp.clearedScript("a\"</script>"));
+        assertEquals("window.adShowLast&&adShowLast();", ActivityApp.clearedScript(null));
     }
 }

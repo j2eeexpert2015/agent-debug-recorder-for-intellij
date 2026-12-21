@@ -38,6 +38,11 @@ public final class LiveViewUpdates {
     private final Project project;
     private final AtomicBoolean building = new AtomicBoolean();
     private volatile @Nullable Built latest;
+    /**
+     * REC-232: the investigation emptied with the page's Clear, for every view of the project and the status line;
+     * null when none, or after Show the last one again. Not kept over a restart (the recording isn't either).
+     */
+    private volatile @Nullable String clearedId;
 
     public LiveViewUpdates(@NotNull Project project) {
         this.project = project;
@@ -45,6 +50,16 @@ public final class LiveViewUpdates {
 
     public static @NotNull LiveViewUpdates getInstance(@NotNull Project project) {
         return project.getService(LiveViewUpdates.class);
+    }
+
+    /** REC-232: the investigation cleared in the live view, or null. Any thread. */
+    @Nullable String clearedId() {
+        return clearedId;
+    }
+
+    /** REC-232: Clear (an id) or Show the last one again (null). Any thread. */
+    void cleared(@Nullable String id) {
+        clearedId = id;
     }
 
     /** The newest script built, or null before the first one. Any thread. */

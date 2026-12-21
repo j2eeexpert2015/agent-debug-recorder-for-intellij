@@ -839,7 +839,9 @@ public final class Steps {
                 String key = argument.getKey();
                 String value = text(argument.getValue());
                 if (edit && EDIT_TEXT_KEYS.contains(key) && !Redaction.secretName(key)) details.addAll(block(key, keep(value, MAX_EDIT_TEXT)));
-                else if ("command".equals(key) && !Redaction.secretName(key)) details.add("  " + key + ": " + Redaction.shorten(value, MAX_COMMAND));
+                // REC-233: a command of several lines is kept as a block (its lines indented under it), like an
+                // edit's text, so the report reads all of it, not only its first line
+                else if ("command".equals(key) && !Redaction.secretName(key)) details.addAll(block(key, Redaction.shorten(value, MAX_COMMAND)));
                 else details.add("  " + key + ": " + Redaction.value(key, value));
             }
         }

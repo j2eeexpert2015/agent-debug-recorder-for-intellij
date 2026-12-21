@@ -73,6 +73,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 | D11 | Open the code from the Timeline | In the live view, the place in a breakpoint, logpoint or pause row (`File.java:line`, `Class.method:line`) and the place of each logpoint output line open that line in the editor (a pause: its class's file, since 0.5.8; a logpoint line's place since 0.5.9); the saved report keeps them as text | browser BR-30, BR-56, U-106 |
 | D12 | Open report after the recording ended | The live view keeps the report of a recording ended by Stop Recording or by a new conversation, so Open report stays | platform R-01, R-06 |
 | D10 | Light on IntelliJ | The live view's update is built once per change in the background and shared by all open views; a view you can't see does nothing; the same text is never sent twice; the page asks IntelliJ nothing while it draws | unit U-70 |
+| D13 | Clear | When a recording has ended, Clear empties the live view until the next recording starts: every open view (tool window, editor tab, window), and the status line above says "Not recording". Show the last one again brings it back. Reports are kept (0.5.14, REC-232) | unit U-109, U-110; browser BR-60 |
 
 ## E. HTML report
 
