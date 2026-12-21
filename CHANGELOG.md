@@ -14,6 +14,12 @@
   test after the change.
 - A shell command is now recorded up to 2,000 characters instead of 300, so the end of a long command (here, the fixed
   file copied back) is in the recording. Other arguments keep the 300-character cut.
+- "The reported problem checked again" no longer picks a clean-up command: a command that stops a process
+  (`taskkill`, `kill`, `pkill`, `Stop-Process`) is not counted as a request to the program, even when it then asks
+  the port whether it is free.
+- A command that sends several requests is named by its most telling one: one that changes something (POST, PUT,
+  PATCH, DELETE), else one that is not a readiness or health check, else the first; with how many others it sent
+  ("POST :8080/api/orders + 5 more"), not by its first URL. Its status is also read from curl's `HTTP 409` line.
 
 ### Changed
 

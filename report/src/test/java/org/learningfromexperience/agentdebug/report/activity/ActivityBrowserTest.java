@@ -1567,6 +1567,9 @@ class ActivityBrowserTest {
                 "  run_in_background: true", "Result:", "  backgroundTaskId: bg9", ReportFormat.TECHNICAL_DETAILS, "Tool: Bash"), 300,
                 "2026-11-30T17:26:30Z", "2026-11-30T17:26:30Z"));
         steps.add(shell("curl -s -X POST http://localhost:8081/api/orders -d {}", "HTTP/1.1 409", "OK", "2026-11-30T17:26:40Z"));
+        // REC-231: stopping the program and asking its port is clean-up, not a check (BR-57 still counts 1 request)
+        steps.add(shell("taskkill //PID 4242 //F; curl -s -o /dev/null -w \"port after stop: %{http_code}\" http://localhost:8081/api/demo/ready",
+                "port after stop: 000", "OK", "2026-11-30T17:26:45Z"));
         return steps;
     }
 

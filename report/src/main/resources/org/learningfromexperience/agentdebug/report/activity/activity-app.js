@@ -511,6 +511,18 @@ function cvIsTestTarget(s){var a=String(edArg(s,'configurationName')||edArg(s,'f
 // copying the fixed file in again (cp, copy, Copy-Item, mv, move) after the test, in the same command
 var CV_REVERT=/\bgit\s+(checkout\s+(?:[^\s;&|]+\s+)?--\s+[^\s;&|]|restore\s+(?:--?[\w=-]+\s+)*[^\s;&|-])/,
   CV_PUTBACK=/(^|[;&|(]\s*|\n\s*)(cp|copy|Copy-Item|mv|move)\s/g;
+// REC-231: of the requests in one command, the one that says most: one that changes something (POST, PUT, PATCH,
+// DELETE), else one that is not a readiness or health check, else the first; with how many others the command sends
+var CV_STOPS=/(^|[;&|(]\s*|\n\s*|\$\(\s*)(taskkill|Stop-Process|pkill|kill)\s/,
+  CV_REQ_START=/\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b/g;
+function cvPickRequest(cmd){var at=[],m;CV_REQ_START.lastIndex=0;while((m=CV_REQ_START.exec(cmd)))at.push(m.index);
+  var R=[];at.forEach(function(a,i){var seg=cmd.slice(a,i+1<at.length?at[i+1]:cmd.length).split(/[;\n]|&&|\|\|/)[0],
+      u=seg.match(/https?:\/\/[^\s'"`()|;&]+/);if(!u)return;
+      var me=(seg.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1]||(/\s(-d|--data|--data-raw|-Body)\b/.test(seg)?'POST':'GET');
+      R.push({url:u[0],m:me.toUpperCase()});});
+  if(!R.length)return null;
+  var best=R.filter(function(r){return r.m!=='GET';})[0]||R.filter(function(r){return !/\/(ready|health|actuator|ping|status)\b/i.test(r.url);})[0]||R[0];
+  return {url:best.url,m:best.m,more:R.length-1};}
 function cvWithoutFix(cmd,out){if(CV_STASH.test(cmd)&&(CV_POP.test(cmd)||/Dropped refs\/stash/.test(out)))return true;
   var r=cmd.search(CV_REVERT),t=cmd.search(CV_SHELL_TEST);if(r<0||t<r)return false;
   CV_PUTBACK.lastIndex=0;var m;while((m=CV_PUTBACK.exec(cmd)))if(m.index>t)return true;return false;}
@@ -550,12 +562,16 @@ function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
     // REC-223: a program started from the shell is a start of the program, as a Run is
     if(CV_SHELL_RUN.test(cmd)&&!CV_REQUEST.test(cmd))return {s:s,k:'launch',name:cvCmd(cmd).split('\n')[0].slice(0,70),ok:s.status==='OK',
       out:s.status!=='OK'?'failed':edArg(s,'backgroundTaskId')?'started in the background':'started'};
-    if(CV_REQUEST.test(cmd)){var u=cmd.match(/https?:\/\/[^\s'"`()|;&]+/),meth=(cmd.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1];
+    // REC-231 (0.5.13; run of 21 Dec 22:1x): a command that stops a process is clean-up, not a check of the problem,
+    // even when it then asks a port whether it is free
+    if(CV_STOPS.test(cmd))return null;
+    if(CV_REQUEST.test(cmd)){var pick=cvPickRequest(cmd),u=pick?[pick.url]:cmd.match(/https?:\/\/[^\s'"`()|;&]+/),
+        meth=pick?pick.m:(cmd.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1];
       if(!meth)meth=/\s(-d|--data|--data-raw|-Body)\b/.test(cmd)?'POST':'GET';
-      var so=String(edArg(s,'stdout')||''),hs=so.match(/HTTP\/[\d.]+\s+(\d{3})/),
+      var so=String(edArg(s,'stdout')||''),hs=so.match(/\bHTTP(?:\/[\d.]+)?\s+(\d{3})\b/),   // REC-231: also curl's -w "HTTP %{http_code}"
         first=noAnswer(cmd,so.split('\n').map(function(l){return l.trim();}).filter(function(l){return l;})[0]||'');
       var out=s.status!=='OK'?'failed':edArg(s,'backgroundTaskId')?'sent in the background':hs?'HTTP '+hs[1]:first?first.slice(0,60)+(first.length>60?'\u2026':''):'no output';
-      return {s:s,k:'req',name:u?meth.toUpperCase()+' '+u[0].replace(/^https?:\/\/(localhost|127\.0\.0\.1)/,''):cmd.slice(0,80),ok:s.status==='OK'?null:false,out:out};}
+      return {s:s,k:'req',name:(u?meth.toUpperCase()+' '+u[0].replace(/^https?:\/\/(localhost|127\.0\.0\.1)/,''):cmd.slice(0,80))+(pick&&pick.more?' + '+pick.more+' more':''),ok:s.status==='OK'?null:false,out:out};}
     return null;}
   if(akind(s)==='ps')return {s:s,k:'dbg',name:'Paused at '+(s.cls?s.cls+'.'+s.method+':'+s.line:t.replace(/^Paused at /,'')),ok:null,out:'paused'};
   if(tool==='xdebug_evaluate_expression'){var e=String(edArg(s,'expression')||'').replace(/\s+/g,' '),rd=s.reader||[],ri=rd.findIndex(function(l){return /^Result:/.test(l);}),
@@ -868,7 +884,8 @@ function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,
   var chk=function(m,text){return '<li class="cvk '+m+'"><span class="cvkm">'+{ok:'✓',warn:'!',todo:'○'}[m]+'</span>'+text+'</li>';};
   var testsB=v.before.filter(function(c){return c.k==='test';}),reqB=v.before.filter(function(c){return c.k==='req';}),
     pausesB=v.before.filter(function(c){return c.k==='dbg';}),builds=v.after.filter(function(c){return c.k==='build';}),
-    keys={};reqB.forEach(function(c){keys[c.name]=1;});var again=v.reqAfter.filter(function(c){return keys[c.name];});
+    // REC-231: the same request, whatever else its command sent (" + N more")
+    keys={};var rk=function(c){return String(c.name).replace(/ \+ \d+ more$/,'');};reqB.forEach(function(c){keys[rk(c)]=1;});var again=v.reqAfter.filter(function(c){return keys[rk(c)];});
   var list='<ul class="cvlist">'
     +chk(testsB.some(function(c){return !c.ok;})||reqB.length?'ok':'todo','Problem reproduced before the change'+(testsB.length||reqB.length?': '+testsB.concat(reqB).slice(0,4).map(cvLine).join(' &#183; '):''))
     +chk(pausesB.length?'ok':'todo','Cause seen in the debugger'+(pausesB.length?' '+cvLinks(pausesB.slice(0,6)):': not in this recording'))

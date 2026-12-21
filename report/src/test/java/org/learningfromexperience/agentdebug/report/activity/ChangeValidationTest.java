@@ -109,4 +109,16 @@ class ChangeValidationTest {
         assertFalse(ChangeValidation.withoutFix("./mvnw test && git checkout -- " + f, ""), "taken out after the test");
         assertFalse(ChangeValidation.withoutFix("./mvnw -q test -Dtest=T", ""));
     }
+
+    @Test
+    @DisplayName("CV-6 (REC-231): of several requests in one command, the one that changes something, else not a readiness check, else the first, with how many others")
+    void pickRequest() {
+        String run = "for i in $(seq 1 30); do code=$(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/api/demo/ready); done; "
+                + "curl -s http://localhost:8080/api/customers/C-1002/orders; curl -s -w \"HTTP %{http_code}\" -X POST http://localhost:8080/api/orders -d '{}'";
+        assertEquals(List.of("POST", "http://localhost:8080/api/orders", "2"), List.of(ChangeValidation.pickRequest(run)));
+        assertEquals(List.of("GET", "http://localhost:8080/api/products", "1"),
+                List.of(ChangeValidation.pickRequest("curl -s http://localhost:8080/api/demo/ready; curl -s http://localhost:8080/api/products")));
+        assertEquals(List.of("GET", "http://localhost:8080/api/demo/ready", "0"), List.of(ChangeValidation.pickRequest("curl -s http://localhost:8080/api/demo/ready")));
+        assertEquals(null, ChangeValidation.pickRequest("B=http://localhost:8081; curl -s $B/api/demo/ready"), "no URL in the request itself: the old naming");
+    }
 }

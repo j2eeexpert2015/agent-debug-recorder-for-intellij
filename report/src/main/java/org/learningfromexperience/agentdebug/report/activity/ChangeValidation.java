@@ -37,7 +37,7 @@ final class ChangeValidation {
     private static final Pattern PUT_BACK = Pattern.compile("(^|[;&|(]\\s*|\\n\\s*)(cp|copy|Copy-Item|mv|move)\\s");
     private static final Pattern ONE_TEST = Pattern.compile("(-Dtest=|--tests[ =]|-Dit\\.test=)");
     private static final Pattern SHELL_RUN = Pattern.compile("(spring-boot:run|\\bbootRun\\b|\\bjava\\s+(-\\S+\\s+)*-jar\\s)");
-    private static final Pattern HTTP_STATUS = Pattern.compile("HTTP/[\\d.]+\\s+(\\d{3})");
+    private static final Pattern HTTP_STATUS = Pattern.compile("\\bHTTP(?:/[\\d.]+)?\\s+(\\d{3})\\b");   // REC-231: also "HTTP 409"
 
     /**
      * One check: its step number (1 = first recorded step), kind, what was checked, passed or not (null: no verdict).
@@ -117,16 +117,19 @@ final class ChangeValidation {
             if (SHELL_RUN.matcher(cmd).find() && !REQUEST.matcher(cmd).find())
                 return new Check(n, "launch", cut(cmd, 70), "OK".equals(s.status()), !"OK".equals(s.status()) ? "failed"
                         : ActivityKinds.block(d.reader(), "backgroundTaskId") != null ? "started in the background" : "started");
+            if (STOPS.matcher(cmd).find()) return null;   // REC-231: stopping a process is clean-up, not a check
             if (REQUEST.matcher(cmd).find()) {
-                Matcher u = URL.matcher(cmd), mm = METHOD.matcher(cmd);
-                String method = mm.find() ? mm.group(1).toUpperCase(java.util.Locale.ROOT)
+                String[] pick = pickRequest(cmd);
+                Matcher u = URL.matcher(pick != null ? pick[1] : cmd), mm = METHOD.matcher(cmd);
+                String method = pick != null ? pick[0] : mm.find() ? mm.group(1).toUpperCase(java.util.Locale.ROOT)
                         : cmd.matches("(?s).*\\s(-d|--data|--data-raw|-Body)\\b.*") ? "POST" : "GET";
                 String stdout = first(ActivityKinds.block(d.reader(), "stdout"), "");
                 Matcher hs = HTTP_STATUS.matcher(stdout);
                 String firstLine = stdout.lines().map(String::strip).filter(l -> !l.isEmpty()).findFirst().orElse("");
                 String out = !"OK".equals(s.status()) ? "failed" : ActivityKinds.block(d.reader(), "backgroundTaskId") != null
                         ? "sent in the background" : hs.find() ? "HTTP " + hs.group(1) : firstLine.isEmpty() ? "no output" : cut(firstLine, 60);
-                String name = u.find() ? method + " " + u.group().replaceFirst("^https?://(localhost|127\\.0\\.0\\.1)", "") : cut(cmd, 80);
+                String name = (u.find() ? method + " " + u.group().replaceFirst("^https?://(localhost|127\\.0\\.0\\.1)", "") : cut(cmd, 80))
+                        + (pick != null && !"0".equals(pick[2]) ? " + " + pick[2] + " more" : "");
                 return new Check(n, "req", name, "OK".equals(s.status()) ? null : false, out);
             }
             return null;
@@ -146,6 +149,34 @@ final class ChangeValidation {
         if (l.find() && !l.group(1).matches("(?i).*tests?$") && !isTestTarget(l.group(1)))
             return new Check(n, "launch", l.group(1), "OK".equals(s.status()), "started (Run)");
         return null;
+    }
+
+    private static final Pattern STOPS = Pattern.compile("(^|[;&|(]\\s*|\\n\\s*|\\$\\(\\s*)(taskkill|Stop-Process|pkill|kill)\\s");
+    private static final Pattern REQ_START = Pattern.compile("\\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\\b");
+    private static final Pattern HEALTH = Pattern.compile("(?i)/(ready|health|actuator|ping|status)\\b");
+
+    /**
+     * REC-231: of the requests in one command, the one that says most: one that changes something, else one that is
+     * not a readiness or health check, else the first. {method, url, how many others}; null when no request names a URL.
+     */
+    static String[] pickRequest(String cmd) {
+        List<Integer> at = new ArrayList<>();
+        Matcher m = REQ_START.matcher(cmd);
+        while (m.find()) at.add(m.start());
+        List<String[]> found = new ArrayList<>();
+        for (int i = 0; i < at.size(); i++) {
+            String seg = cmd.substring(at.get(i), i + 1 < at.size() ? at.get(i + 1) : cmd.length()).split("[;\\n]|&&|\\|\\|")[0];
+            Matcher u = URL.matcher(seg);
+            if (!u.find()) continue;
+            Matcher me = METHOD.matcher(seg);
+            String method = me.find() ? me.group(1).toUpperCase(java.util.Locale.ROOT)
+                    : seg.matches("(?s).*\\s(-d|--data|--data-raw|-Body)\\b.*") ? "POST" : "GET";
+            found.add(new String[]{method, u.group()});
+        }
+        if (found.isEmpty()) return null;
+        String[] best = found.stream().filter(r -> !"GET".equals(r[0])).findFirst()
+                .orElse(found.stream().filter(r -> !HEALTH.matcher(r[1]).find()).findFirst().orElse(found.get(0)));
+        return new String[]{best[0], best[1], Integer.toString(found.size() - 1)};
     }
 
     /** REC-223, REC-229: a test run with the fix taken out and put back in the same command. */
