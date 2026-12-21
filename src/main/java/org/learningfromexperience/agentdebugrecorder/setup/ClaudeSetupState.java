@@ -31,6 +31,8 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
         public int launchWaitMinutes = DebugSkill.DEFAULT_MINUTES;
         /** Minutes Claude keeps checking that the started program is ready (REC-116). */
         public int readyWaitMinutes = DebugSkill.DEFAULT_READY_MINUTES;
+        /** REC-227: attempts at a fix before the agent stops and reports. */
+        public int fixAttempts = DebugSkill.DEFAULT_FIX_ATTEMPTS;
         public boolean buildFirst = DebugSkill.DEFAULT_BUILD_FIRST;
         /** Recording on for this project (REC-95, v0.3-40); off, the agent still debugs and nothing is recorded. */
         public boolean recording = true;
@@ -103,6 +105,15 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
         settings.readyWaitMinutes = DebugSkill.clampReady(minutes);
     }
 
+    /** REC-227: attempts at a fix before the agent stops, within {@link DebugSkill#MIN_FIX_ATTEMPTS}..{@link DebugSkill#MAX_FIX_ATTEMPTS}. */
+    public synchronized int fixAttempts() {
+        return DebugSkill.clampFix(settings.fixAttempts);
+    }
+
+    public synchronized void fixAttempts(int attempts) {
+        settings.fixAttempts = DebugSkill.clampFix(attempts);
+    }
+
     /** Whether this project records the agent's debugging (on unless you turned it off). */
     public synchronized boolean recording() {
         return settings.recording;
@@ -160,6 +171,6 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
 
     /** The skill's text for the current settings and the given server name. */
     public @NotNull String skillText(@NotNull String serverName) {
-        return DebugSkill.render(launchWaitMinutes(), readyWaitMinutes(), buildFirst(), serverName);
+        return DebugSkill.render(launchWaitMinutes(), readyWaitMinutes(), fixAttempts(), buildFirst(), serverName);
     }
 }

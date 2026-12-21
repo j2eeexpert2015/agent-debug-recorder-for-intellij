@@ -960,7 +960,7 @@ public final class RecorderService implements Disposable {
         if (!interim) for (Map.Entry<String, Background> e : backgroundTasks.entrySet()) {
             Background b = e.getValue();
             if (!b.shell()) continue;
-            lines.add(leftRunning.size(), "Left running by the " + Steps.AGENT + ": " + (b.command().length() > 200 ? b.command().substring(0, 199) + "\u2026" : b.command())
+            lines.add(leftRunning.size(), "Still running when the " + Steps.AGENT + " answered: " + (b.command().length() > 200 ? b.command().substring(0, 199) + "\u2026" : b.command())
                     + (b.what().isBlank() ? "" : " (\u201c" + b.what() + "\u201d)") + "; started in the background, still running at its answer"
                     + (b.port() == null ? "." : "; it keeps port " + b.port() + " busy until it is stopped."));
             Map<String, Object> m = new LinkedHashMap<>();

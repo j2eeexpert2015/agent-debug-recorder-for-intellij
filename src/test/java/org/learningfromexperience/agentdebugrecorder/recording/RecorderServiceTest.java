@@ -860,7 +860,7 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         ActivityStore.Step answered = step(current(), "When the agent (Claude) answered: ");
         assertTrue(answered.title(), answered.title().endsWith(" \u00b7 1 background command still running"));
         assertTrue(answered.details().toString(), answered.details().get(0).startsWith(
-                "Left running by the agent (Claude): ./mvnw -pl shopflow spring-boot:run (\u201cStart ShopFlow normally on port 8081\u201d)"));
+                "Still running when the agent (Claude) answered: ./mvnw -pl shopflow spring-boot:run (\u201cStart ShopFlow normally on port 8081\u201d)"));
         String field = answered.details().stream().filter(l -> l.startsWith(Steps.LEFT_RUNNING + ": ")).findFirst().orElseThrow();
         assertTrue(field, field.contains("\"id\":\"bg7\"") && field.contains("\"port\":\"8081\"") && field.contains("\"cmd\":\"./mvnw -pl shopflow spring-boot:run\""));
     }

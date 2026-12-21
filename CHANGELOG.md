@@ -4,6 +4,61 @@
 
 ## [Unreleased]
 
+## [0.5.12] - 2026-12-21
+
+### Changed
+
+- The debugging skill now says plainly that a fix includes a regression test when the project has tests: the test must
+  fail without the fix and pass with it, and checking the fix with requests to the running program does not replace
+  it. It may be skipped only when the project has no tests or the bug is not in the code, and the answer's `## Test`
+  then says why. The answer always has `## Test` after a code change: the test added, whether it failed without the
+  fix, and its result with the fix. Before, the skill said both "add the regression test" and "if one fits", and some
+  runs fixed the bug without a test or a word about it. After updating, Check Agent Recording Setup says the skill is
+  out of date; Set Up (Update) writes the new one.
+
+## [0.5.11] - 2026-12-21
+
+### Fixed
+
+- The test result in the Overview, Changes & Validation, the chip and the Conclusion's Markdown is now the latest result
+  of each test by its own name (from the JUnit reports), not of each test command. A whole-suite run that passes counts
+  for every test, and a run that lists no names counts for the tests an earlier run of the same command named. Before,
+  a run of one test and a run of the whole suite were two different "tests", so an earlier failing single run kept the
+  result orange ("Some of the agent's tests failed") although every test passed at the end.
+- A test run in which the agent took its fix out and put it back in the same command (`git stash` … `git stash pop`) is
+  shown apart as "Ran without the fix" and is not a result for the final code. It is expected to fail ("as a regression
+  test should"); if it passes, the result warns that the test may not catch the problem.
+- The result says how many attempts the fix took ("after 2 attempts at a fix") when there was more than one.
+- When tests decided the result, it also names the requests sent to the program after the last change, with their steps.
+- A program started from the shell (`mvnw spring-boot:run`, `gradlew bootRun`, `java -jar`) counts as starting the
+  program again, so Changes & Validation no longer says the program was not started again.
+- A shell test run's result in the Markdown report now comes from the counts the recorder read from the JUnit reports,
+  as on the page, not only from the command's exit status.
+- Per-prompt tokens and cost: when Claude Code's hook and its telemetry give different prompt ids (or the hook gives
+  none), the prompt the recorder saw names the calls, instead of "a prompt not seen by the recorder".
+- Popups no longer open under the tab bar in Tabs.
+
+### Changed
+
+- "Left running" is now "Still running when the agent (Claude) answered", in the Overview, the Conclusion and the
+  recorded answer step: it is what Claude Code listed as running at its answer.
+- A saved IntelliJ report writes your home folder as `%USERPROFILE%` (or `~`), so a report you share does not hold your
+  user name. The live view is unchanged.
+
+### Added
+
+- Click a step in the Timeline to see all of it in a popup: the full title, status, who reported it (AGENT, OBSERVED),
+  its time and duration, the agent's reason, the recorded lines, the arguments with Copy, the result (a long one folded
+  behind "Show all"), and links to the same call in the Call Log and to its pause in the Runtime Sequence. A click on a
+  link, button or fold inside the row does what it did before. IntelliJ recordings only.
+- Settings | Tools | Agent Debug Recorder: "Fix attempts before the agent stops" (default 3, 1 to 5). Set Up writes it
+  into the debugging skill, which now says what an attempt is (a new change, then the same test or request again), that
+  problems with the build tool, the JDK or a port do not count, and what to report at the limit. Before, the skill
+  stopped after the second attempt.
+- The debugging skill asks the agent to stop a command it started in the background with its own tool, by its id, not
+  only by ending its process. After updating, Check Agent Recording Setup says the skill is out of date; Set Up
+  (Update) writes the new one.
+
 ## [0.5.10] - 2026-12-20
 
 ### Changed

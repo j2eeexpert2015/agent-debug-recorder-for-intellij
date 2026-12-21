@@ -31,6 +31,8 @@ public final class DebugSkill {
     public static final int DEFAULT_MINUTES = 5, MIN_MINUTES = 1, MAX_MINUTES = 15;
     /** Minutes to keep checking that the program is ready after the session started (REC-116, Ayan 5 Dec 2026). */
     public static final int DEFAULT_READY_MINUTES = 5, MIN_READY_MINUTES = 1, MAX_READY_MINUTES = 30;
+    /** REC-227 (0.5.11; Ayan, 21 Dec): attempts at a fix before the agent stops and reports what it tried. */
+    public static final int DEFAULT_FIX_ATTEMPTS = 3, MIN_FIX_ATTEMPTS = 1, MAX_FIX_ATTEMPTS = 5;
     public static final boolean DEFAULT_BUILD_FIRST = false;
     public static final boolean DEFAULT_INSTALL = true;
     static final String MARKER_START = "<!-- Written by Agent Debug Recorder for IntelliJ (Set Up Agent Recording). Edits are kept; sha256=";
@@ -88,18 +90,28 @@ public final class DebugSkill {
         return Math.max(MIN_READY_MINUTES, Math.min(MAX_READY_MINUTES, minutes));
     }
 
+    public static int clampFix(int attempts) {
+        return Math.max(MIN_FIX_ATTEMPTS, Math.min(MAX_FIX_ATTEMPTS, attempts));
+    }
+
     /** The skill for these settings, with its marker; the program's ready wait at its default. */
     public static @NotNull String render(int minutes, boolean buildFirst, @NotNull String serverName) {
         return render(minutes, DEFAULT_READY_MINUTES, buildFirst, serverName);
     }
 
-    /** The skill for these settings, with its marker. */
+    /** The skill for these settings, with its marker; the fix attempts at their default. */
     public static @NotNull String render(int minutes, int readyMinutes, boolean buildFirst, @NotNull String serverName) {
+        return render(minutes, readyMinutes, DEFAULT_FIX_ATTEMPTS, buildFirst, serverName);
+    }
+
+    /** The skill for these settings, with its marker. */
+    public static @NotNull String render(int minutes, int readyMinutes, int fixAttempts, boolean buildFirst, @NotNull String serverName) {
         String body = TEMPLATE
                 .replace("{{BUILD_FIRST}}", buildFirst
                         ? "- Build the project first with `mcp__{{SERVER}}__build_project` and wait for it to finish.\n" : "")
                 .replace("{{SERVER}}", serverName)
                 .replace("{{READY_MINUTES}}", Integer.toString(clampReady(readyMinutes)))
+                .replace("{{FIX_ATTEMPTS}}", clampFix(fixAttempts) + (clampFix(fixAttempts) == 1 ? " attempt" : " attempts"))
                 .replace("{{MINUTES}}", Integer.toString(clamp(minutes)));
         if (!body.endsWith("\n")) body += "\n";
         return body + MARKER_START + digest(body) + " -->\n";

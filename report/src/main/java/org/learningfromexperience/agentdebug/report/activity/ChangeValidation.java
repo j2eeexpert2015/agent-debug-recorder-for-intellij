@@ -27,10 +27,25 @@ final class ChangeValidation {
     private static final Pattern URL = Pattern.compile("https?://[^\\s'\"`()|;&]+");
     private static final Pattern METHOD = Pattern.compile("(?:-X|--request|-Method)\\s+['\"]?(\\w+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern FAILED_TEST = Pattern.compile("^Failed: (.+?)(: |$)");
+    private static final Pattern PASSED_TEST = Pattern.compile("^Passed: (.+?)( \\(|$)");
+    // REC-223: a test run with the fix taken out and put back in the same command (git stash … git stash pop); the
+    // command is recorded cut at 400 characters, so the pop is also seen in git's own output
+    private static final Pattern STASH = Pattern.compile("\\bgit\\s+stash(\\s+(push|save)\\b|\\s*(&&|;|\\|\\||\\n|$))");
+    private static final Pattern POP = Pattern.compile("\\bgit\\s+stash\\s+pop\\b");
+    private static final Pattern ONE_TEST = Pattern.compile("(-Dtest=|--tests[ =]|-Dit\\.test=)");
+    private static final Pattern SHELL_RUN = Pattern.compile("(spring-boot:run|\\bbootRun\\b|\\bjava\\s+(-\\S+\\s+)*-jar\\s)");
     private static final Pattern HTTP_STATUS = Pattern.compile("HTTP/[\\d.]+\\s+(\\d{3})");
 
-    /** One check: its step number (1 = first recorded step), kind, what was checked, passed or not (null: no verdict). */
-    record Check(int n, String kind, String name, Boolean ok, String out) {
+    /**
+     * One check: its step number (1 = first recorded step), kind, what was checked, passed or not (null: no verdict).
+     * REC-223: a test run also has the tests that passed and failed by name (from the JUnit reports), whether it ran
+     * the whole suite, whether it ran without the fix ({@code ctrl}) and whether it then passed ({@code ctrlWarn}).
+     */
+    record Check(int n, String kind, String name, Boolean ok, String out, List<String> passedNames, List<String> failedNames,
+                 boolean suite, boolean ctrl, boolean ctrlWarn) {
+        Check(int n, String kind, String name, Boolean ok, String out) {
+            this(n, kind, name, ok, out, List.of(), List.of(), false, false, false);
+        }
     }
 
     /** The result: the label shown and why. */
@@ -59,8 +74,13 @@ final class ChangeValidation {
                 Matcher f = FAILED_TEST.matcher(l == null ? "" : l);
                 if (f.find()) names.add(f.group(1));
             }
+            List<String> passedNames = new ArrayList<>();
+            for (String l : d.reader()) {
+                Matcher p = PASSED_TEST.matcher(l == null ? "" : l);
+                if (p.find()) passedNames.add(p.group(1));
+            }
             return new Check(n, "test", m.group(1), "OK".equals(s.status()) && !failed,
-                    m.group(2) + (names.isEmpty() ? "" : " \u00b7 failed: " + String.join(", ", names)));
+                    m.group(2) + (names.isEmpty() ? "" : " \u00b7 failed: " + String.join(", ", names)), passedNames, names, false, false, false);
         }
         if ("execute_run_configuration".equals(tool) && !ijTests) {
             String target = first(ActivityKinds.block(d.reader(), "configurationName"), ActivityKinds.block(d.reader(), "filePath"), t);
@@ -72,8 +92,28 @@ final class ChangeValidation {
         }
         if (ActivityKinds.COMMAND.equals(ActivityKinds.kind(s))) {
             String cmd = first(ActivityKinds.block(d.reader(), "command"), t.replaceFirst("^(Shell|PowerShell|Monitor)(: | command$)", ""));
-            if (SHELL_TEST.matcher(cmd).find())
-                return new Check(n, "test", cut(cmd, 80), "OK".equals(s.status()), "OK".equals(s.status()) ? "passed" : "failed");
+            if (SHELL_TEST.matcher(cmd).find()) {
+                // REC-223: the counts from the JUnit reports when the recorder read them, as the page does
+                Matcher tp = Pattern.compile("passed=(\\d+)").matcher(first(ActivityKinds.line(d.technical(), "Tests: "), ""));
+                Matcher tf = Pattern.compile("failed=(\\d+)").matcher(first(ActivityKinds.line(d.technical(), "Tests: "), ""));
+                boolean counted = tp.find() & tf.find();
+                boolean ok = counted ? Integer.parseInt(tf.group(1)) == 0 && Integer.parseInt(tp.group(1)) > 0 : "OK".equals(s.status());
+                String out = counted ? tp.group(1) + " passed, " + tf.group(1) + " failed" : ok ? "passed" : "failed";
+                List<String> pn = new ArrayList<>(), fn = new ArrayList<>();
+                for (String l : d.reader()) {
+                    Matcher pm = PASSED_TEST.matcher(l == null ? "" : l), fm = FAILED_TEST.matcher(l == null ? "" : l);
+                    if (pm.find()) pn.add(pm.group(1));
+                    else if (fm.find()) fn.add(fm.group(1));
+                }
+                boolean ctrl = STASH.matcher(cmd).find() && (POP.matcher(cmd).find() || String.join("\n", d.reader()).contains("Dropped refs/stash"));
+                if (ctrl) out = "without the fix: " + out + (ok ? " \u00b7 it passes without the fix, so it may not catch the problem"
+                        : " \u00b7 as a regression test should");
+                else if (!fn.isEmpty()) out += " \u00b7 failed: " + String.join(", ", fn);
+                return new Check(n, "test", cut(cmd, 80), ctrl ? !ok : ok, out, pn, fn, !ONE_TEST.matcher(cmd).find(), ctrl, ctrl && ok);
+            }
+            if (SHELL_RUN.matcher(cmd).find() && !REQUEST.matcher(cmd).find())
+                return new Check(n, "launch", cut(cmd, 70), "OK".equals(s.status()), !"OK".equals(s.status()) ? "failed"
+                        : ActivityKinds.block(d.reader(), "backgroundTaskId") != null ? "started in the background" : "started");
             if (REQUEST.matcher(cmd).find()) {
                 Matcher u = URL.matcher(cmd), mm = METHOD.matcher(cmd);
                 String method = mm.find() ? mm.group(1).toUpperCase(java.util.Locale.ROOT)
@@ -144,28 +184,73 @@ final class ChangeValidation {
         List<Check> before = checks.stream().filter(c -> c.n() < first).toList();
         List<Check> after = checks.stream().filter(c -> c.n() > last).toList();
         List<Check> sinceFirst = checks.stream().filter(c -> c.n() > first).toList();
-        return new State(files, first, last, before, after, sinceFirst, result(before, after, sinceFirst));
+        return new State(files, first, last, before, after, sinceFirst, result(before, after, sinceFirst, attempts(ce, sinceFirst)));
     }
 
-    /** The result rule agreed on 7 Dec (claude/fix-and-verify-t4-findings.md), as the page applies it. */
+    /** REC-223: how many times the code was changed and then checked: a new attempt starts with a change after a check. */
+    static int attempts(List<Integer> codeEdits, List<Check> sinceFirst) {
+        int n = 0, last = -1;
+        for (int e : codeEdits) {
+            final int from = last;
+            if (n == 0 || sinceFirst.stream().anyMatch(c -> !"build".equals(c.kind()) && c.n() > from && c.n() < e)) n++;
+            last = e;
+        }
+        return n;
+    }
+
+    /** REC-223: each test's latest result: by the test's own name when the run listed it, else by the run; a whole-suite run that passed counts for every test before it. */
+    static Map<String, Boolean> cases(List<Check> tests) {
+        Map<String, Boolean> m = new LinkedHashMap<>();
+        Map<String, Set<String>> byRun = new LinkedHashMap<>();   // the tests each run listed, by the run's name
+        for (Check c : tests) {
+            if (c.suite() && Boolean.TRUE.equals(c.ok()) && c.failedNames().isEmpty()) m.replaceAll((k, v) -> true);
+            Set<String> keys = byRun.computeIfAbsent(c.name(), k -> new LinkedHashSet<>());
+            if (c.passedNames().isEmpty() && c.failedNames().isEmpty()) {
+                // a run without names counts for the tests an earlier run of the same name listed
+                for (String k : keys) m.put(k, Boolean.TRUE.equals(c.ok()));
+                m.put(c.name(), Boolean.TRUE.equals(c.ok()));
+                keys.add(c.name());
+            }
+            for (String p : c.passedNames()) {
+                m.put(p, true);
+                keys.add(p);
+            }
+            for (String f : c.failedNames()) {
+                m.put(f.replaceAll("\\(\\)$", ""), false);
+                keys.add(f.replaceAll("\\(\\)$", ""));
+            }
+        }
+        return m;
+    }
+
     static Result result(List<Check> before, List<Check> after, List<Check> sinceFirst) {
+        return result(before, after, sinceFirst, 1);
+    }
+
+    /** The result rule agreed on 7 Dec (claude/fix-and-verify-t4-findings.md), as the page applies it; REC-223 adds per-test results and runs without the fix. */
+    static Result result(List<Check> before, List<Check> after, List<Check> sinceFirst, int attempts) {
         if (sinceFirst.stream().allMatch(c -> "build".equals(c.kind())))
             return new Result("NOT VALIDATED", "nothing was run or checked after the change");
         if (after.stream().allMatch(c -> "build".equals(c.kind())))
             return new Result("CHANGED AGAIN AFTER THE LAST CHECK", "the code changed after the last check, so nothing checked the final code");
-        Map<String, Check> latest = new LinkedHashMap<>();
-        for (Check c : after) if ("test".equals(c.kind())) latest.put(c.name(), c);
+        Map<String, Boolean> latest = cases(after.stream().filter(c -> "test".equals(c.kind()) && !c.ctrl()).toList());
+        boolean warnCtrl = sinceFirst.stream().anyMatch(Check::ctrlWarn);
         Set<String> failedBefore = new LinkedHashSet<>();
-        for (Check c : before) if ("test".equals(c.kind()) && !Boolean.TRUE.equals(c.ok())) failedBefore.add(c.name());
+        for (Check c : before)
+            if ("test".equals(c.kind()) && !Boolean.TRUE.equals(c.ok())) {
+                failedBefore.add(c.name());
+                for (String f : c.failedNames()) failedBefore.add(f.replaceAll("\\(\\)$", ""));
+            }
         if (!latest.isEmpty()) {
-            List<Check> tests = new ArrayList<>(latest.values());
-            List<String> pass = tests.stream().filter(c -> Boolean.TRUE.equals(c.ok())).map(Check::name).toList();
-            List<String> fail = tests.stream().filter(c -> !Boolean.TRUE.equals(c.ok())).map(Check::name).toList();
+            List<String> pass = latest.entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey).toList();
+            List<String> fail = latest.entrySet().stream().filter(e -> !e.getValue()).map(Map.Entry::getKey).toList();
             List<String> still = fail.stream().filter(failedBefore::contains).toList();
             if (!still.isEmpty()) return new Result("FAILED", String.join(", ", still) + " still fails after the change");
             if (pass.isEmpty()) return new Result("FAILED", "every test run after the change failed");
-            if (fail.isEmpty()) return new Result("PASSED", "every test run after the last change passed");
-            return new Result("MIXED", pass.size() + " of " + tests.size()
+            if (fail.isEmpty()) return new Result("PASSED", (attempts > 1 ? "every test passed in its latest run after the last change, after "
+                    + attempts + " attempts at a fix" : "every test run after the last change passed")
+                    + (warnCtrl ? "; a test also passed without the fix, so it may not catch the problem" : ""));
+            return new Result("MIXED", pass.size() + " of " + latest.size()
                     + " tests passed in their latest run after the change; failed: " + String.join(", ", fail));
         }
         boolean launchedBefore = before.stream().anyMatch(c -> "launch".equals(c.kind()));
@@ -184,7 +269,7 @@ final class ChangeValidation {
         if (st == null) return "";
         StringBuilder out = new StringBuilder("\n## Changes and validation (recorded)\n\n");
         out.append("**Result:** ").append(st.result().label()).append(" (").append(st.result().why())
-                .append("). Decided from the recorded test results, not from the agent's words.\n\n");
+                .append(")").append(also(st)).append(". Decided from the recorded test results, not from the agent's words.\n\n");
         out.append("- **Reproduce:** ").append(list(st.before().stream().filter(c -> "test".equals(c.kind()) || "req".equals(c.kind())).toList(),
                 "nothing ran before the change")).append('\n');
         out.append("- **Find the cause:** ").append(list(st.before().stream().filter(c -> "dbg".equals(c.kind())).toList(),
@@ -196,6 +281,14 @@ final class ChangeValidation {
         out.append(String.join("; ", f)).append('\n');
         out.append("- **Validate:** ").append(list(st.sinceFirst(), "nothing checked after the change")).append('\n');
         return out.toString();
+    }
+
+    /** REC-223: the requests to the program after the last change, when tests decided the result. */
+    private static String also(State st) {
+        if (st.after().stream().noneMatch(c -> "test".equals(c.kind()))) return "";
+        List<Integer> q = st.after().stream().filter(c -> "req".equals(c.kind()) && !Boolean.FALSE.equals(c.ok())).map(Check::n).toList();
+        return q.isEmpty() ? "" : "; also checked with " + q.size() + (q.size() == 1 ? " request" : " requests")
+                + " to the program after the change (step" + (q.size() == 1 ? " " : "s ") + join(q) + ")";
     }
 
     private static String list(List<Check> checks, String none) {

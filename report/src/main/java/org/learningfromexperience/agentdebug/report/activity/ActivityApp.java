@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.learningfromexperience.agentdebug.report.Redaction;
 import org.learningfromexperience.agentdebug.report.ReportFiles;
 import org.learningfromexperience.agentdebug.report.format.Json;
 
@@ -78,6 +79,13 @@ public final class ActivityApp {
      */
     public static String report(ActivityStore.Investigation inv, long droppedEvents, ZoneId zone, String product,
                                 boolean dark) {
+        String page = report0(inv, droppedEvents, zone, product, dark);
+        // REC-226: an IntelliJ recording's report does not show the user's home folder (it holds the user name)
+        return ActivityKinds.applies(inv) ? Redaction.hideHome(page, System.getProperty("user.home")) : page;
+    }
+
+    private static String report0(ActivityStore.Investigation inv, long droppedEvents, ZoneId zone, String product,
+                                  boolean dark) {
         String legacy = ActivityPage.report(inv, droppedEvents, zone, product);
         String title = between(legacy, "<title>", "</title>");
         // REC-160: IntelliJ recordings say their kind first: "Debug: ShopFlow - ..." or "Fix: ShopFlow - ..."

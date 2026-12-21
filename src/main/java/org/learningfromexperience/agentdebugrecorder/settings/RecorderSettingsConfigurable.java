@@ -35,6 +35,7 @@ public final class RecorderSettingsConfigurable implements Configurable {
     private JBCheckBox installSkill;
     private JBIntSpinner minutes;
     private JBIntSpinner readyMinutes;
+    private JBIntSpinner fixAttempts;
     private JBCheckBox buildFirst;
 
     public RecorderSettingsConfigurable(@NotNull Project project) {
@@ -52,12 +53,14 @@ public final class RecorderSettingsConfigurable implements Configurable {
         installSkill = new JBCheckBox(AgentDebugRecorderBundle.message("settings.skill"));
         minutes = new JBIntSpinner(DebugSkill.DEFAULT_MINUTES, DebugSkill.MIN_MINUTES, DebugSkill.MAX_MINUTES);
         readyMinutes = new JBIntSpinner(DebugSkill.DEFAULT_READY_MINUTES, DebugSkill.MIN_READY_MINUTES, DebugSkill.MAX_READY_MINUTES);
+        fixAttempts = new JBIntSpinner(DebugSkill.DEFAULT_FIX_ATTEMPTS, DebugSkill.MIN_FIX_ATTEMPTS, DebugSkill.MAX_FIX_ATTEMPTS);
         buildFirst = new JBCheckBox(AgentDebugRecorderBundle.message("settings.build.first"));
         JButton defaults = new JButton(AgentDebugRecorderBundle.message("settings.defaults"));
         defaults.addActionListener(e -> {
             installSkill.setSelected(DebugSkill.DEFAULT_INSTALL);
             minutes.setNumber(DebugSkill.DEFAULT_MINUTES);
             readyMinutes.setNumber(DebugSkill.DEFAULT_READY_MINUTES);
+            fixAttempts.setNumber(DebugSkill.DEFAULT_FIX_ATTEMPTS);
             buildFirst.setSelected(DebugSkill.DEFAULT_BUILD_FIRST);
         });
         reset();
@@ -74,6 +77,8 @@ public final class RecorderSettingsConfigurable implements Configurable {
                 .addComponent(comment("settings.minutes.hint"), 0)
                 .addLabeledComponent(AgentDebugRecorderBundle.message("settings.ready.minutes"), readyMinutes)
                 .addComponent(comment("settings.ready.minutes.hint"), 0)
+                .addLabeledComponent(AgentDebugRecorderBundle.message("settings.fix.attempts"), fixAttempts)
+                .addComponent(comment("settings.fix.attempts.hint"), 0)
                 .addComponent(buildFirst)
                 .addComponent(comment("settings.build.first.hint"), 0)
                 .addComponent(defaults)
@@ -86,7 +91,7 @@ public final class RecorderSettingsConfigurable implements Configurable {
         ClaudeSetupState state = ClaudeSetupState.getInstance(project);
         return recording.isSelected() != state.recording()
                 || installSkill.isSelected() != state.installSkill() || minutes.getNumber() != state.launchWaitMinutes()
-                || readyMinutes.getNumber() != state.readyWaitMinutes()
+                || readyMinutes.getNumber() != state.readyWaitMinutes() || fixAttempts.getNumber() != state.fixAttempts()
                 || buildFirst.isSelected() != state.buildFirst();
     }
 
@@ -96,10 +101,11 @@ public final class RecorderSettingsConfigurable implements Configurable {
         if (recording.isSelected() != state.recording())
             org.learningfromexperience.agentdebugrecorder.recording.RecorderService.getInstance(project).recordingOn(recording.isSelected());
         boolean skillChanged = minutes.getNumber() != state.launchWaitMinutes() || readyMinutes.getNumber() != state.readyWaitMinutes()
-                || buildFirst.isSelected() != state.buildFirst();
+                || fixAttempts.getNumber() != state.fixAttempts() || buildFirst.isSelected() != state.buildFirst();
         state.installSkill(installSkill.isSelected());
         state.launchWaitMinutes(minutes.getNumber());
         state.readyWaitMinutes(readyMinutes.getNumber());
+        state.fixAttempts(fixAttempts.getNumber());
         state.buildFirst(buildFirst.isSelected());
         if (skillChanged && state.installSkill() && Messages.showYesNoDialog(project,
                 AgentDebugRecorderBundle.message("settings.update.question"), AgentDebugRecorderBundle.message("settings.title"),
@@ -114,6 +120,7 @@ public final class RecorderSettingsConfigurable implements Configurable {
         installSkill.setSelected(state.installSkill());
         minutes.setNumber(state.launchWaitMinutes());
         readyMinutes.setNumber(state.readyWaitMinutes());
+        fixAttempts.setNumber(state.fixAttempts());
         buildFirst.setSelected(state.buildFirst());
     }
 

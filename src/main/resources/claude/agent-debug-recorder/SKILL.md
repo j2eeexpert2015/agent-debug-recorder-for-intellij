@@ -114,8 +114,13 @@ If the cause was already found earlier in this conversation, do not debug it aga
 once to see that it still fails (the code may have changed since), then fix and verify. Under `## Root cause` you may
 refer to your earlier answer instead of repeating it.
 
-Change the code under test, not the failing test, unless the user asks you to change the test. Add the regression test
-from `## Test` to the project, next to the existing tests.
+Change the code under test, not the failing test, unless the user asks you to change the test.
+
+If the project has tests, add a regression test for this bug next to them. The test must fail without your fix and
+pass with it. Write this test even if you also check the fix by sending requests to the running program: the requests
+show that the fix works now, the test keeps checking it later. Skip the test only when the project has no tests, or
+when the bug is not in the code (for example in a configuration file or in the environment). Then say under `## Test`
+why you did not write one.
 
 After changing code, build the project in IntelliJ IDEA before you run anything again; otherwise the old classes run.
 If IntelliJ's build or a new launch times out, do not wait for it again: run the test with the project's build tool as
@@ -136,8 +141,12 @@ Every change to the code must be validated before you finish: do not end your an
 the same test or request again and reading its result. If you change the code again, validate again. If you cannot
 validate, say why under `## How to check`.
 
-If the regression test still fails after your second attempt at a fix, stop changing code: say what you tried, what
-each test run showed, and what you think is still wrong.
+You have at most {{FIX_ATTEMPTS}} at a fix. An attempt is: read why the test or request failed, make a new change to
+the code, and run the same test or request again. Running it again without a new change, or making the same change
+again, is not a new attempt. A failure that is not about your change (the build tool, the JDK, a port already in use, a
+download) does not count as an attempt: stop and report it instead of changing code around it. If the regression test
+still fails after your last attempt, stop changing code and say under `## How to check` what you changed in each
+attempt, what each run showed, what you think is still wrong, and which of your changes are still in the code.
 
 Change files with your own file-editing tools, not with a script in another language: Python or another interpreter may
 not be installed.
@@ -162,8 +171,9 @@ Clean up after yourself, unless the user asks you to keep things:
 
 - stop every program you started, in debug mode or not: the debug session in IntelliJ IDEA (check the debugger status
   once more, and stop a session that started after you stopped waiting for it), and a program you started with a
-  build tool or a command, for example `mvnw spring-boot:run` in the background. Then check that its port no longer
-  answers, so the next run finds it free;
+  build tool or a command, for example `mvnw spring-boot:run` in the background. Stop a command you started in the
+  background with your own tool for stopping background commands, by its id, and not only by ending its process, so it
+  is no longer listed as running. Then check that its port no longer answers, so the next run finds it free;
 - remove the breakpoints and logpoints you added.
 
 Leave what was there before you started as it is: breakpoints and logpoints the user had set, and a program the user
@@ -199,8 +209,9 @@ it.
   expression at a pause or with a logpoint if you can (for example the changed condition or call, with the value you
   read) and say what it gave; if you could not, say that the fix is not checked. Look at where else the broken code is
   reached (other callers of the method you change, other entry points) and say whether your fix covers them.
-- `## Test`: a focused regression test that should fail before the fix and pass after it, if one fits. Say whether you
-  actually ran it. If a test does not fit, describe a better check.
+- `## Test`: whenever you changed code. Name the regression test you added (file and test name), say whether you saw
+  it fail without the fix, and give its result with the fix. If you did not write one, say why, and how you checked
+  the fix instead.
 - `## How to check`: what to run again (the requests or commands you used) and what to expect before and after the fix.
   If you applied the fix, give the result you saw before and after it. Keep recorded outcomes apart from predicted ones.
 - `## Evidence`: only values you actually read during this investigation, each with its `File.java:line`, and briefly
