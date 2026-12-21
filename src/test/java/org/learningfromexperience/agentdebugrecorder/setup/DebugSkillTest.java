@@ -348,12 +348,19 @@ class DebugSkillTest {
     }
 
     @Test
-    @DisplayName("U-86 (REC-171): at most two attempts at a fix, then the agent stops and says what it tried; files changed with the edit tools, not a script in another language")
+    @DisplayName("U-86 (REC-171, REC-227): at most the set number of attempts at a fix (3 by default, 1 to 5), an attempt defined, problems of the environment not counted, then the agent stops and says what it tried; files changed with the edit tools, not a script in another language")
     void retryLimitAndEdits() {
         String skill = DebugSkill.render(5, 5, false, "idea");
-        int limit = skill.indexOf("If the regression test still fails after your second attempt at a fix, stop changing code");
+        int limit = skill.indexOf("You have at most 3 attempts at a fix. An attempt is: read why the test or request failed, make a new change to\nthe code, and run the same test or request again.");
         assertTrue(limit > skill.indexOf("## When you are asked to fix the bug") && limit < skill.indexOf("## When you are done"), "in the fix rule");
-        assertTrue(skill.contains("say what you tried, what\neach test run showed, and what you think is still wrong"));
+        assertTrue(skill.contains("Running it again without a new change, or making the same change\nagain, is not a new attempt."));
+        assertTrue(skill.contains("does not count as an attempt: stop and report it instead of changing code around it."));
+        assertTrue(skill.contains("say under `## How to check` what you changed in each\nattempt, what each run showed, what you think is still wrong, and which of your changes are still in the code."));
+        assertFalse(skill.contains("second attempt"), "the fixed limit before 0.5.11");
+        assertTrue(DebugSkill.render(5, 5, 5, false, "idea").contains("You have at most 5 attempts at a fix."));
+        assertTrue(DebugSkill.render(5, 5, 9, false, "idea").contains("You have at most 5 attempts at a fix."), "at most 5");
+        assertTrue(DebugSkill.render(5, 5, 0, false, "idea").contains("You have at most 1 attempt at a fix."), "at least 1");
+        assertFalse(skill.contains("git "), "the skill does not tell the agent how to use git");
         assertTrue(skill.contains("Change files with your own file-editing tools, not with a script in another language"));
         assertFalse(skill.contains("ShopFlow"), "the skill stays generic");
     }
@@ -423,7 +430,9 @@ class DebugSkillTest {
         assertTrue(done > 0 && rule > done, "in the cleanup");
         // the 9 Dec 19:47 run: ShopFlow started with mvnw spring-boot:run to check the fix was left on port 8081
         assertTrue(skill.contains("a program you started with a\n  build tool or a command, for example `mvnw spring-boot:run` in the background."), skill.substring(rule, rule + 400));
-        assertTrue(skill.contains("Then check that its port no longer\n  answers, so the next run finds it free;"));
+        assertTrue(skill.contains("Then check that its port no longer answers, so the next run finds it free;"));
+        // REC-227: the 21 Dec run ended the server's process, and Claude Code still listed the command as running
+        assertTrue(skill.contains("Stop a command you started in the\n  background with your own tool for stopping background commands, by its id, and not only by ending its process"));
         assertFalse(skill.contains("and the program you started;"), "the old wording, read as the debug program only");
         assertTrue(skill.indexOf("a program the user\nstarted.") > rule, "a program the user started is still left alone");
     }

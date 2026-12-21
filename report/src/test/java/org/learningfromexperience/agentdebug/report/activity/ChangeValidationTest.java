@@ -53,6 +53,39 @@ class ChangeValidationTest {
                 .why().contains("requests and the debugger"));
     }
 
+    private static ChangeValidation.Check run(int n, String name, boolean ok, List<String> passed, List<String> failed, boolean suite, boolean ctrl) {
+        return new ChangeValidation.Check(n, "test", name, ok, "", passed, failed, suite, ctrl, false);
+    }
+
+    @Test
+    @DisplayName("CV-4 (REC-223): the latest result per test, not per run name; a passing whole-suite run counts for every test; "
+            + "a run without the fix is left out; a rerun without names counts for the tests its earlier run named; attempts")
+    void perTest() {
+        List<ChangeValidation.Check> before = List.of(run(2, "Maven test: OrderTest", false, List.of(), List.of("OrderTest.rate"), false, false));
+        // 21 Dec: the single test passed, failed with the fix taken out, then the whole suite passed: PASSED, not MIXED
+        List<ChangeValidation.Check> after = List.of(
+                run(8, "Maven test: OrderTest", true, List.of("OrderTest.rate"), List.of(), false, false),
+                run(9, "Maven test: OrderTest", true, List.of(), List.of("OrderTest.rate"), false, true),
+                run(10, "Maven: all tests", true, List.of("OrderTest.rate", "AppTest.starts"), List.of(), true, false));
+        ChangeValidation.Result r = ChangeValidation.result(before, after, after, 2);
+        assertEquals("PASSED", r.label());
+        assertTrue(r.why().contains("after 2 attempts at a fix"), r.why());
+        // a failing test is superseded by a later whole-suite run that passed
+        List<ChangeValidation.Check> suite = List.of(run(8, "Maven test: OrderTest", false, List.of(), List.of("OrderTest.rate"), false, false),
+                run(9, "Maven: all tests", true, List.of(), List.of(), true, false));
+        assertEquals("PASSED", label(List.of(), suite, suite));
+        // a rerun of the same run that lists no names counts for the test its earlier run named
+        List<ChangeValidation.Check> rerun = List.of(run(8, "OrderTest", false, List.of(), List.of("OrderTest.rate"), false, false),
+                run(9, "OrderTest", true, List.of(), List.of(), false, false));
+        assertEquals("PASSED", label(List.of(), rerun, rerun));
+        // still failing at the end stays FAILED (red)
+        List<ChangeValidation.Check> still = List.of(run(8, "Maven: all tests", true, List.of(), List.of(), true, false),
+                run(9, "Maven test: OrderTest", false, List.of(), List.of("OrderTest.rate"), false, false));
+        assertEquals("FAILED", label(before, still, still));
+        assertEquals(2, ChangeValidation.attempts(List.of(4, 7), List.of(test(5, "OrderTest", false))));
+        assertEquals(1, ChangeValidation.attempts(List.of(4, 7), List.of(of(5, "build"))), "a build between two edits is not a check");
+    }
+
     @Test
     @DisplayName("CV-3: test files: under src/test or named ...Test, ...Tests, ...IT")
     void testFiles() {

@@ -1530,6 +1530,113 @@ class ActivityBrowserTest {
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
 
+    /** REC-223: a Maven run from the shell, with the counts and test names the recorder read from the JUnit reports. */
+    private static ActivityStore.Step mavenRun(String command, List<String> names, int passed, int failed, String stdout, String at) {
+        List<String> d = new ArrayList<>(List.of("Maven test run, from its JUnit reports:", passed + " passed, " + failed + " failed. Took 2.0 s."));
+        d.addAll(names);
+        d.addAll(List.of("Arguments:", "  command: " + command, "Result:", "  stdout:", "    " + stdout, ReportFormat.TECHNICAL_DETAILS,
+                "Tool: Bash", "Source: agent hook, reported by the agent", "Tests: passed=" + passed + " failed=" + failed + " skipped=0 stopped=false",
+                "Source: Maven's JUnit reports (target/surefire-reports), read by Agent Debug Recorder"));
+        return new ActivityStore.Step("OTHER", "Shell: " + command, "OK", d, 2000, at, at);
+    }
+
+    /**
+     * REC-223: the run of 21 Dec (ShopFlowApplication-fix-v1): the regression test fails after the first change, passes
+     * after the second, fails again with the fix taken out (git stash … pop, the pop cut from the recorded command), and
+     * the whole suite passes. Before 0.5.11 the run without the fix made it MIXED (orange) in three places.
+     */
+    private static List<ActivityStore.Step> r2Steps(boolean ctrlPasses) {
+        List<ActivityStore.Step> steps = new ArrayList<>(fixSteps(false));
+        String one = "./mvnw -B -q -Dtest=OrderTest test";
+        steps.add(new ActivityStore.Step("OTHER", "Edit BatchPricingService.java", "OK", List.of("Arguments:",
+                "  file_path: C:\\demo\\src\\main\\java\\BatchPricingService.java", "  old_string: strip()", "  new_string: strip().toUpperCase()",
+                "  replace_all: false", "Result:", "  filePath: C:\\demo\\src\\main\\java\\BatchPricingService.java",
+                ReportFormat.TECHNICAL_DETAILS, "Tool: Edit"), 40, "2026-11-30T17:25:50Z", "2026-11-30T17:25:50Z"));
+        steps.add(mavenRun(one, List.of("Passed: OrderTest.rate (1.0 s)"), 1, 0, "exit=0", "2026-11-30T17:26:00Z"));
+        steps.add(mavenRun("cd /c/demo && git stash push -- src/main/java/BatchPricingService.java && " + one + " ... (46 more characters)",
+                List.of(ctrlPasses ? "Passed: OrderTest.rate (1.0 s)" : "Failed: OrderTest.rate: expected 0.05"), ctrlPasses ? 1 : 0, ctrlPasses ? 0 : 1,
+                "Dropped refs/stash@{0} (fc9e1cd)", "2026-11-30T17:26:10Z"));
+        steps.add(mavenRun("./mvnw -B test", List.of("Passed: OrderTest.rate (1.0 s)", "Passed: AppTest.starts (0.5 s)"), 2, 0, "exit=0", "2026-11-30T17:26:20Z"));
+        steps.add(new ActivityStore.Step("OTHER", "Shell: ./mvnw -B spring-boot:run", "OK", List.of("Arguments:", "  command: ./mvnw -B spring-boot:run",
+                "  run_in_background: true", "Result:", "  backgroundTaskId: bg9", ReportFormat.TECHNICAL_DETAILS, "Tool: Bash"), 300,
+                "2026-11-30T17:26:30Z", "2026-11-30T17:26:30Z"));
+        steps.add(shell("curl -s -X POST http://localhost:8081/api/orders -d {}", "HTTP/1.1 409", "OK", "2026-11-30T17:26:40Z"));
+        return steps;
+    }
+
+    @Test
+    @DisplayName("BR-57 (REC-223): the latest result per test, not per run name: a run without the fix (git stash … pop) is shown apart and expected to fail, "
+            + "the whole suite counts for every test, the attempts are counted, a start from the shell is a start, the requests after the change are named; "
+            + "the same result in the Overview, Changes & validation, the chip and the Markdown; a run that passes without the fix is a warning")
+    void latestResultPerTest() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Investigation inv = answered("RECORDED", r2Steps(false), FIX_ANSWER, null);
+        Page page = conclusion(problems, inv);
+        try {
+            assertTrue(((String) page.evaluate("() => document.querySelector('.chip.edc').innerText")).endsWith("AGENT\u2019S TESTS PASSED"));
+            page.click(tab("Overview"));
+            String ov = (String) page.evaluate("() => document.querySelector('.cvres').innerText.replace(/\\s+/g, ' ')");
+            assertTrue(ov.startsWith("\u2713 The agent\u2019s tests passed after its last change")
+                    && ov.contains("after 2 attempts at a fix") && ov.contains("also checked with 1 request to the program after the change"), ov);
+            page.click(tab("Changes & validation"));
+            assertEquals("The agent\u2019s tests passed after its last change", page.evaluate("() => document.querySelector('#cv .cvres b').innerText"));
+            List<?> marks = (List<?>) page.evaluate("() => [...document.querySelectorAll('#cv .cvk')].map(e => e.className.replace('cvk ', '') + ' ' + e.innerText.slice(1))");
+            for (String expected : List.of("ok Program started again after the change", "ok Tests after the last change: Maven test: OrderTest",
+                    "ok Ran without the fix: Maven test: OrderTest \u00b7 without the fix: 0 passed, 1 failed \u00b7 as a regression test should"))
+                assertTrue(marks.stream().anyMatch(m -> String.valueOf(m).startsWith(expected)), expected + " in " + marks);
+        } finally {
+            page.close();
+        }
+        String markdown = ActivityPage.markdown(inv, ZONE);
+        assertTrue(markdown.contains("**Result:** PASSED (every test passed in its latest run after the last change, after 2 attempts at a fix); "
+                + "also checked with 1 request to the program after the change (step ")
+                && markdown.contains("without the fix: 0 passed, 1 failed \u00b7 as a regression test should"), markdown);
+        Page warn = conclusion(problems, answered("RECORDED", r2Steps(true), FIX_ANSWER, null));
+        try {
+            warn.click(tab("Changes & validation"));
+            assertTrue(((String) warn.evaluate("() => document.querySelector('#cv .cvres').innerText")).contains("a test also passed without the fix, so it may not catch the problem"));
+            assertEquals("warn", warn.evaluate("() => [...document.querySelectorAll('#cv .cvk')].filter(e => /Ran without the fix/.test(e.innerText))[0].className.replace('cvk ', '')"));
+        } finally {
+            warn.close();
+        }
+        assertTrue(ActivityPage.markdown(answered("RECORDED", r2Steps(true), FIX_ANSWER, null), ZONE).contains("so it may not catch the problem"));
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-58 (REC-224): a click on a Timeline step opens its details: status, who reported it, why, the arguments with Copy, the result "
+            + "(a long one folded behind Show all), a link to the Call Log; a click on a link in the row does not; Esc closes it")
+    void timelineStepDetails() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> steps = new ArrayList<>(r2Steps(false));
+        StringBuilder longOut = new StringBuilder("line 1");
+        for (int i = 2; i <= 25; i++) longOut.append("\n    line ").append(i);
+        steps.add(mavenRun("./mvnw -B test -Dlong=1", List.of("Passed: OrderTest.rate (1.0 s)"), 1, 0, longOut.toString(), "2026-11-30T17:26:50Z"));
+        Page page = conclusion(problems, answered("RECORDED", steps, FIX_ANSWER, null));
+        try {
+            page.click(tab("Timeline"));
+            String key = (String) page.evaluate("() => [...document.querySelectorAll('#tcb tr[data-o]')].filter(r => /git stash/.test(r.innerText))[0].getAttribute('data-o')");
+            page.click("#tcb tr[data-o='" + key + "'] td:nth-child(3)", new Page.ClickOptions().setPosition(4, 4));
+            String pop = (String) page.evaluate("() => document.getElementById('pop').classList.contains('on') ? document.querySelector('#pop').textContent : ''");
+            assertTrue(pop.contains("Step " + key.substring(1) + " \u00b7 Shell: cd /c/demo && git stash push") && pop.contains("AGENT") && pop.contains("OBSERVED")
+                    && pop.contains("Arguments") && pop.contains("command: cd /c/demo && git stash push") && pop.contains("Result")
+                    && pop.contains("Dropped refs/stash"), pop);
+            assertEquals(1, ((Number) page.evaluate("() => document.querySelectorAll('#pop .tlcp').length")).intValue(), "Copy for the arguments");
+            page.keyboard().press("Escape");
+            assertEquals(Boolean.FALSE, page.evaluate("() => document.getElementById('pop').classList.contains('on')"), "Esc closes it");
+            String longKey = (String) page.evaluate("() => [...document.querySelectorAll('#tcb tr[data-o]')].filter(r => /-Dlong=1/.test(r.innerText))[0].getAttribute('data-o')");
+            page.click("#tcb tr[data-o='" + longKey + "'] td:nth-child(3)", new Page.ClickOptions().setPosition(4, 4));
+            assertEquals("Show all (26 lines)", page.evaluate("() => document.querySelector('#pop details summary').innerText"), "a long result folded");
+            page.keyboard().press("Escape");
+            // a click on a link, a button or a fold inside the row keeps doing what it did
+            assertEquals(Boolean.TRUE, page.evaluate("() => ['a', 'button', 'summary'].every(t => { const e = document.createElement(t); document.querySelector('#tcb tr[data-o] td:nth-child(3)').appendChild(e); "
+                    + "const r = tlRowClick({target: e}, 1); e.remove(); return r === true && !document.getElementById('pop').classList.contains('on'); })"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
     /** REC-154: a fix as the skill asks for it: the regression test first (failing), the change, a build, the test again. */
     private static List<ActivityStore.Step> fixSteps(boolean passesAfter) {
         String obs = "Source: IntelliJ IDEA test results (its Run window's test tree), observed by Agent Debug Recorder";
@@ -1979,12 +2086,12 @@ class ActivityBrowserTest {
         Page page = conclusion(problems, answered("RECORDED", extra, FIX_ANSWER, null));
         try {
             String note = (String) page.evaluate("() => document.querySelector('.fvnote.lr').innerText.replace(/\\s+/g, ' ')");
-            assertTrue(note.startsWith("\u26A0 Left running by the agent (Claude): ./mvnw -pl shopflow spring-boot:run \u00b7 \u201cStart ShopFlow normally on port 8081\u201d"), note);
+            assertTrue(note.startsWith("\u26A0 Still running when the agent (Claude) answered: ./mvnw -pl shopflow spring-boot:run \u00b7 \u201cStart ShopFlow normally on port 8081\u201d"), note);
             assertTrue(note.contains("and still running at its answer. It keeps port 8081 busy until you stop it. Timeline \u203a")
                     && note.matches(".*\\(step \\d+\\).*"), note);
             page.click(tab("Overview"));
             String bar = (String) page.evaluate("() => document.querySelector('.cvres.lr').innerText.replace(/\\s+/g, ' ')");
-            assertTrue(bar.contains("Left running: 1 background command") && bar.contains("./mvnw -pl shopflow spring-boot:run") && bar.contains("port 8081"), bar);
+            assertTrue(bar.contains("Still running when the agent (Claude) answered: 1 background command") && bar.contains("./mvnw -pl shopflow spring-boot:run") && bar.contains("port 8081"), bar);
             page.click(tab("Timeline"));
             String row = (String) page.evaluate("() => document.querySelector('.lrchip').closest('tr').innerText.replace(/\\s+/g, ' ')");
             assertTrue(row.contains("STILL RUNNING") && row.contains("Start ShopFlow normally on port 8081 \u00b7 started in the background, not stopped by the agent (Claude)"), row);

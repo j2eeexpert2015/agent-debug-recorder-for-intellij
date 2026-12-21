@@ -155,6 +155,7 @@ below; README if users need to know.
 | Install the debugging skill | `ClaudeSetupState.installSkill` | on | B3 |
 | Wait for a slow debug launch (minutes) | `ClaudeSetupState.launchWaitMinutes` (1–15) | 5 (3 before REC-116) | B3 |
 | Wait for the program to be ready (minutes) | `ClaudeSetupState.readyWaitMinutes` (1–30) | 5 | B3 |
+| Fix attempts before the agent stops | `ClaudeSetupState.fixAttempts` (1–5), the skill's `{{FIX_ATTEMPTS}}` (REC-227) | 3 | B3 |
 | Build the project before debugging | `ClaudeSetupState.buildFirst` | off | B3 |
 | MCP server name | `ClaudeSetupState.serverName` | `idea` | B1 |
 | Hook receiver port and token | `agentDebugRecorder.xml` (application, not roaming), `HookServer` | free port, random token | G2 |

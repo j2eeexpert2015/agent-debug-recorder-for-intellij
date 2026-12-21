@@ -66,6 +66,8 @@ final class ClaudeSetupDialog extends DialogWrapper {
     private final JBIntSpinner readyMinutes = new JBIntSpinner(DebugSkill.DEFAULT_READY_MINUTES,
             DebugSkill.MIN_READY_MINUTES, DebugSkill.MAX_READY_MINUTES);
     private final boolean buildFirst;
+    /** REC-227: set in Settings only; Set Up writes it into the skill. */
+    private final int fixAttempts;
     /** REC-163: tokens and cost (Claude Code's telemetry in the user settings), ticked by default (Ayan, 7 Dec 18:31). */
     private final JBCheckBox showTokens = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.tokens"));
     private final @Nullable TelemetrySettings.State telemetry;
@@ -87,6 +89,7 @@ final class ClaudeSetupDialog extends DialogWrapper {
         showTokens.setEnabled(available);
         showTokens.addActionListener(e -> refresh());
         ClaudeSetupState saved = ClaudeSetupState.getInstance(project);
+        fixAttempts = saved.fixAttempts();
         this.prior = saved.leanPrior();
         lean.setSelected(saved.leanContext());
         keepBuiltIn.setSelected(saved.leanKeepBuiltIn());
@@ -326,7 +329,7 @@ final class ClaudeSetupDialog extends DialogWrapper {
         plan = ClaudeSetupService.plan(preview, name, leanWanted(), prior);
         LeanContext.Result context = LeanContext.apply(preview.text(), leanWanted(), prior);
         skillPlan = ClaudeSetupService.skillPlan(preview, installSkill.isSelected(),
-                DebugSkill.render(minutes.getNumber(), readyMinutes.getNumber(), buildFirst, name));
+                DebugSkill.render(minutes.getNumber(), readyMinutes.getNumber(), fixAttempts, buildFirst, name));
         DebugSkill.Found found = preview.skill() == null ? null : DebugSkill.found(preview.skillText());
         summary.removeAll();
         for (SetupSummary.Line line : SetupSummary.lines(plan.before(), plan.writes(), plan.problem(), installSkill.isSelected(),

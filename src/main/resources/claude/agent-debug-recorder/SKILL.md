@@ -136,8 +136,12 @@ Every change to the code must be validated before you finish: do not end your an
 the same test or request again and reading its result. If you change the code again, validate again. If you cannot
 validate, say why under `## How to check`.
 
-If the regression test still fails after your second attempt at a fix, stop changing code: say what you tried, what
-each test run showed, and what you think is still wrong.
+You have at most {{FIX_ATTEMPTS}} at a fix. An attempt is: read why the test or request failed, make a new change to
+the code, and run the same test or request again. Running it again without a new change, or making the same change
+again, is not a new attempt. A failure that is not about your change (the build tool, the JDK, a port already in use, a
+download) does not count as an attempt: stop and report it instead of changing code around it. If the regression test
+still fails after your last attempt, stop changing code and say under `## How to check` what you changed in each
+attempt, what each run showed, what you think is still wrong, and which of your changes are still in the code.
 
 Change files with your own file-editing tools, not with a script in another language: Python or another interpreter may
 not be installed.
@@ -162,8 +166,9 @@ Clean up after yourself, unless the user asks you to keep things:
 
 - stop every program you started, in debug mode or not: the debug session in IntelliJ IDEA (check the debugger status
   once more, and stop a session that started after you stopped waiting for it), and a program you started with a
-  build tool or a command, for example `mvnw spring-boot:run` in the background. Then check that its port no longer
-  answers, so the next run finds it free;
+  build tool or a command, for example `mvnw spring-boot:run` in the background. Stop a command you started in the
+  background with your own tool for stopping background commands, by its id, and not only by ending its process, so it
+  is no longer listed as running. Then check that its port no longer answers, so the next run finds it free;
 - remove the breakpoints and logpoints you added.
 
 Leave what was there before you started as it is: breakpoints and logpoints the user had set, and a program the user

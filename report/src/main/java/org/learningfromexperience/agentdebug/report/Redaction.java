@@ -2,6 +2,8 @@ package org.learningfromexperience.agentdebug.report;
 
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Prepares values before they become report events: masks values whose name suggests a secret and shortens long
@@ -39,5 +41,32 @@ public final class Redaction {
     public static String shorten(String text) {
         if (text == null || text.length() <= MAX_VALUE_LENGTH) return text;
         return text.substring(0, MAX_VALUE_LENGTH) + "... (" + (text.length() - MAX_VALUE_LENGTH) + " more characters)";
+    }
+
+    /**
+     * REC-226 (0.5.11; Ayan, 21 Dec): the user's home folder written as {@code %USERPROFILE%} (Windows) or {@code ~},
+     * so a report the user shares does not hold their user name. Every way it is written in a report: with
+     * backslashes, as a JSON string (each backslash doubled), with forward slashes, and as Git Bash writes it
+     * ({@code /c/Users/name}). Case is ignored; a longer folder name ({@code C:\Users\name2}) is left as it is.
+     */
+    public static String hideHome(String text, String home) {
+        if (text == null || home == null || home.isBlank()) return text;
+        String h = home.strip().replaceAll("[\\\\/]+$", "");
+        if (h.length() < 3) return text;
+        String out = text;
+        if (h.matches("(?i)[a-z]:[\\\\/].*")) {
+            String win = h.replace('/', '\\');
+            String rest = win.substring(3).replace('\\', '/');
+            out = replace(out, win.replace("\\", "\\\\"), "%USERPROFILE%");
+            out = replace(out, win, "%USERPROFILE%");
+            out = replace(out, win.replace('\\', '/'), "%USERPROFILE%");
+            out = replace(out, "/" + Character.toLowerCase(win.charAt(0)) + "/" + rest, "~");
+        } else out = replace(out, h, "~");
+        return out;
+    }
+
+    private static String replace(String text, String what, String with) {
+        Matcher m = Pattern.compile(Pattern.quote(what) + "(?![A-Za-z0-9_.-])", Pattern.CASE_INSENSITIVE).matcher(text);
+        return m.replaceAll(Matcher.quoteReplacement(with));
     }
 }

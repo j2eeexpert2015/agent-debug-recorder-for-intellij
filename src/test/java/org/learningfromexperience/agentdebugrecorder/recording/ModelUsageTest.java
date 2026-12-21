@@ -54,4 +54,21 @@ class ModelUsageTest {
                 + "\"output\":45,\"cacheRead\":30000,\"cacheWrite\":1500,\"costUsd\":0.0213},{\"prompt\":\"a prompt not seen by the recorder\","
                 + "\"calls\":1,\"input\":10,\"output\":5,\"cacheRead\":0,\"cacheWrite\":0,\"costUsd\":0.0010}]}", t.json());
     }
+
+    @Test
+    @DisplayName("MU-3 (REC-225): a prompt whose id the telemetry does not use, or that came without an id, names the calls under the first id the recorder does not know")
+    void promptIdsDiffer() {
+        List<ModelUsage.Call> calls = ModelUsage.calls(BODY);
+        ModelUsage.Tally t = new ModelUsage.Tally();
+        t.prompt("hook-id", "Find why the failed checkout keeps the order");
+        t.add(calls.get(0));
+        assertTrue(t.json().contains("{\"prompt\":\"Find why the failed checkout keeps the order\",\"calls\":1"), t.json());
+        assertFalse(t.json().contains("not seen by the recorder"), t.json());
+        ModelUsage.Tally none = new ModelUsage.Tally();
+        none.prompt(null, "Fix it");
+        none.add(calls.get(0));
+        none.add(calls.get(1));
+        assertTrue(none.json().contains("{\"prompt\":\"Fix it\",\"calls\":1") && none.json().contains("a prompt not seen by the recorder"),
+                "only the first unknown id takes the prompt: " + none.json());
+    }
 }

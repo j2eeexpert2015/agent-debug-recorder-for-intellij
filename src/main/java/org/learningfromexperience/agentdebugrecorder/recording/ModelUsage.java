@@ -113,12 +113,20 @@ public final class ModelUsage {
         private final Set<String> models = new LinkedHashSet<>();
         private final long[] total = new long[5];   // calls, input, output, cache read, cache write
         private double cost;
+        /**
+         * REC-225 (0.5.11; run of 21 Dec: every call under "a prompt not seen by the recorder"): the text of the latest
+         * prompt the hook gave whose id no call has used yet, or that came without an id. Claude Code's hook and its
+         * telemetry may not give the same prompt id; the first call under an id the recorder does not know takes it.
+         */
+        private @Nullable String unclaimed;
 
         /** The user's prompt with this id (from Claude Code's UserPromptSubmit hook), for the per-prompt lines. */
         public void prompt(@Nullable String promptId, @Nullable String text) {
-            if (promptId == null || text == null || text.isBlank()) return;
+            if (text == null || text.isBlank()) return;
             String one = text.strip().replaceAll("\\s+", " ");
-            promptText.putIfAbsent(promptId, one.length() <= MAX_PROMPT ? one : one.substring(0, MAX_PROMPT) + "...");
+            unclaimed = one.length() <= MAX_PROMPT ? one : one.substring(0, MAX_PROMPT) + "...";
+            if (promptId == null) return;
+            promptText.putIfAbsent(promptId, unclaimed);
             perPrompt.putIfAbsent(promptId, new long[5]);
             costPerPrompt.putIfAbsent(promptId, new double[1]);
         }
@@ -127,6 +135,12 @@ public final class ModelUsage {
         public boolean add(@NotNull Call c) {
             if (c.requestId() != null && !seen.add(c.requestId())) return false;
             String key = c.promptId() == null ? "" : c.promptId();
+            if (promptText.containsKey(key) && perPrompt.getOrDefault(key, new long[1])[0] == 0 && unclaimed != null
+                    && unclaimed.equals(promptText.get(key))) unclaimed = null;   // the hook's id and the call's agree
+            else if (!key.isEmpty() && !promptText.containsKey(key) && unclaimed != null) {
+                promptText.put(key, unclaimed);
+                unclaimed = null;
+            }
             long[] p = perPrompt.computeIfAbsent(key, k -> new long[5]);
             long[] values = {1, c.input(), c.output(), c.cacheRead(), c.cacheWrite()};
             for (int i = 0; i < 5; i++) {
