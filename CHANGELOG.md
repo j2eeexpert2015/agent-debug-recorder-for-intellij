@@ -20,6 +20,9 @@
 - A command that sends several requests is named by its most telling one: one that changes something (POST, PUT,
   PATCH, DELETE), else one that is not a readiness or health check, else the first; with how many others it sent
   ("POST :8080/api/orders + 5 more"), not by its first URL. Its status is also read from curl's `HTTP 409` line.
+- Clear in the live view now empties every open view of the project (tool window, editor tab, separate window), and
+  the status line above it says "Not recording" instead of "Finished · …". The tabs and their counts of the cleared
+  recording no longer stay. Show the last one again brings it back everywhere. Reports are not touched.
 
 ### Changed
 

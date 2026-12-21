@@ -2587,4 +2587,56 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
+
+    @Test
+    @DisplayName("BR-60 (REC-232): Clear tells the plugin and drops the tabs and their counts; another view follows the plugin's word; "
+            + "a view opened after Clear stays empty; Show the last one again tells the plugin and brings it back")
+    void clearReachesEveryView() {
+        List<String> problems = new ArrayList<>();
+        Page one = page(problems);
+        Page two = page(problems);
+        Page later = page(problems);
+        String id = investigation(true).id();
+        String calls = "window.calls=[];window.adAction=function(n,a){calls.push(n+'|'+(a||''));return '';};";
+        try {
+            for (Page p : List.of(one, two)) {
+                p.setContent(ActivityApp.shell(false));
+                p.addScriptTag(new Page.AddScriptTagOptions().setContent(calls + ActivityApp.update(investigation(true), 0, ZONE)));
+                assertEquals(1, ((Number) p.evaluate("() => document.querySelectorAll('#avbar').length")).intValue(), "tabs before Clear");
+            }
+            one.evaluate("() => clearView()");
+            assertEquals(List.of("viewCleared|" + id), one.evaluate("() => calls"), "the plugin is told which one was cleared");
+            assertEquals(0, ((Number) one.evaluate("() => document.querySelectorAll('#avbar').length")).intValue(), "no tabs, no 73");
+            assertTrue(((String) one.evaluate("() => document.getElementById('top').innerText")).contains("Ready for the next investigation"));
+
+            two.evaluate("() => { " + ActivityApp.clearedScript("someone-else") + " }");
+            assertEquals(1, ((Number) two.evaluate("() => document.querySelectorAll('#avbar').length")).intValue(), "another id: ignored");
+            two.evaluate("() => { " + ActivityApp.clearedScript(id) + " }");
+            assertEquals(0, ((Number) two.evaluate("() => document.querySelectorAll('#avbar').length")).intValue(), "the plugin's word clears it");
+            assertEquals(List.of(), two.evaluate("() => calls"), "and it does not tell the plugin again");
+            two.addScriptTag(new Page.AddScriptTagOptions().setContent(ActivityApp.update(investigation(true), 0, ZONE)));
+            assertEquals(0, ((Number) two.evaluate("() => document.querySelectorAll('#avbar').length")).intValue(), "stays empty on updates");
+
+            later.setContent(ActivityApp.shell(false));
+            later.addScriptTag(new Page.AddScriptTagOptions().setContent(calls + ActivityApp.clearedScript(id)
+                    + ActivityApp.update(investigation(true), 0, ZONE)));
+            assertTrue(((String) later.evaluate("() => document.getElementById('top').innerText")).contains("Ready for the next investigation"),
+                    "a view opened after Clear starts empty");
+
+            one.evaluate("() => showLast()");
+            assertEquals(List.of("viewCleared|" + id, "viewShown|" + id), one.evaluate("() => calls"));
+            assertEquals(1, ((Number) one.evaluate("() => document.querySelectorAll('#avbar').length")).intValue(), "back, with its tabs");
+            two.evaluate("() => { " + ActivityApp.clearedScript(null) + " }");
+            assertEquals(1, ((Number) two.evaluate("() => document.querySelectorAll('#avbar').length")).intValue(), "the other view too");
+
+            later.addScriptTag(new Page.AddScriptTagOptions().setContent(
+                    ActivityApp.update(investigation(false), 0, ZONE).replace(id, "bbbb1111-2222-3333-4444-555566667777")));
+            assertEquals(1, ((Number) later.evaluate("() => document.querySelectorAll('#avbar').length")).intValue(), "a new recording shows as usual");
+            assertEquals(List.of(), problems, "no script error and no dialog");
+        } finally {
+            one.close();
+            two.close();
+            later.close();
+        }
+    }
 }

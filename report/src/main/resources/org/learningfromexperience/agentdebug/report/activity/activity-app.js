@@ -46,8 +46,15 @@ function adToast(text){var t=document.getElementById('toast');if(!t)return false
 function adGo(e,cls,line){if(e){e.preventDefault();e.stopPropagation();}return adCall('open',cls,line);}
 function srcLink(cls,line,label){return M&&M.live?'<a href="#" class="srcl" title="Open in the editor" onclick="return adGo(event,\''+esc(cls).replace(/'/g,'')+'\','+(+line||0)+')">'+esc(label)+'</a>':esc(label);}
 var clearedId=null,lastModel=null;
-function clearView(){if(!M||!M.id)return false;endClose();clearedId=M.id;rplStop();RPL.on=false;RPL.i=-1;openId=null;D=null;sheet();draw(0);window.scrollTo(0,0);return false;}
-function showLast(){clearedId=null;var m=lastModel;M=null;if(m)adUpdate(m);return false;}
+function clearHere(){endClose();clearedId=M.id;rplStop();RPL.on=false;RPL.i=-1;openId=null;D=null;sheet();draw(0);window.scrollTo(0,0);}
+function showHere(){clearedId=null;var m=lastModel;M=null;if(m)adUpdate(m);}
+// REC-232 (Ayan, 21 Dec 23:21): in IntelliJ, Clear and Show the last one again also tell the plugin, which keeps the
+// cleared investigation for every view of the project (tool window, editor tab, window) and for the status line above
+function clearView(){if(!M||!M.id)return false;var id=M.id;clearHere();if(isIJ()&&window.adAction)window.adAction('viewCleared',id);return false;}
+function showLast(){var was=clearedId;showHere();if(isIJ()&&was&&window.adAction)window.adAction('viewShown',was);return false;}
+// from the plugin: another view was cleared or shown again; a view opened later is told before its first update
+function adCleared(id){if(!id||(M&&M.id!==id))return;if(D)clearHere();else clearedId=id;}
+function adShowLast(){if(clearedId)showHere();}
 // Host wording (added in Agent Debug Recorder for IntelliJ, 1 Dec 2026; report/ORIGIN.md there). A model recorded by
 // watching IntelliJ IDEA's own debugger (mode RECORDED) names IntelliJ's parts instead of the Eclipse plugin's, says
 // nothing about a cleanup the recorder never does, and offers no Stop button: the recorder never controls the debugger.
@@ -1969,7 +1976,8 @@ function perfKey(T){var n=0;(D?D.steps:[]).forEach(function(s){if(s.start<=T)n++
 function adShown(v){if(!pf('hid'))return;adHidden=!v;document.body.classList.toggle('adhid',!v);if(v&&D&&window.__T!==undefined)draw(M&&M.live&&D.finish==null&&!RPL.on?nowT():window.__T);}
 function draw(T){
   window.__T=T;document.body.classList.toggle('calm',pf('calm'));if(D){PT.key=perfKey(T);PT.at=Date.now();}
-  if(!D){document.getElementById('top').innerHTML='<div class="nowbar now work" style="--kc:'+(clearedId?CHIPC.READY:'#64748b')+'"><span class="chip">'+(clearedId?'READY':'WAITING')+'</span><span class="what">'+(clearedId?'Ready for the next investigation':'No active investigation')+'</span><span class="tools"><span id="toast"></span>'+(clearedId?'<button onclick="return showLast()" title="Show the investigation that was cleared">Show the last one again</button>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';var a0=document.getElementById('app');if(a0)a0.innerHTML='';return;}
+  if(!D){if(isIJ()){var ab0=document.getElementById('avbar');if(ab0)ab0.remove();}   // REC-232: no tabs (or their counts) of a cleared investigation
+    document.getElementById('top').innerHTML='<div class="nowbar now work" style="--kc:'+(clearedId?CHIPC.READY:'#64748b')+'"><span class="chip">'+(clearedId?'READY':'WAITING')+'</span><span class="what">'+(clearedId?'Ready for the next investigation':'No active investigation')+'</span><span class="tools"><span id="toast"></span>'+(clearedId?'<button onclick="return showLast()" title="Show the investigation that was cleared">Show the last one again</button>':'')+'<button onclick="return theme()">'+(document.body.classList.contains('light')?'Dark':'Light')+'</button></span></div>';var a0=document.getElementById('app');if(a0)a0.innerHTML='';return;}
   // PERF-2 a: a change on the page's root restyles all of it (8 ms on a 5,000-element page), so the animations' phase is
   // not moved on every draw, and the root's sizes are only set when they changed (rootVar)
   // PERF-2 b: a new recording opens in Tabs (avBar, REC-187) before its parts are built, so the hidden tabs never are

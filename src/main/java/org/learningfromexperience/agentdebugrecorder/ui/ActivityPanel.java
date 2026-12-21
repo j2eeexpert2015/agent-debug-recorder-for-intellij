@@ -40,7 +40,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * "stopRecording" (Stop Recording; "endInvestigation" until v0.3-40), "openReport" (Open report: this investigation's HTML report in the browser),
  * "copyReportPath", and since REC-121 "openSource" (a {@code File.java:line} the agent named, opened in the editor), since
  * 0.5.8 "open" (a pause's {@code Class.method:line}: the class's file at that line) and
- * "copyText" (the Fix and verify section's Copy buttons). The Eclipse page's stop and clean up is not offered here.
+ * "copyText" (the Fix and verify section's Copy buttons), and since 0.5.13 (REC-232) "viewCleared" and "viewShown" (Clear and
+ * Show the last one again: every other view of the project follows, and so does the status line above). The Eclipse page's stop and clean up is not offered here.
  * The call does not wait for IntelliJ; the page shows the result with its next update.
  */
 final class ActivityPanel implements Disposable {
@@ -107,7 +108,9 @@ final class ActivityPanel implements Disposable {
         String html = ActivityApp.shell(!JBColor.isBright());
         String bridge = "window.adAction=function(n,a,b){var r=String(n)+'" + SEP + "'+String(a||'')+'" + SEP + "'+String(b||'');"
                 + query.inject("r") + "return '';};";
-        String start = "<script>" + bridge + perf() + update() + "</script>";
+        // REC-232: a view opened after Clear stays empty for the cleared investigation, like the others
+        String cleared = updates.clearedId();
+        String start = "<script>" + bridge + perf() + (cleared != null ? ActivityApp.clearedScript(cleared) : "") + update() + "</script>";
         int end = html.lastIndexOf("</body>");
         return end < 0 ? html + start : html.substring(0, end) + start + html.substring(end);
     }
@@ -159,6 +162,19 @@ final class ActivityPanel implements Disposable {
             case "copyText" -> {
                 if (parts.length > 1) CopyPasteManager.getInstance().setContents(new StringSelection(parts[1]));
             }
+            // REC-232: Clear in one view empties all of them; Show the last one again brings it back in all of them
+            case "viewCleared" -> {
+                if (parts.length > 1 && !parts[1].isBlank()) {
+                    updates.cleared(parts[1]);
+                    others(ActivityApp.clearedScript(parts[1]));
+                }
+            }
+            case "viewShown" -> {
+                if (parts.length > 1 && parts[1].equals(updates.clearedId())) {
+                    updates.cleared(null);
+                    others(ActivityApp.clearedScript(null));
+                }
+            }
             default -> { }
         }
     }
@@ -207,6 +223,12 @@ final class ActivityPanel implements Disposable {
         boolean same = shown != null && built.script().equals(shown.script());
         shown = built;
         if (!same) browser.getCefBrowser().executeJavaScript(built.script(), SCRIPT_URL, 0);
+    }
+
+    /** REC-232: runs a script in the project's other open views; one that is hidden runs it too, so it is right when shown. */
+    private void others(@NotNull String script) {
+        for (ActivityPanel panel : OPEN)
+            if (panel != this && panel.project == project) panel.browser.getCefBrowser().executeJavaScript(script, SCRIPT_URL, 0);
     }
 
     /** The page's line for the log: one line, printable characters only, at most 500 of them. */
