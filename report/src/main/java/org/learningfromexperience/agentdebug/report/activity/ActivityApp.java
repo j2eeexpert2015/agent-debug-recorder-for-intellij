@@ -79,13 +79,16 @@ public final class ActivityApp {
      */
     public static String report(ActivityStore.Investigation inv, long droppedEvents, ZoneId zone, String product,
                                 boolean dark) {
-        String page = report0(inv, droppedEvents, zone, product, dark);
+        boolean ij = ActivityKinds.applies(inv);
+        String home = System.getProperty("user.home");
+        String page = report0(inv, droppedEvents, zone, product, dark, ij ? home : null);
         // REC-226: an IntelliJ recording's report does not show the user's home folder (it holds the user name)
-        return ActivityKinds.applies(inv) ? Redaction.hideHome(page, System.getProperty("user.home")) : page;
+        return ij ? Redaction.hideHome(page, home) : page;
     }
 
+    /** REC-229: the user name is written as %USERNAME% (or $USER) in what was recorded only, never in the page's own code. */
     private static String report0(ActivityStore.Investigation inv, long droppedEvents, ZoneId zone, String product,
-                                  boolean dark) {
+                                  boolean dark, String home) {
         String legacy = ActivityPage.report(inv, droppedEvents, zone, product);
         String title = between(legacy, "<title>", "</title>");
         // REC-160: IntelliJ recordings say their kind first: "Debug: ShopFlow - ..." or "Fix: ShopFlow - ..."
@@ -96,11 +99,16 @@ public final class ActivityApp {
         String legacyBody = legacy.substring(bodyStart, legacy.lastIndexOf("</body>"))
                 .replaceAll("(?s)<script>.*?</script>", "");
         return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + title + "</title>"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + hide(title, home) + "</title>"
                 + "<style>" + CSS + "</style></head><body" + (dark ? "" : " class=\"light\"") + ">" + body()
-                + "<noscript><style>" + legacyCss + "</style><div class=\"report dark\">" + legacyBody + "</div></noscript>"
-                + "<script>window.AD_MODEL=" + model(inv, droppedEvents, false, product) + ";" + SCRIPT + "</script>"
+                + "<noscript><style>" + legacyCss + "</style><div class=\"report dark\">" + hide(legacyBody, home) + "</div></noscript>"
+                + "<script>window.AD_MODEL=" + hide(model(inv, droppedEvents, false, product), home) + ";" + SCRIPT + "</script>"
                 + "</body></html>";
+    }
+
+    /** REC-226, REC-229: the home folder first (as %USERPROFILE%), then the user name left elsewhere. */
+    private static String hide(String text, String home) {
+        return home == null ? text : Redaction.hideUser(Redaction.hideHome(text, home), home);
     }
 
     private static String body() {

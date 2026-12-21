@@ -32,6 +32,9 @@ final class ChangeValidation {
     // command is recorded cut at 400 characters, so the pop is also seen in git's own output
     private static final Pattern STASH = Pattern.compile("\\bgit\\s+stash(\\s+(push|save)\\b|\\s*(&&|;|\\|\\||\\n|$))");
     private static final Pattern POP = Pattern.compile("\\bgit\\s+stash\\s+pop\\b");
+    // REC-229 (0.5.13): or taken out with git checkout -- / git restore and copied back after the test, in one command
+    private static final Pattern REVERT = Pattern.compile("\\bgit\\s+(checkout\\s+(?:[^\\s;&|]+\\s+)?--\\s+[^\\s;&|]|restore\\s+(?:--?[\\w=-]+\\s+)*[^\\s;&|-])");
+    private static final Pattern PUT_BACK = Pattern.compile("(^|[;&|(]\\s*|\\n\\s*)(cp|copy|Copy-Item|mv|move)\\s");
     private static final Pattern ONE_TEST = Pattern.compile("(-Dtest=|--tests[ =]|-Dit\\.test=)");
     private static final Pattern SHELL_RUN = Pattern.compile("(spring-boot:run|\\bbootRun\\b|\\bjava\\s+(-\\S+\\s+)*-jar\\s)");
     private static final Pattern HTTP_STATUS = Pattern.compile("HTTP/[\\d.]+\\s+(\\d{3})");
@@ -105,7 +108,7 @@ final class ChangeValidation {
                     if (pm.find()) pn.add(pm.group(1));
                     else if (fm.find()) fn.add(fm.group(1));
                 }
-                boolean ctrl = STASH.matcher(cmd).find() && (POP.matcher(cmd).find() || String.join("\n", d.reader()).contains("Dropped refs/stash"));
+                boolean ctrl = withoutFix(cmd, String.join("\n", d.reader()));
                 if (ctrl) out = "without the fix: " + out + (ok ? " \u00b7 it passes without the fix, so it may not catch the problem"
                         : " \u00b7 as a regression test should");
                 else if (!fn.isEmpty()) out += " \u00b7 failed: " + String.join(", ", fn);
@@ -143,6 +146,16 @@ final class ChangeValidation {
         if (l.find() && !l.group(1).matches("(?i).*tests?$") && !isTestTarget(l.group(1)))
             return new Check(n, "launch", l.group(1), "OK".equals(s.status()), "started (Run)");
         return null;
+    }
+
+    /** REC-223, REC-229: a test run with the fix taken out and put back in the same command. */
+    static boolean withoutFix(String cmd, String output) {
+        if (STASH.matcher(cmd).find() && (POP.matcher(cmd).find() || output.contains("Dropped refs/stash"))) return true;
+        Matcher r = REVERT.matcher(cmd), t = SHELL_TEST.matcher(cmd);
+        if (!r.find() || !t.find() || t.start() < r.start()) return false;
+        Matcher p = PUT_BACK.matcher(cmd);
+        while (p.find()) if (p.start() > t.start()) return true;
+        return false;
     }
 
     private static boolean isTestTarget(String target) {

@@ -47,6 +47,11 @@ public final class Steps {
     static final Set<String> EDIT_TOOLS = Set.of("Edit", "MultiEdit", "Write");
     /** An edit's own text ({@code old_string}, {@code new_string}, {@code content}, {@code edits}). */
     static final int MAX_EDIT_TEXT = 20_000;
+    /**
+     * REC-229 (0.5.13): a shell command is kept to this length, not cut at 300 like other arguments: the end of a
+     * command can say what it does (21 Dec: the fixed file copied back after a test run without the fix).
+     */
+    static final int MAX_COMMAND = 2_000;
     /** The whole file before an edit, as Claude Code returns it ({@code originalFile}). */
     // with two texts of 20 000, escaped and Base64-encoded, still under the live view's event limit
     static final int MAX_ORIGINAL_FILE = 30_000;
@@ -834,6 +839,7 @@ public final class Steps {
                 String key = argument.getKey();
                 String value = text(argument.getValue());
                 if (edit && EDIT_TEXT_KEYS.contains(key) && !Redaction.secretName(key)) details.addAll(block(key, keep(value, MAX_EDIT_TEXT)));
+                else if ("command".equals(key) && !Redaction.secretName(key)) details.add("  " + key + ": " + Redaction.shorten(value, MAX_COMMAND));
                 else details.add("  " + key + ": " + Redaction.value(key, value));
             }
         }

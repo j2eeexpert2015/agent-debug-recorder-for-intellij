@@ -596,4 +596,16 @@ class StepsTest {
         assertEquals(12, lines.size(), "all eight, nothing cut");
         assertEquals(List.of("plain text"), Steps.logpointOutput(List.of("plain text")), "a message without the place: as it is");
     }
+
+    @Test
+    @DisplayName("U-108 (REC-229): a shell command is kept up to 2,000 characters, so its end (the fixed file copied back) is in the recording; other arguments keep the 300-character cut")
+    void longCommandKept() {
+        String command = "git checkout -- A.java && ./mvnw test " + "x".repeat(1500) + "; cp /tmp/fixed.java A.java";
+        List<String> d = Steps.toolDetails(ToolName.of("Bash"), Map.of("command", command, "description", "d".repeat(400)), null, "Claude Code (hooks)");
+        assertTrue(d.contains("  command: " + command), "whole");
+        assertTrue(d.stream().anyMatch(l -> l.startsWith("  description: ") && l.endsWith("... (100 more characters)")), "the old cut for others");
+        String huge = "y".repeat(Steps.MAX_COMMAND + 7);
+        assertTrue(Steps.toolDetails(ToolName.of("Bash"), Map.of("command", huge), null, "Claude Code (hooks)")
+                .contains("  command: " + "y".repeat(Steps.MAX_COMMAND) + "... (7 more characters)"));
+    }
 }

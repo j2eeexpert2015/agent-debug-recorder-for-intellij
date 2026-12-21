@@ -175,7 +175,10 @@ class DebugSkillTest {
         assertTrue(skill.contains("Say exactly what you sent or ran."));
         assertTrue(skill.contains("**What happened**") && skill.contains("**Deciding value**"));
         assertTrue(skill.contains("as one decision, not a choice"));
-        assertTrue(skill.contains("a line `// before`") && skill.contains("a line `// after`"), "the shape the report draws as before and after");
+        assertTrue(skill.contains("a line\n  `// before`") && skill.contains("a line `// after`"), "the shape the report draws as before and after");
+        // REC-230 (0.5.13): an applied fix is not written again; a suggested one shows only real lines, a block per place
+        assertTrue(skill.contains("If you applied it, say so in its first sentence,\n  and do not write the code again"));
+        assertTrue(skill.contains("Show only real lines from the file: no `...`, and no comments that describe code instead of showing it. If the\n  change is in several places, give each place its own block."));
         assertTrue(skill.contains("how to reproduce a problem the user describes in words"), "the description says so");
         // REC-140 (fix6, the three automated runs of 6 Dec): the port is looked up, not guessed; no stopping to ask;
         // projectPath on every call, a real start target, router arguments, tool names from IntelliJ's own list
@@ -260,7 +263,7 @@ class DebugSkillTest {
         assertTrue(skill.contains("Skip the test only when the project has no tests, or\nwhen the bug is not in the code (for example in a configuration file or in the environment). Then say under `## Test`\nwhy you did not write one."));
         assertTrue(skill.contains("- `## Test`: whenever you changed code. Name the regression test you added (file and test name), say whether you saw\n  it fail without the fix, and give its result with the fix. If you did not write one, say why, and how you checked\n  the fix instead."));
         assertFalse(skill.contains("if one fits"), "no open-ended way out (21 Dec: two runs fixed the bug and wrote no test)");
-        assertTrue(skill.contains("If you applied it, say so in its first sentence."));
+        assertTrue(skill.contains("If you applied it, say so in its first sentence,"), "REC-230: the sentence goes on: and do not write the code again");
         assertTrue(skill.contains("the lines as they were before the fix"), "not \"as they are now\": after the fix they are the new lines");
         assertTrue(skill.contains("If you applied the fix, give the result you saw before and after it."));
         // S12, S10: restart, then read the deciding value again and run the other ways in

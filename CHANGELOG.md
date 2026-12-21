@@ -4,6 +4,31 @@
 
 ## [Unreleased]
 
+## [0.5.13] - 2026-12-21
+
+### Fixed
+
+- A test run with the fix taken out is also recognised when the agent takes it out with `git checkout -- <file>` or
+  `git restore <file>` and copies the fixed file back after the test in the same command (`cp`, `copy`, `Copy-Item`,
+  `mv`, `move`), not only with `git stash` … `pop`. Such a run is shown as "Ran without the fix", not as a failed
+  test after the change.
+- A shell command is now recorded up to 2,000 characters instead of 300, so the end of a long command (here, the fixed
+  file copied back) is in the recording. Other arguments keep the 300-character cut.
+
+### Changed
+
+- The debugging skill no longer asks the agent to write the code again when it applied the fix: it names each changed
+  file and says what it changed and why, since the recording shows the exact change. A fix that is only suggested
+  still comes as `// before` / `// after` blocks, now with real lines only (no `...`, no comments that describe code)
+  and a block for each place. After updating, Set Up (Update) writes the new skill.
+- In the Conclusion, when the agent changed the code itself, its own before/after blocks are folded under the
+  Suggested fix ("The agent's own before and after, as it wrote it"); the recorded change, with its − and + lines, is
+  right below. Before, a fix spread over several places showed the agent's blocks with "// ..." and comment lines
+  that only described the code. A fix that was only suggested shows its blocks as before.
+- A saved IntelliJ report also writes your user name as `%USERNAME%` (or `$USER`) where it appears as a word in what
+  was recorded, for example Spring's "started by …" line or the owner column of `ls -l`. Names shorter than 4
+  characters and common words (admin, user, test, …) are left as they are. The live view is unchanged.
+
 ## [0.5.12] - 2026-12-21
 
 ### Changed

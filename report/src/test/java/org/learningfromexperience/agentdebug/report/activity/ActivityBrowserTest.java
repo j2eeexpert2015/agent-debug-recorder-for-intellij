@@ -1546,6 +1546,11 @@ class ActivityBrowserTest {
      * the whole suite passes. Before 0.5.11 the run without the fix made it MIXED (orange) in three places.
      */
     private static List<ActivityStore.Step> r2Steps(boolean ctrlPasses) {
+        return r2Steps(ctrlPasses, false);
+    }
+
+    /** REC-229: {@code revert}: the fix taken out with git checkout -- and copied back after the test (21 Dec 18:3x). */
+    private static List<ActivityStore.Step> r2Steps(boolean ctrlPasses, boolean revert) {
         List<ActivityStore.Step> steps = new ArrayList<>(fixSteps(false));
         String one = "./mvnw -B -q -Dtest=OrderTest test";
         steps.add(new ActivityStore.Step("OTHER", "Edit BatchPricingService.java", "OK", List.of("Arguments:",
@@ -1553,7 +1558,8 @@ class ActivityBrowserTest {
                 "  replace_all: false", "Result:", "  filePath: C:\\demo\\src\\main\\java\\BatchPricingService.java",
                 ReportFormat.TECHNICAL_DETAILS, "Tool: Edit"), 40, "2026-11-30T17:25:50Z", "2026-11-30T17:25:50Z"));
         steps.add(mavenRun(one, List.of("Passed: OrderTest.rate (1.0 s)"), 1, 0, "exit=0", "2026-11-30T17:26:00Z"));
-        steps.add(mavenRun("cd /c/demo && git stash push -- src/main/java/BatchPricingService.java && " + one + " ... (46 more characters)",
+        steps.add(mavenRun(revert ? "cd /c/demo && F=src/main/java/BatchPricingService.java && cp $F /tmp/fixed.java && git checkout -- $F && " + one + "; cp /tmp/fixed.java $F"
+                : "cd /c/demo && git stash push -- src/main/java/BatchPricingService.java && " + one + " ... (46 more characters)",
                 List.of(ctrlPasses ? "Passed: OrderTest.rate (1.0 s)" : "Failed: OrderTest.rate: expected 0.05"), ctrlPasses ? 1 : 0, ctrlPasses ? 0 : 1,
                 "Dropped refs/stash@{0} (fc9e1cd)", "2026-11-30T17:26:10Z"));
         steps.add(mavenRun("./mvnw -B test", List.of("Passed: OrderTest.rate (1.0 s)", "Passed: AppTest.starts (0.5 s)"), 2, 0, "exit=0", "2026-11-30T17:26:20Z"));
@@ -1600,6 +1606,16 @@ class ActivityBrowserTest {
             warn.close();
         }
         assertTrue(ActivityPage.markdown(answered("RECORDED", r2Steps(true), FIX_ANSWER, null), ZONE).contains("so it may not catch the problem"));
+        // REC-229: the fix taken out with git checkout -- and copied back after the test is a run without the fix too
+        ActivityStore.Investigation revert = answered("RECORDED", r2Steps(false, true), FIX_ANSWER, null);
+        Page rv = conclusion(problems, revert);
+        try {
+            rv.click(tab("Changes & validation"));
+            assertEquals(1L, ((Number) rv.evaluate("() => [...document.querySelectorAll('#cv .cvk')].filter(e => /^.Ran without the fix: .* as a regression test should/.test(e.innerText)).length")).longValue());
+        } finally {
+            rv.close();
+        }
+        assertTrue(ActivityPage.markdown(revert, ZONE).contains("without the fix: 0 passed, 1 failed \u00b7 as a regression test should"));
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
 
@@ -1633,6 +1649,30 @@ class ActivityBrowserTest {
                     + "const r = tlRowClick({target: e}, 1); e.remove(); return r === true && !document.getElementById('pop').classList.contains('on'); })"));
         } finally {
             page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-59 (REC-230): when the agent changed the code itself, its own before/after blocks are folded under the Suggested fix (the recorded change is shown below); without a recorded change they show as before")
+    void appliedFixFoldsTheAgentsBlocks() {
+        List<String> problems = new ArrayList<>();
+        Page applied = conclusion(problems, answered("RECORDED", fixSteps(true), FIX_ANSWER, null));
+        try {
+            String fix = (String) applied.evaluate("() => document.querySelectorAll('.fv section.fvq')[1].querySelector('.fvp').innerText");
+            assertTrue(fix.contains("Use tier.strip() before the lookup.") && !fix.contains("Before:"), fix);
+            assertEquals(Boolean.FALSE, applied.evaluate("() => document.querySelector('.fv details.fvagcode').open"), "folded");
+            assertTrue(((String) applied.evaluate("() => document.querySelector('.fv details.fvagcode summary').innerText"))
+                    .startsWith("The agent (Claude)'s own before and after, as it wrote it"));
+            assertEquals(Boolean.TRUE, applied.evaluate("() => !!document.getElementById('fvcode')"), "the recorded change below");
+        } finally {
+            applied.close();
+        }
+        Page suggested = conclusion(problems, answered("RECORDED", List.of(), FIX_ANSWER, null));
+        try {
+            assertEquals(0, ((Number) suggested.evaluate("() => document.querySelectorAll('.fv details.fvagcode').length")).intValue(), "a suggestion only: shown as before");
+        } finally {
+            suggested.close();
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
