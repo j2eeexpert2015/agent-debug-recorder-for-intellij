@@ -608,4 +608,16 @@ class StepsTest {
         assertTrue(Steps.toolDetails(ToolName.of("Bash"), Map.of("command", huge), null, "Claude Code (hooks)")
                 .contains("  command: " + "y".repeat(Steps.MAX_COMMAND) + "... (7 more characters)"));
     }
+
+    @Test
+    @DisplayName("U-111 (REC-233): a command of several lines is kept as a block, every line indented under it; one line stays one line")
+    void multiLineCommandKept() {
+        String command = "./mvnw spring-boot:run > app.log 2>&1 &\nsleep 20\ncurl -s -X POST http://localhost:8080/api/orders -w \"HTTP %{http_code}\"";
+        List<String> d = Steps.toolDetails(ToolName.of("Bash"), Map.of("command", command), null, "Claude Code (hooks)");
+        int at = d.indexOf("  command:");
+        assertTrue(at >= 0, "a block: " + d);
+        assertEquals(List.of("    ./mvnw spring-boot:run > app.log 2>&1 &", "    sleep 20",
+                "    curl -s -X POST http://localhost:8080/api/orders -w \"HTTP %{http_code}\""), d.subList(at + 1, at + 4));
+        assertTrue(Steps.toolDetails(ToolName.of("Bash"), Map.of("command", "mvn test"), null, "Claude Code (hooks)").contains("  command: mvn test"));
+    }
 }

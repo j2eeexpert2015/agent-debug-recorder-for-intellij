@@ -20,6 +20,15 @@
 - A command that sends several requests is named by its most telling one: one that changes something (POST, PUT,
   PATCH, DELETE), else one that is not a readiness or health check, else the first; with how many others it sent
   ("POST :8080/api/orders + 5 more"), not by its first URL. Its status is also read from curl's `HTTP 409` line.
+- A shell command of several lines is recorded whole (as a block), not only its first line. A run that started the
+  program and checked it with requests in one such command showed "No request sent after the change".
+- A command that starts the program and then sends requests to it counts as both: the program started again, and a
+  request after the change. A reset of the demo data, a login or a readiness check no longer names such a command when
+  it also sends the real request.
+- When the agent takes its fix out with Edit, runs the test and puts the fix back with Edit, the test is shown as "Ran
+  without the fix" and those two edits are not counted as attempts at a fix (the run of 22 Dec showed 4 attempts for
+  2).
+- A line of `grep -n` output in the same command is no longer shown as a request's answer.
 - Clear in the live view now empties every open view of the project (tool window, editor tab, separate window), and
   the status line above it says "Not recording" instead of "Finished · …". The tabs and their counts of the cleared
   recording no longer stay. Show the last one again brings it back everywhere. Reports are not touched.

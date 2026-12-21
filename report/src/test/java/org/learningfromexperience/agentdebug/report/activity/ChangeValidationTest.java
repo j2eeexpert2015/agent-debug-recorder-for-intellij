@@ -111,7 +111,7 @@ class ChangeValidationTest {
     }
 
     @Test
-    @DisplayName("CV-6 (REC-231): of several requests in one command, the one that changes something, else not a readiness check, else the first, with how many others")
+    @DisplayName("CV-6 (REC-231, REC-233): of several requests in one command, the one that changes something and is not preparation (reset, login, readiness), else one that changes something, else not preparation, else the first, with how many others")
     void pickRequest() {
         String run = "for i in $(seq 1 30); do code=$(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/api/demo/ready); done; "
                 + "curl -s http://localhost:8080/api/customers/C-1002/orders; curl -s -w \"HTTP %{http_code}\" -X POST http://localhost:8080/api/orders -d '{}'";
@@ -120,5 +120,25 @@ class ChangeValidationTest {
                 List.of(ChangeValidation.pickRequest("curl -s http://localhost:8080/api/demo/ready; curl -s http://localhost:8080/api/products")));
         assertEquals(List.of("GET", "http://localhost:8080/api/demo/ready", "0"), List.of(ChangeValidation.pickRequest("curl -s http://localhost:8080/api/demo/ready")));
         assertEquals(null, ChangeValidation.pickRequest("B=http://localhost:8081; curl -s $B/api/demo/ready"), "no URL in the request itself: the old naming");
+        // REC-233: a reset of the demo data before the checkout is preparation
+        assertEquals(List.of("POST", "http://localhost:8080/api/orders", "2"), List.of(ChangeValidation.pickRequest(
+                "curl -s -X POST http://localhost:8080/api/demo/reset; curl -s http://localhost:8080/api/products; curl -s -X POST http://localhost:8080/api/orders -d '{}'")));
+        assertEquals(List.of("POST", "http://localhost:8080/api/demo/reset", "1"), List.of(ChangeValidation.pickRequest(
+                "curl -s -X POST http://localhost:8080/api/demo/reset; curl -s http://localhost:8080/api/products")), "only a reset changes something: still that");
+    }
+
+    @Test
+    @DisplayName("CV-7 (REC-233): an Edit that undoes an earlier one exactly and a later Edit that puts it back are a pair; an undo that stays, or a different edit, is not")
+    void undoneByEdit() {
+        List<String[]> edits = List.of(new String[]{"A.java", "x()", "@T x()", "5"}, new String[]{"A.java", "@T x()", "x()", "8"},
+                new String[]{"A.java", "x()", "@T x()", "11"});
+        assertEquals(List.of("8-11"), ChangeValidation.undone(edits).stream().map(w -> w[0] + "-" + w[1]).toList());
+        assertEquals(List.of(), ChangeValidation.undone(edits.subList(0, 2)), "taken out and not put back: a real change");
+        assertEquals(List.of(), ChangeValidation.undone(List.of(edits.get(0), new String[]{"B.java", "@T x()", "x()", "8"}, edits.get(2))),
+                "another file");
+        ChangeValidation.Check failed = new ChangeValidation.Check(9, "test", "OrderTest", false, "0 passed, 1 failed \u00b7 failed: OrderTest.rate");
+        ChangeValidation.Check ctrl = ChangeValidation.withoutTheFix(failed);
+        assertTrue(ctrl.ctrl() && Boolean.TRUE.equals(ctrl.ok()) && !ctrl.ctrlWarn(), "a failure without the fix is what a regression test should do");
+        assertEquals("without the fix: 0 passed, 1 failed \u00b7 as a regression test should", ctrl.out());
     }
 }

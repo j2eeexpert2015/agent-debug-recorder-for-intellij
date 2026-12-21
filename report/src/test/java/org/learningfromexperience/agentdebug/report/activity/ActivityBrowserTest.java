@@ -2639,4 +2639,56 @@ class ActivityBrowserTest {
             later.close();
         }
     }
+
+    private static ActivityStore.Step edit(String old, String neu, String at) {
+        return new ActivityStore.Step("OTHER", "Edit BatchPricingService.java", "OK", List.of("Arguments:",
+                "  file_path: C:\\demo\\src\\main\\java\\BatchPricingService.java", "  old_string: " + old, "  new_string: " + neu,
+                "  replace_all: false", "Result:", "  filePath: C:\\demo\\src\\main\\java\\BatchPricingService.java",
+                ReportFormat.TECHNICAL_DETAILS, "Tool: Edit"), 40, at, at);
+    }
+
+    /** The run of 22 Dec 00:30: the fix taken out and put back with Edit; the program started and checked in one command of several lines. */
+    private static List<ActivityStore.Step> undoSteps() {
+        List<ActivityStore.Step> steps = new ArrayList<>(fixSteps(false));
+        String one = "./mvnw -B -q -Dtest=OrderTest test";
+        steps.add(edit("strip()", "strip().toUpperCase()", "2026-11-30T17:25:50Z"));
+        steps.add(mavenRun(one, List.of("Passed: OrderTest.rate (1.0 s)"), 1, 0, "exit=0", "2026-11-30T17:26:00Z"));
+        steps.add(edit("strip().toUpperCase()", "strip()", "2026-11-30T17:26:05Z"));   // the fix taken out
+        steps.add(mavenRun(one, List.of("Failed: OrderTest.rate: expected 0.05"), 0, 1, "exit=1", "2026-11-30T17:26:10Z"));
+        steps.add(edit("strip()", "strip().toUpperCase()", "2026-11-30T17:26:15Z"));   // and put back
+        steps.add(mavenRun("./mvnw -B test", List.of("Passed: OrderTest.rate (1.0 s)", "Passed: AppTest.starts (0.5 s)"), 2, 0, "exit=0", "2026-11-30T17:26:20Z"));
+        steps.add(new ActivityStore.Step("OTHER", "Shell: ./mvnw -B spring-boot:run > app.log 2>&1 &", "OK", List.of("Arguments:", "  command:",
+                "    ./mvnw -B spring-boot:run > app.log 2>&1 &", "    sleep 20; grep -n Mapping src/main/java/OrderController.java",
+                "    curl -s -X POST http://localhost:8081/api/orders -d {} -w \"HTTP %{http_code}\"",
+                "Result:", "  stdout:", "    3:import org.springframework.web.bind.annotation.PostMapping;", "    HTTP 409",
+                ReportFormat.TECHNICAL_DETAILS, "Tool: Bash"), 20_000, "2026-11-30T17:26:30Z", "2026-11-30T17:26:50Z"));   // before the answer (17:26:57)
+        return steps;
+    }
+
+    @Test
+    @DisplayName("BR-61 (REC-233): the fix taken out and put back with Edit: the test between is a run without the fix and the two edits are not attempts; "
+            + "a command of several lines that starts the program and sends a request is a start and a request; grep -n output is not the request's answer")
+    void undoneByEditAndOneCommandStartAndCheck() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Investigation inv = answered("RECORDED", undoSteps(), FIX_ANSWER, null);
+        Page page = conclusion(problems, inv);
+        try {
+            page.click(tab("Overview"));
+            String ov = (String) page.evaluate("() => document.querySelector('.cvres').innerText.replace(/\\s+/g, ' ')");
+            assertTrue(ov.contains("after 2 attempts at a fix") && ov.contains("also checked with 1 request to the program after the change"), ov);
+            page.click(tab("Changes & validation"));
+            List<?> marks = (List<?>) page.evaluate("() => [...document.querySelectorAll('#cv .cvk')].map(e => e.className.replace('cvk ', '') + ' ' + e.innerText.slice(1))");
+            for (String expected : List.of("ok Program started again after the change",
+                    "ok Ran without the fix: Maven test: OrderTest \u00b7 without the fix: 0 passed, 1 failed \u00b7 as a regression test should"))
+                assertTrue(marks.stream().anyMatch(m -> String.valueOf(m).startsWith(expected)), expected + " in " + marks);
+            assertTrue(marks.stream().anyMatch(m -> String.valueOf(m).contains("POST :8081/api/orders \u00b7 HTTP 409")), "the request after the change: " + marks);
+            assertTrue(marks.stream().noneMatch(m -> String.valueOf(m).contains("3:import")), "not grep's output: " + marks);
+        } finally {
+            page.close();
+        }
+        String markdown = ActivityPage.markdown(inv, ZONE);
+        assertTrue(markdown.contains("after 2 attempts at a fix") && markdown.contains("also checked with 1 request to the program after the change")
+                && markdown.contains("without the fix: 0 passed, 1 failed \u00b7 as a regression test should") && !markdown.contains("3:import"), markdown);
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }

@@ -520,7 +520,7 @@ var CV_REVERT=/\bgit\s+(checkout\s+(?:[^\s;&|]+\s+)?--\s+[^\s;&|]|restore\s+(?:-
   CV_PUTBACK=/(^|[;&|(]\s*|\n\s*)(cp|copy|Copy-Item|mv|move)\s/g;
 // REC-231: of the requests in one command, the one that says most: one that changes something (POST, PUT, PATCH,
 // DELETE), else one that is not a readiness or health check, else the first; with how many others the command sends
-var CV_STOPS=/(^|[;&|(]\s*|\n\s*|\$\(\s*)(taskkill|Stop-Process|pkill|kill)\s/,
+var CV_GREP_LINE=/^([\w.\/\\-]+:)?\d+:/,CV_STOPS=/(^|[;&|(]\s*|\n\s*|\$\(\s*)(taskkill|Stop-Process|pkill|kill)\s/,
   CV_REQ_START=/\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b/g;
 function cvPickRequest(cmd){var at=[],m;CV_REQ_START.lastIndex=0;while((m=CV_REQ_START.exec(cmd)))at.push(m.index);
   var R=[];at.forEach(function(a,i){var seg=cmd.slice(a,i+1<at.length?at[i+1]:cmd.length).split(/[;\n]|&&|\|\|/)[0],
@@ -528,7 +528,10 @@ function cvPickRequest(cmd){var at=[],m;CV_REQ_START.lastIndex=0;while((m=CV_REQ
       var me=(seg.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1]||(/\s(-d|--data|--data-raw|-Body)\b/.test(seg)?'POST':'GET');
       R.push({url:u[0],m:me.toUpperCase()});});
   if(!R.length)return null;
-  var best=R.filter(function(r){return r.m!=='GET';})[0]||R.filter(function(r){return !/\/(ready|health|actuator|ping|status)\b/i.test(r.url);})[0]||R[0];
+  // REC-233: a reset of the demo data, a login or a readiness check is preparation, not the request that checks the problem
+  var prep=function(r){return /\/(ready|health|actuator|ping|status|reset|seed|login|auth|token)\b/i.test(r.url);};
+  var best=R.filter(function(r){return r.m!=='GET'&&!prep(r);})[0]||R.filter(function(r){return r.m!=='GET';})[0]
+    ||R.filter(function(r){return !prep(r);})[0]||R[0];
   return {url:best.url,m:best.m,more:R.length-1};}
 function cvWithoutFix(cmd,out){if(CV_STASH.test(cmd)&&(CV_POP.test(cmd)||/Dropped refs\/stash/.test(out)))return true;
   var r=cmd.search(CV_REVERT),t=cmd.search(CV_SHELL_TEST);if(r<0||t<r)return false;
@@ -538,8 +541,20 @@ var CV_STASH=/\bgit\s+stash(\s+(push|save)\b|\s*(&&|;|\|\||\n|$))/,CV_POP=/\bgit
 function cvCheck(s,ijTests){var c=cvCheck0(s,ijTests);if(c&&c.k==='test')cvMark(c,s);return c;}
 function cvMark(c,s){c.pn=(s.reader||[]).map(function(l){var x=String(l).match(/^Passed: (.+?)( \(|$)/);return x?x[1]:null;}).filter(function(x){return x;});
   if(!isShell(s))return;var cmd=cvShellCmd(s);c.suite=!CV_ONE_TEST.test(cmd);
-  if(!cvWithoutFix(cmd,String(edArg(s,'stdout')||'')))return;var passed=!!c.ok;c.ctrl=true;c.ctrlWarn=passed;c.ok=!passed;
+  if(cvWithoutFix(cmd,String(edArg(s,'stdout')||'')))cvCtrl(c);}
+function cvCtrl(c){if(c.ctrl)return;var passed=!!c.ok;c.ctrl=true;c.ctrlWarn=passed;c.ok=!passed;
   c.out='without the fix: '+String(c.out||'').replace(/ \u00b7 failed: .*$/,'')+(passed?' \u00b7 it passes without the fix, so it may not catch the problem':' \u00b7 as a regression test should');}
+// REC-233 (run of 22 Dec 00:30): the agent took its fix out with Edit (an edit that undoes an earlier edit exactly), ran
+// the test, and put the fix back the same way. Such a pair of edits is not an attempt at a fix, and a test run between
+// them is a run without the fix. Only when the fix was put back: an undo that stays is a real change.
+function cvUndo(E){var ed=E.map(function(e){var s=D.steps[e.n-1];return {n:e.n,tool:e.tool,f:String(edArg(s,'file_path')||e.file),
+      o:edArg(s,'old_string'),w:edArg(s,'new_string')};}).filter(function(x){return x.tool==='Edit'&&x.o!=null&&x.w!=null&&x.o!==x.w;}),
+    skip={},win=[];
+  ed.forEach(function(x,i){if(skip[x.n])return;
+    for(var j=0;j<i;j++){var y=ed[j];if(skip[y.n]||y.f!==x.f||x.o!==y.w||x.w!==y.o)continue;
+      for(var k=i+1;k<ed.length;k++){var z=ed[k];
+        if(!skip[z.n]&&z.f===x.f&&z.o===x.w&&z.w===x.o){skip[x.n]=skip[z.n]=true;win.push([x.n,z.n]);return;}}}});
+  return {skip:skip,win:win};}
 function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
   if(s.end==null)return null;
   if((m=t.match(CV_TEST_RUN))){var c=String(s.args.Tests||''),f=+(c.match(/failed=(\d+)/)||[0,0])[1],p=+(c.match(/passed=(\d+)/)||[0,0])[1];
@@ -576,7 +591,8 @@ function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
         meth=pick?pick.m:(cmd.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1];
       if(!meth)meth=/\s(-d|--data|--data-raw|-Body)\b/.test(cmd)?'POST':'GET';
       var so=String(edArg(s,'stdout')||''),hs=so.match(/\bHTTP(?:\/[\d.]+)?\s+(\d{3})\b/),   // REC-231: also curl's -w "HTTP %{http_code}"
-        first=noAnswer(cmd,so.split('\n').map(function(l){return l.trim();}).filter(function(l){return l;})[0]||'');
+        // REC-233: not a line of grep -n's output ("3:import …", "File.java:12:…") when the command also searched files
+        first=noAnswer(cmd,so.split('\n').map(function(l){return l.trim();}).filter(function(l){return l&&!CV_GREP_LINE.test(l);})[0]||'');
       var out=s.status!=='OK'?'failed':edArg(s,'backgroundTaskId')?'sent in the background':hs?'HTTP '+hs[1]:first?first.slice(0,60)+(first.length>60?'\u2026':''):'no output';
       return {s:s,k:'req',name:(u?meth.toUpperCase()+' '+u[0].replace(/^https?:\/\/(localhost|127\.0\.0\.1)/,''):cmd.slice(0,80))+(pick&&pick.more?' + '+pick.more+' more':''),ok:s.status==='OK'?null:false,out:out};}
     return null;}
@@ -622,7 +638,12 @@ function cvState(st){if(!isIJ()||!D||!D.steps)return null;
   if(CV_MEMO.k===key&&CV_MEMO.d===D)return CV_MEMO.v;var v=cvState0(st);CV_MEMO={k:key,d:D,v:v};return v;}
 function cvState0(st){
   var L=st.seen,ijTests=D.steps.some(function(s){return CV_TEST_RUN.test(s.title||'');}),E=edEntries(L);
-  var checks=[];L.forEach(function(s){if(!st.done(s))return;var c=cvCheck(s,ijTests);if(c)checks.push(c);});   // a step still running is the running line
+  var checks=[];L.forEach(function(s){if(!st.done(s))return;var c=cvCheck(s,ijTests);if(!c)return;
+    // REC-233: one command that starts the program and then sends requests to it is both
+    if(c.k==='req'&&CV_SHELL_RUN.test(cvShellCmd(s)))checks.push({s:s,k:'launch',name:cvCmd(cvShellCmd(s)).split('\n')[0].slice(0,70),
+      ok:s.status==='OK',out:s.status!=='OK'?'failed':'started'});
+    checks.push(c);});
+  var U=cvUndo(E);checks.forEach(function(c){if(c.k==='test'&&U.win.some(function(w){return c.s.n>w[0]&&c.s.n<w[1];}))cvCtrl(c);});   // a step still running is the running line
   // The change under validation is the change to the code; a test the agent writes is how it checks, so a test written
   // and run before the code changes reproduces the problem. Only test files changed: once the agent has finished, those
   // are the change; while it works, it may still be preparing the check.
@@ -641,7 +662,7 @@ function cvState0(st){
   var afterT=after.filter(function(c){return c.k==='test'&&!c.ctrl;}),ctrlAfter=sinceFirst.filter(function(c){return c.k==='test'&&c.ctrl;});
   var testsAfter=latest(afterT),
     failedBefore=[].concat.apply([],before.filter(function(c){return c.k==='test'&&!c.ok;}).map(function(c){return [c.name].concat((c.fn||[]).map(function(n){return n.replace(/\(\)$/,'');}));})),
-    cases=cvCases(afterT),attempts=cvAttemptCount(CE,sinceFirst),
+    cases=cvCases(afterT),attempts=cvAttemptCount(CE.filter(function(e){return !U.skip[e.n];}),sinceFirst.filter(function(c){return !c.ctrl;})),
     launchedBefore=before.some(function(c){return c.k==='launch';}),launchedAfter=after.some(function(c){return c.k==='launch';}),
     reqAfter=after.filter(function(c){return c.k==='req';}),dbgAfter=after.filter(function(c){return c.k==='dbg';}),
     res=null;
