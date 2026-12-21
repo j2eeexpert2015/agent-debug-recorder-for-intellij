@@ -495,12 +495,19 @@ function cvIsTestTarget(s){var a=String(edArg(s,'configurationName')||edArg(s,'f
 // (git stash … git stash pop): such a run is expected to fail and is not a result for the final code. The command is
 // recorded cut at 400 characters, so the pop is also seen in git's own output ("Dropped refs/stash"). A run that took
 // the fix out and did not put it back (git checkout -- file) really ran the old code, so it stays an ordinary run.
+// REC-229 (0.5.13; run of 21 Dec 18:3x): also the fix taken out with git checkout -- / git restore and put back by
+// copying the fixed file in again (cp, copy, Copy-Item, mv, move) after the test, in the same command
+var CV_REVERT=/\bgit\s+(checkout\s+(?:[^\s;&|]+\s+)?--\s+[^\s;&|]|restore\s+(?:--?[\w=-]+\s+)*[^\s;&|-])/,
+  CV_PUTBACK=/(^|[;&|(]\s*|\n\s*)(cp|copy|Copy-Item|mv|move)\s/g;
+function cvWithoutFix(cmd,out){if(CV_STASH.test(cmd)&&(CV_POP.test(cmd)||/Dropped refs\/stash/.test(out)))return true;
+  var r=cmd.search(CV_REVERT),t=cmd.search(CV_SHELL_TEST);if(r<0||t<r)return false;
+  CV_PUTBACK.lastIndex=0;var m;while((m=CV_PUTBACK.exec(cmd)))if(m.index>t)return true;return false;}
 var CV_STASH=/\bgit\s+stash(\s+(push|save)\b|\s*(&&|;|\|\||\n|$))/,CV_POP=/\bgit\s+stash\s+pop\b/,CV_ONE_TEST=/(-Dtest=|--tests[ =]|-Dit\.test=)/,
   CV_SHELL_RUN=/(spring-boot:run|\bbootRun\b|\bjava\s+(-\S+\s+)*-jar\s)/;
 function cvCheck(s,ijTests){var c=cvCheck0(s,ijTests);if(c&&c.k==='test')cvMark(c,s);return c;}
 function cvMark(c,s){c.pn=(s.reader||[]).map(function(l){var x=String(l).match(/^Passed: (.+?)( \(|$)/);return x?x[1]:null;}).filter(function(x){return x;});
   if(!isShell(s))return;var cmd=cvShellCmd(s);c.suite=!CV_ONE_TEST.test(cmd);
-  if(!CV_STASH.test(cmd)||!(CV_POP.test(cmd)||/Dropped refs\/stash/.test(String(edArg(s,'stdout')||''))))return;var passed=!!c.ok;c.ctrl=true;c.ctrlWarn=passed;c.ok=!passed;
+  if(!cvWithoutFix(cmd,String(edArg(s,'stdout')||'')))return;var passed=!!c.ok;c.ctrl=true;c.ctrlWarn=passed;c.ok=!passed;
   c.out='without the fix: '+String(c.out||'').replace(/ \u00b7 failed: .*$/,'')+(passed?' \u00b7 it passes without the fix, so it may not catch the problem':' \u00b7 as a regression test should');}
 function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
   if(s.end==null)return null;

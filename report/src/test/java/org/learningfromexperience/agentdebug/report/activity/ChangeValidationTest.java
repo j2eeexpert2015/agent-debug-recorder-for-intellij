@@ -95,4 +95,18 @@ class ChangeValidationTest {
         assertFalse(ChangeValidation.isTestFile("C:\\demo\\src\\main\\java\\TestDataLoader.java"));
         assertFalse(ChangeValidation.isTestFile("OrderService.java"));
     }
+
+    @Test
+    @DisplayName("CV-5 (REC-229): a run without the fix: git stash … pop, or git checkout -- / git restore with the fixed file copied back after the test, in one command; not a backup copy alone or a checkout that stays")
+    void withoutFix() {
+        String f = "shopflow/src/main/java/demo/OrderService.java";
+        assertTrue(ChangeValidation.withoutFix("cd /c/p && F=" + f + " && cp $F /tmp/fixed.java && git checkout -- $F && ./mvnw -q test -Dtest=T; cp /tmp/fixed.java $F", ""),
+                "the run of 21 Dec 18:3x");
+        assertTrue(ChangeValidation.withoutFix("git restore " + f + " && mvn -q test -Dtest=T; mv /tmp/fixed.java " + f, ""));
+        assertTrue(ChangeValidation.withoutFix("git stash push -- " + f + " && ./mvnw test; git stash pop", ""));
+        assertFalse(ChangeValidation.withoutFix("cp " + f + " /tmp/fixed.java && git checkout -- " + f + " && ./mvnw test", ""),
+                "the backup copy before the test does not put the fix back: the old code stays");
+        assertFalse(ChangeValidation.withoutFix("./mvnw test && git checkout -- " + f, ""), "taken out after the test");
+        assertFalse(ChangeValidation.withoutFix("./mvnw -q test -Dtest=T", ""));
+    }
 }

@@ -39,8 +39,13 @@ public final class Redaction {
 
     /** Keeps the first {@link #MAX_VALUE_LENGTH} characters and states how many were left out. */
     public static String shorten(String text) {
-        if (text == null || text.length() <= MAX_VALUE_LENGTH) return text;
-        return text.substring(0, MAX_VALUE_LENGTH) + "... (" + (text.length() - MAX_VALUE_LENGTH) + " more characters)";
+        return shorten(text, MAX_VALUE_LENGTH);
+    }
+
+    /** Keeps the first {@code max} characters and states how many were left out. */
+    public static String shorten(String text, int max) {
+        if (text == null || text.length() <= max) return text;
+        return text.substring(0, max) + "... (" + (text.length() - max) + " more characters)";
     }
 
     /**
@@ -67,6 +72,26 @@ public final class Redaction {
 
     private static String replace(String text, String what, String with) {
         Matcher m = Pattern.compile(Pattern.quote(what) + "(?![A-Za-z0-9_.-])", Pattern.CASE_INSENSITIVE).matcher(text);
+        return m.replaceAll(Matcher.quoteReplacement(with));
+    }
+
+    /** Names too common to replace wherever they stand as a word (an account called "admin" or "test"). */
+    private static final Set<String> COMMON_NAMES = Set.of("admin", "administrator", "user", "users", "test", "guest",
+            "root", "owner", "default", "public", "java", "home", "demo", "dev", "build", "runner", "ubuntu");
+
+    /**
+     * REC-229 (0.5.13; Ayan, 21 Dec: the report has no need for it): the user name, the last part of the home folder,
+     * written as {@code %USERNAME%} (Windows) or {@code $USER} wherever it stands as a word in recorded text, such as
+     * Spring's "started by name" or the owner column of {@code ls -l}. Only for names of 4 characters or more that are
+     * not a common word, so ordinary text is not changed. Use it on recorded text only, never on the page's code.
+     */
+    public static String hideUser(String text, String home) {
+        if (text == null || home == null || home.isBlank()) return text;
+        String h = home.strip().replaceAll("[\\\\/]+$", "");
+        String name = h.replaceAll("^.*[\\\\/]", "");
+        if (name.length() < 4 || !name.matches("[A-Za-z0-9._-]+") || COMMON_NAMES.contains(name.toLowerCase(Locale.ROOT))) return text;
+        String with = h.matches("(?i)[a-z]:[\\\\/].*") ? "%USERNAME%" : "$USER";
+        Matcher m = Pattern.compile("(?<![A-Za-z0-9_.-])" + Pattern.quote(name) + "(?![A-Za-z0-9_-])", Pattern.CASE_INSENSITIVE).matcher(text);
         return m.replaceAll(Matcher.quoteReplacement(with));
     }
 }

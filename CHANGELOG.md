@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.5.13] - 2026-12-21
+
+### Fixed
+
+- A test run with the fix taken out is also recognised when the agent takes it out with `git checkout -- <file>` or
+  `git restore <file>` and copies the fixed file back after the test in the same command (`cp`, `copy`, `Copy-Item`,
+  `mv`, `move`), not only with `git stash` … `pop`. Such a run is shown as "Ran without the fix", not as a failed
+  test after the change.
+- A shell command is now recorded up to 2,000 characters instead of 300, so the end of a long command (here, the fixed
+  file copied back) is in the recording. Other arguments keep the 300-character cut.
+
+### Changed
+
+- A saved IntelliJ report also writes your user name as `%USERNAME%` (or `$USER`) where it appears as a word in what
+  was recorded, for example Spring's "started by …" line or the owner column of `ls -l`. Names shorter than 4
+  characters and common words (admin, user, test, …) are left as they are. The live view is unchanged.
+
 ## [0.5.12] - 2026-12-21
 
 ### Changed

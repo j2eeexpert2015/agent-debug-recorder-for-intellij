@@ -20,4 +20,17 @@ class RedactionHomeTest {
         assertEquals("~/x /home/ayanb", Redaction.hideHome("/home/ayan/x /home/ayanb", "/home/ayan/"));
         assertEquals("text", Redaction.hideHome("text", null));
     }
+
+    @Test
+    @DisplayName("RH-2 (REC-229): the user name as %USERNAME% (Windows) or $USER where it stands as a word; not inside another word; not a common or short name")
+    void hideUser() {
+        String home = "C:\\Users\\alice7";
+        assertEquals("ShopFlowApplication using Java 21 started by %USERNAME% in C:\\All_Intellij_Projects",
+                Redaction.hideUser("ShopFlowApplication using Java 21 started by alice7 in C:\\All_Intellij_Projects", home));
+        assertEquals("-rw-r--r-- 1 %USERNAME% 197121 283 .gitignore", Redaction.hideUser("-rw-r--r-- 1 Alice7 197121 283 .gitignore", home), "case ignored");
+        assertEquals("alice7x and xalice7 stay", Redaction.hideUser("alice7x and xalice7 stay", home), "only the whole word");
+        assertEquals("started by $USER.", Redaction.hideUser("started by bob42.", "/home/bob42"));
+        assertEquals("started by admin", Redaction.hideUser("started by admin", "C:\\Users\\admin"), "a common word stays");
+        assertEquals("by bob", Redaction.hideUser("by bob", "/home/bob"), "a short name stays");
+    }
 }
