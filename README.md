@@ -62,9 +62,11 @@ leaves your machine.
    https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases/latest/download/updatePlugins.xml
    ```
    and click **OK**.
-2. In the **Marketplace** tab search for **Agent Debug Recorder** > **Install**, then restart the IDE.
+2. Type **Agent Debug Recorder** in the search box at the top of the Plugins page. It appears in the results, from the
+   repository you added. Click **Install**, then restart the IDE.
 
-New versions: IntelliJ offers them as updates (Settings > Plugins > Installed, and its update notification).
+New versions: IntelliJ offers them as updates. Under **Installed** on the Plugins page, Agent Debug Recorder shows an
+**Update** button and the versions (for example `0.5.13 → 0.5.14`); IntelliJ also shows an update notification.
 
 ### From a zip (when your network blocks GitHub downloads in the IDE)
 
@@ -184,13 +186,14 @@ Up Agent Recording (Claude Code)** once more in your projects.
 | The agent launches the program twice or gives up while IntelliJ builds | Install the debugging skill (Set Up, or Settings > Tools > Agent Debug Recorder) and raise the minutes to wait |
 | The agent stops before the program is ready ("not ready within …") | Raise "Wait for the program to be ready" (Settings > Tools > Agent Debug Recorder) and update the skill; a time limit written in your prompt takes its place |
 | "The live view needs the embedded browser (JCEF)" | This IntelliJ has no embedded browser; reports are still written to `debug-reports` |
-| Agent Debug Recorder missing from the Marketplace tab after adding the repository | Check the URL (Manage Plugin Repositories), close and reopen Settings; behind a proxy, install from the zip |
+| Agent Debug Recorder not found when you search the Plugins page after adding the repository | Check the URL (Manage Plugin Repositories), close and reopen Settings; behind a proxy, install from the zip |
 | No report after a conversation | Nothing was debugged in it; a conversation without debugging writes no report |
 
 ## Uninstall
 
 1. In each project you set up: **Tools > Agent Debug Recorder > Remove Agent Recording Setup (Claude Code)…**
-2. **Settings > Plugins > Installed > Agent Debug Recorder > Uninstall**, restart the IDE.
+2. **Settings > Plugins**, select **Agent Debug Recorder** under **Installed** > the arrow next to **Disable** >
+   **Uninstall**, restart the IDE.
 3. Optional: remove the repository URL under **Manage Plugin Repositories…**
 
 ## Feedback and issues
