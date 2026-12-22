@@ -11,7 +11,7 @@ Chromium), **manual** (by hand in the sandbox IDE, Windows 11). Test IDs are in 
 
 | ID | Feature | What it does | Tested by |
 |---|---|---|---|
-| A1 | Install from GitHub with updates | Add the repository's `updatePlugins.xml` once as a plugin repository; the plugin installs from the Marketplace tab and each release is offered as an update | manual (3 Dec) |
+| A1 | Install from GitHub with updates | Add the repository's `updatePlugins.xml` once as a plugin repository; the plugin is found by searching the Plugins page and each release is offered as an update | manual (3 Dec) |
 | A2 | Install from a zip | The release zip installs with Install Plugin from Disk | manual |
 | A3 | What's New | The CHANGELOG section of the version is shown in Settings > Plugins and in the update offer | manual (3 Dec) |
 | A4 | Compatibility | Installs in IntelliJ IDEA 2026.2 (build 262) and later, no upper limit | manual (2026.2.5, 2026.3) |
