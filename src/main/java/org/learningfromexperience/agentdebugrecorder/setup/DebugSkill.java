@@ -35,6 +35,10 @@ public final class DebugSkill {
     public static final int DEFAULT_FIX_ATTEMPTS = 3, MIN_FIX_ATTEMPTS = 1, MAX_FIX_ATTEMPTS = 5;
     public static final boolean DEFAULT_BUILD_FIRST = false;
     public static final boolean DEFAULT_INSTALL = true;
+    /** REC-237: the picture in the Conclusion, and what the skill asks of the answer for it. */
+    public static final boolean DEFAULT_PICTURE = true;
+    private static final Pattern WITH_PICTURE = Pattern.compile("(?s)\\{\\{#PICTURE}}\\n(.*?)\\{\\{/PICTURE}}\\n"),
+            WITHOUT_PICTURE = Pattern.compile("(?s)\\{\\{\\^PICTURE}}\\n(.*?)\\{\\{/PICTURE}}\\n");
     static final String MARKER_START = "<!-- Written by Agent Debug Recorder for IntelliJ (Set Up Agent Recording). Edits are kept; sha256=";
     /** Ours as written since v0.3-35, or as v0.3-32..34 wrote it ("(Set Up Claude Code)"), so an older skill is still ours. */
     private static final Pattern MARKER = Pattern.compile("\\n<!-- Written by Agent Debug Recorder for IntelliJ \\(Set Up (?:Agent Recording|Claude Code)\\)\\. Edits are kept; sha256=([0-9a-f]{64}) -->");
@@ -104,9 +108,14 @@ public final class DebugSkill {
         return render(minutes, readyMinutes, DEFAULT_FIX_ATTEMPTS, buildFirst, serverName);
     }
 
-    /** The skill for these settings, with its marker. */
+    /** The skill for these settings, with its marker; with the picture, as by default. */
     public static @NotNull String render(int minutes, int readyMinutes, int fixAttempts, boolean buildFirst, @NotNull String serverName) {
-        String body = TEMPLATE
+        return render(minutes, readyMinutes, fixAttempts, buildFirst, DEFAULT_PICTURE, serverName);
+    }
+
+    /** The skill for these settings, with its marker. Without the picture its text is the one from before REC-234. */
+    public static @NotNull String render(int minutes, int readyMinutes, int fixAttempts, boolean buildFirst, boolean picture, @NotNull String serverName) {
+        String body = WITH_PICTURE.matcher(WITHOUT_PICTURE.matcher(TEMPLATE).replaceAll(picture ? "" : "$1")).replaceAll(picture ? "$1" : "")
                 .replace("{{BUILD_FIRST}}", buildFirst
                         ? "- Build the project first with `mcp__{{SERVER}}__build_project` and wait for it to finish.\n" : "")
                 .replace("{{SERVER}}", serverName)

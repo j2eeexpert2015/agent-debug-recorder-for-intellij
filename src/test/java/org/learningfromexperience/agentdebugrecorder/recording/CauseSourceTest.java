@@ -69,4 +69,13 @@ class CauseSourceTest {
         assertEquals("{\"refs\":{\"A.java:91\":\"    save(order);\"}}", CauseSource.analysisJson(null, refs));
         assertNull(CauseSource.analysisJson(null, java.util.Map.of()));
     }
+
+    @Test
+    @DisplayName("U-115 (REC-237): the picture turned off goes with the answer's analysis; on, the analysis is unchanged")
+    void pictureOffGoesWithTheAnswer() {
+        assertEquals("{\"picture\":false}", CauseSource.withPicture(null, false));
+        assertEquals("{\"picture\":false,\"refs\":{}}", CauseSource.withPicture("{\"refs\":{}}", false));
+        assertEquals("{\"refs\":{}}", CauseSource.withPicture("{\"refs\":{}}", true));
+        assertNull(CauseSource.withPicture(null, true));
+    }
 }

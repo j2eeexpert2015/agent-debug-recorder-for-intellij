@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 /**
  * The code the report's Fix and verify section shows (REC-121, Ayan, 5 Dec 19:19 and 22:57), read from the project when
  * the agent answers: the lines around the first {@code File.java:line} named under "## Root cause" (else anywhere),
- * "Where it goes wrong", and the one line at every place the answer names, shown under the pause or heading that names
+ * "Where it starts", and the one line at every place the answer names, shown under the pause or heading that names
  * it in "How the agent knows". Only what the files say at that moment; a place whose file is not found exactly once in
  * the project (folders the agent wrote in front narrow it) is left out, and nothing is read while IntelliJ is indexing.
  * Carried to the report as {@code analysis.source} (the shape the report already shows for Eclipse) and
@@ -112,8 +112,8 @@ public final class CauseSource {
     }
 
     /**
-     * What the report shows of the code, or null: {@code source}, the lines around the root-cause place ("Where it goes
-     * wrong"), and {@code refs}, the one line at each place the answer names ("How the agent knows"), keyed
+     * What the report shows of the code, or null: {@code source}, the lines around the root-cause place ("Where it
+     * starts"), and {@code refs}, the one line at each place the answer names ("How the agent knows"), keyed
      * {@code File.java:line}. Read when the agent answers, on the recorder's thread, in a non-blocking read action (the
      * platform's choice for background threads); only IntelliJ's cancellation is thrown on.
      */
@@ -188,6 +188,15 @@ public final class CauseSource {
             o.append('}');
         }
         return o.append('}').toString();
+    }
+
+    /**
+     * REC-237: the picture in the Conclusion turned off in Settings goes with the answer as {@code picture: false}, so the
+     * live view and the saved report show it the same way. On, the analysis is left as it is.
+     */
+    static @Nullable String withPicture(@Nullable String analysis, boolean on) {
+        if (on) return analysis;
+        return analysis == null ? "{\"picture\":false}" : "{\"picture\":false," + analysis.substring(1);
     }
 
     private static String quote(String s) {

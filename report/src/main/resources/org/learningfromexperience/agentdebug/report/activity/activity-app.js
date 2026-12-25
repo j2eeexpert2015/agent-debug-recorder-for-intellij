@@ -945,25 +945,191 @@ function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,
   return '<div class="phd"'+(avOn?'':' onclick="cvFolded=true;draw(window.__T)" title="Click to fold"')+'>'+(avOn?'':'<span class="fold">&#9662;</span>')+'<b>Changes &amp; Validation</b><span class="secsub">what the '+A+' changed and how the change was checked, from the recording</span></div><div class="cvbody">'
     +cvResBox(v,st)+'<h3 class="cvh">1 &#183; How the change was validated</h3>'+list+'<h3 class="cvh">2 &#183; What changed</h3>'+files
     +'<h3 class="cvh">3 &#183; The reported problem, before and after</h3>'+ba+'<h3 class="cvh">4 &#183; Every check after the change</h3>'+every+'</div>';}
+// ---------- REC-234 (0.5.15; Ayan, 25 Dec 21:52-22:16, design claude/conclusion-picture-design.md): a picture of what
+// happened, in the Conclusion under the opening lines. The agent draws nothing: the picture is made from the text its
+// "Root cause" holds anyway. Two shapes only: COMPARE (a table Case | Before it | Deciding value | Result: the same code,
+// different results) and PATH (the numbered list, one box per step). Anything else, or a table or list that cannot be
+// read safely: no picture, the text as before. A box says OBSERVED only for what the recording holds, and says what was
+// recorded (a value read in the debugger, a test result, a code change); the rest is the agent's own words.
+var PV_STEP={id:null,n:0};
+function pvPlain(x){return String(x||'').replace(/[`*]/g,'').trim();}
+function pvCells(l){return l.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(function(c){return c.trim();});}
+var PV_NAME=/^[A-Za-z_$][\w$]*(\([^()]*\))?(\.[A-Za-z_$][\w$]*(\([^()]*\))?)*$/,
+  PV_GOOD=/^(passes|passed|pass|correct|right|ok|works)\b[\s:,;.\u2013\u2014-]*/i,PV_BAD=/^(fails|failed|fail|wrong|incorrect|error|broken)\b[\s:,;.\u2013\u2014-]*/i;
+// One cell: `Name` = `value`, and the words around them. A cell without a name is its words alone.
+function pvCell(c){var o={ok:null,name:'',value:null,text:''},t=String(c||'').replace(/^\*\*(.*?)\*\*/,'$1').trim();
+  if(!t||/^[-\u2013\u2014]+$/.test(t)){o.none=true;return o;}
+  if(PV_GOOD.test(t)){o.ok=true;t=t.replace(PV_GOOD,'');}else if(PV_BAD.test(t)){o.ok=false;t=t.replace(PV_BAD,'');}
+  var m=t.match(/^`([^`]+)`\s*/);
+  if(m&&PV_NAME.test(m[1])&&/[A-Za-z]{2}/.test(m[1])){o.name=m[1];t=t.slice(m[0].length);
+    var v=t.match(/^(?:=|is|was|returns?|gives?|got)\s*`([^`]*)`\s*/i);if(v){o.value=v[1];t=t.slice(v[0].length);}}
+  else if((m=t.match(/^`([^`]+)`\s*(?=$|[,;.])/))&&o.ok!==null){o.value=m[1];t=t.slice(m[0].length);}
+  o.word=/^(pass|fail)/i.exec(String(c).replace(/\*/g,'').trim())?(o.ok?'passes':'fails'):o.ok?'correct':'wrong';
+  o.text=t.replace(/^[\s,;:.\u2013\u2014]+/,'').trim();return o;}
+// The table, or null when it is not one the picture can show: the four columns (or three without "Before it"), 2 to 4
+// rows of that many cells, every result starting with a word that says right or wrong.
+function pvCompare(lines){var R=lines.map(pvCells),h=R[0].map(function(c){return pvPlain(c).toLowerCase();}),n=h.length;
+  if(n<3||n>4||!/^(case|situation|run|when)\b/.test(h[0])||!/\bvalue\b/.test(h[n-2])||!/^(result|outcome)\b/.test(h[n-1]))return null;
+  if(R.length<3||!R[1].every(function(c){return /^:?-+:?$/.test(c);}))return null;
+  var B=R.slice(2);if(B.length<2||B.length>4||B.some(function(r){return r.length!==n||!pvPlain(r[0]);}))return null;
+  var rows=B.map(function(r){return {name:pvPlain(r[0]).replace(/^\d+[.)]\s*/,''),before:n===4?pvCell(r[1]):null,value:pvCell(r[n-2]),result:pvCell(r[n-1])};});
+  if(rows.some(function(r){return r.result.ok===null||(r.value.none&&!r.value.text);}))return null;
+  return {kind:'compare',cols:n,head:R[0].map(pvPlain),rows:rows};}
+// The numbered list, or null: 2 to 6 short steps, most of them naming their File.java:line.
+function pvPath(items){if(items.length<2||items.length>6)return null;
+  var S=items.map(function(t){var m=new RegExp(FV_REF.source).exec(t),s={ref:m?[m[2],m[3]]:null,text:t};
+    if(m){var r=(m[2]+':'+m[3]).replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&');
+      s.text=t.replace(new RegExp('\\s*\\((?:at |in )?`?'+r+'`?\\)'),'').replace(new RegExp('^(?:At |In )?`?'+r+'`?\\s*[:,\\u2013\\u2014-]*\\s*'),'');}
+    return s;});
+  if(S.some(function(s){return s.text.length>320||!s.text.trim();})||S.filter(function(s){return s.ref;}).length*2<S.length)return null;
+  return {kind:'path',steps:S};}
+// The "Root cause" text in three parts: the words before the table or list, the picture, the words after it.
+function pvSplit(cause){var L=String(cause||'').split('\n'),i,j,p=null,a=0,b=0,fence=false;
+  for(i=0;i<L.length&&!p;i++){if(/^\s*(```|~~~)/.test(L[i])){fence=!fence;continue;}if(fence)continue;
+    if(/^\s*\|.*\|\s*$/.test(L[i])){j=i;while(j<L.length&&/^\s*\|.*\|\s*$/.test(L[j]))j++;p=pvCompare(L.slice(i,j));a=i;b=j;i=j-1;}
+    else if(/^\s{0,3}\d+[.)]\s/.test(L[i])){var it=[];j=i;
+      while(j<L.length&&(/^\s{0,3}\d+[.)]\s/.test(L[j])||(/^\s{2,}\S/.test(L[j])&&!/^\s*([-*+]\s|```|~~~)/.test(L[j])))){
+        if(/^\s{0,3}\d+[.)]\s/.test(L[j]))it.push(L[j].replace(/^\s*\d+[.)]\s+/,'').trim());else it[it.length-1]+=' '+L[j].trim();j++;}
+      p=pvPath(it);a=i;b=j;i=j-1;}}
+  if(!p)return null;
+  var lab=function(t,w){return t.replace(new RegExp('^\\s*(\\*\\*|__)?\\s*('+w+')\\s*:?\\s*(\\*\\*|__)?\\s*:?[ \\t]*$','im'),'').replace(new RegExp('^\\s*(\\*\\*|__)('+w+')\\s*:?\\s*(\\*\\*|__)\\s*:?\\s*','im'),'').trim();};
+  // the label may carry a remark ("**What happened** (the debugger run):"): the line only introduced the table or list
+  var bl=L.slice(0,a);for(i=bl.length-1;i>=0&&!bl[i].trim();i--);if(i>=0&&/^\s*(\*\*|__|#+\s*)\s*what happened\b/i.test(bl[i]))bl.splice(i,1);
+  p.before=lab(lab(bl.join('\n'),'what happened'),'in short');p.after=L.slice(b).join('\n').trim();return p;}
+
+// ---- what the recording holds for a box
+function pvNorm(e){return String(e||'').replace(/\s+/g,'').replace(/\.(toString|toPlainString|name)\(\)$/,'').replace(/\(\)/g,'').replace(/^this\./,'');}
+function pvVal(v){return String(v==null?'':v).trim().replace(/^"([\s\S]*)"$/,'$1').replace(/\s+/g,'');}
+// two names for the same thing: equal, or one is the other's end (ACTIVE and PromotionRegistry.ACTIVE)
+function pvSame(a,b){a=pvNorm(a);b=pvNorm(b);return !!a&&!!b&&(a===b||a.slice(-b.length-1)==='.'+b||b.slice(-a.length-1)==='.'+a);}
+function pvFrames(s){var l=(s.reader||[]).filter(function(x){return /^Frames: /.test(x);})[0];
+  return l?l.slice(8).split(' < ').map(function(f){var m=f.trim().match(/([\w$]+)\.([\w$<>]+):(\d+)$/);return m?{c:m[1],m:m[2],line:+m[3]}:null;}).filter(Boolean):s.cls?[{c:String(s.cls).split('.').pop(),m:s.method,line:s.line}]:[];}
+function pvOwner(n){var m=String(n||'').replace(/\([^()]*\)/g,'').split('.');return m.length>1?{c:m[m.length-2],m:m[m.length-1]}:{c:m[0],m:''};}
+// before the change to the code, or after it: the same first and last change as the Changes & Validation tab
+var PV_FIXED=/\b(after|with)\b.*\b(fix|change)/i;
+function pvPhase(row,st){var fixed=PV_FIXED.test(row.name),v=cvState(st),any=!!v&&v.CE.length>0;
+  return function(n){return fixed?any&&n>v.last:!any||n<v.first;};}
+function pvReads(st){var P=null,R=[];st.seen.forEach(function(s){if(!st.done(s))return;if(s.kind==='STOP'&&s.cls)P=s;
+    if(s.tool!=='xdebug_evaluate_expression'||s.status!=='OK'||!P)return;
+    var e=edArg(s,'expression'),l=(s.reader||[]).filter(function(x){return /^Result:/.test(x);})[0];if(!e||!l)return;
+    var v=l.replace(/^Result:\s*/,''),k=v.indexOf(' = ');k=v.indexOf(e+' = ')===0?e.length:k;if(k<0)return;
+    R.push({n:s.n,e:e,v:v.slice(k+3),p:P});});return R;}
+function pvTag(kind,what){return '<span class="tag '+(kind==='o'?'obs':'agent')+'">'+(kind==='o'?'OBSERVED':'AGENT')+'</span>'+(what?' <span class="pvsrc">'+what+'</span>':'');}
+// A value: read at a pause in the same phase (before the change, or after it). Read inside the result's own method: its
+// steps. Read only elsewhere: says where. Not in the recording: the agent's words.
+function pvValueTag(c,row,st){if(c.value==null||!c.name)return null;var ph=pvPhase(row,st),o=pvOwner(row.result.name),
+    H=pvReads(st).filter(function(r){return ph(r.n)&&pvSame(r.e,c.name)&&pvVal(r.v)===pvVal(c.value);});if(!H.length)return null;
+  var I=o.m?H.filter(function(r){return pvFrames(r.p).some(function(f){return f.c===o.c&&f.m===o.m;});}):[],
+    out=I.length?I:H,far='';
+  if(!I.length&&o.m){var f=pvFrames(out[0].p),g=f.filter(function(x){return !/^(JUnit|Idea|TestsRepeater|Repeater|IdeaTestRunner)/.test(x.c)&&x.c!==String(pvOwner(c.name).c);})[0]||f[0];if(g)far=', in '+esc(g.c+'.'+g.m+'()');}
+  return pvTag('o','read in the debugger'+far+' '+fvSteps(out.map(function(r){return r.n;})));}
+function pvTestTag(c,row,st){var o=pvOwner(c.name);if(!o.m||c.ok===null)return null;var ph=pvPhase(row,st),v=cvState(st);if(!v)return null;
+  var hit=v.checks.filter(function(k){return k.k==='test'&&!k.ctrl&&ph(k.s.n)&&((c.ok?k.pn:k.fn)||[]).some(function(n){return n.replace(/\(\)$/,'').split('.').slice(-2).join('.')===o.c+'.'+o.m;});});
+  return hit.length?pvTag('o','test '+(c.ok?'passed':'failed')+' '+fvSteps(hit.map(function(k){return k.s.n;}))):null;}
+function pvChangeTag(c,row,E){if(!PV_FIXED.test(row.name))return null;
+  var o=pvOwner(c.name),h=E.filter(function(e){var f=String(e.file).replace(/\.(java|kt)$/,'');return f===o.c||f===o.m;});
+  return h.length?pvTag('o','code change recorded '+fvSteps(h.map(function(e){return e.n;}))):null;}
+
+// ---- names that open the code: only classes the recording knows (a pause, a file the agent read, changed or named)
+function pvKnown(st){var K={},add=function(c){return K[c]||(K[c]={n:0,m:{}});};
+  st.seen.forEach(function(s){if(!st.done(s))return;
+    if(s.kind==='STOP'&&s.cls)pvFrames(s).forEach(function(f){if(/^(JUnit|Idea|Repeater|TestsRepeater)/.test(f.c))return;var k=add(f.c);if(!k.n)k.n=s.n;if(!k.m[f.m])k.m[f.m]=s.n;});
+    var p=/^(Read|Edit|MultiEdit|Write)$/.test(s.tool||'')&&edArg(s,'file_path'),m=p&&String(p).match(/([\w$]+)\.(java|kt)$/);if(m)add(m[1]).f=m[1]+'.'+m[2];});
+  Object.keys(an().refs||{}).forEach(function(r){var m=r.match(/^([\w$]+)\.(java|kt):/);if(m)add(m[1]).f=m[1]+'.'+m[2];});
+  Object.keys(K).forEach(function(c){Object.keys(K[c].m).forEach(function(m){(K['.'+m]=K['.'+m]||{one:{}}).one[c]=1;});});return K;}
+function pvLink(label,name,K){var o=pvOwner(name),k=K[o.c],m=o.m;
+  if(!k||o.c.charAt(0)==='.'){k=null;var one=!o.m&&K['.'+o.c]?Object.keys(K['.'+o.c].one):[];if(one.length===1){m=o.c;o={c:one[0],m:m};k=K[o.c];}}   // a method alone: only when one class has it
+  if(!k)return label;
+  if(M&&M.live)return '<a href="#" class="pvl" title="Open '+esc(o.c+(m?'.'+m:''))+' in IntelliJ IDEA" onclick="return adCall(\'openSource\',\''+esc(k.f||o.c+'.java')+'\',\''+(m?'member:'+esc(m):'1')+'\')">'+label+'</a>';
+  var n=m?k.m[m]:k.n;return n?'<a href="#" class="pvl" title="Go to step '+n+' in the Timeline: the program paused here" onclick="return fvGo('+n+')">'+label+'</a>':label;}
+function fvNames(html,K){for(var k in K)return html.replace(/<code>([^<]*)<\/code>/g,function(all,t){return PV_NAME.test(t)?pvLink(all,t,K):all;});return html;}
+
+// ---- the picture
+function pvBox(c,o){var w=pvOwner(c.name),cls=c.name?(w.m?w.c:w.c):'',me=c.name&&w.m?w.m+(/\)$/.test(c.name)||o.method?'()':''):'';
+  return '<div class="pvb'+(o.k?' '+o.k:'')+(o.dash?' dash':'')+(o.off?' pvoff':'')+'"'+(o.at||'')+'>'+(o.here?'<span class="pvhere">Starts here</span>':'')
+    +(cls?'<span class="pvc">'+pvLink(esc(cls),c.name.indexOf('.')<0?cls:w.c+(o.member===false?'':'.'+w.m),o.K)+'</span>':'')+(me?'<span class="pvm">'+esc(me)+'</span>':'')
+    +(c.value!=null?'<span class="pvv">'+(esc(c.value)||'&#8220;&#8221;')+'</span>':'')
+    +(c.none?'<span class="pvt">Nothing</span>':c.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(c.text),o.K))+'</span>':'')
+    +(o.tag?'<span class="pvf">'+o.tag+'</span>':'')+'</div>';}
+function pvArrow(k,at,off){return '<div class="pva '+k+(off?' pvoff':'')+'"'+at+' aria-hidden="true"><svg viewBox="0 0 46 20"><path d="M4 10H35" stroke="currentColor" stroke-width="2.5" fill="none"/><path d="M33 4l9 6-9 6z" fill="currentColor"/></svg></div>';}
+function pvDraw(p,st,where,K){var id=(M&&M.id)||'',mx=p.kind==='compare'?p.rows.length:p.steps.length;
+  if(PV_STEP.id!==id)PV_STEP={id:id,n:0};var cur=PV_STEP.n>=mx?0:PV_STEP.n,off=function(i){return cur>0&&i+1>cur;},E=edEntries(st.seen),AG=pvTag('a'),h='';
+  if(p.kind==='compare'){var c4=p.cols===4,firstBad=p.rows.findIndex(function(r){return r.result.ok===false;});
+    h='<div class="pvg'+(c4?'':' c3')+'"><div class="pvband" style="grid-row:1/span '+(mx+1)+'" aria-hidden="true"></div>'
+      +(c4?'<div class="pvh" style="grid-row:1;grid-column:2">'+esc(p.head[1])+'</div>':'')
+      +'<div class="pvh" style="grid-row:1;grid-column:'+(c4?4:2)+'">'+esc(p.head[p.cols-2])+'</div><div class="pvh" style="grid-row:1;grid-column:'+(c4?6:4)+'">'+esc(p.head[p.cols-1])+'</div>';
+    p.rows.forEach(function(r,i){var bad=!r.result.ok,k=bad?'bad':'good',at=function(col){return ' style="grid-row:'+(i+2)+';grid-column:'+col+'"';},x=off(i),
+        vt=pvValueTag(r.value,r,st),rt=pvValueTag(r.result,r,st)||pvTestTag(r.result,r,st),bt=r.before&&r.before.name?pvChangeTag(r.before,r,E):null;
+      h+='<div class="pvn'+(x?' pvoff':'')+'"'+at(1)+'><b>'+(i+1)+'. '+esc(r.name)+'</b><span class="pvr '+k+'">'+(bad?'&#10005; ':'&#10003; ')+r.result.word+'</span></div>';
+      if(c4)h+=pvBox(r.before,{k:r.before.name?(bad?'bad':bt?'good':''):'',at:at(2),K:K,off:x,here:bad&&i===firstBad&&!!r.before.name,tag:r.before.none?'':bt||AG,method:!!pvOwner(r.before.name).m})+pvArrow(k,at(3),x);
+      h+=pvBox(r.value,{k:bad?'bad':'',at:at(c4?4:2),K:K,off:x,dash:!vt,tag:vt||AG})+pvArrow(k,at(c4?5:3),x)
+        +pvBox(r.result,{k:k,at:at(c4?6:4),K:K,off:x,tag:rt||AG,method:true});});
+    h+='</div>';}
+  else{var hi=p.steps.findIndex(function(s){return s.ref&&s.ref[0].split('/').pop()+':'+s.ref[1]===where;}),last=0,
+      wide=Math.floor((1150/mx-54)/7.4),long=mx>5||p.steps.some(function(s){return s.text.length>130||(s.text.match(/`[^`]+`/g)||[]).some(function(c){return c.split(/\s/).some(function(w){return w.length>wide;});});});
+    h='<div class="pvp'+(long?' col':'')+'" style="--n:'+mx+'">'+p.steps.map(function(s,i){var f=s.ref?s.ref[0].split('/').pop():'',c=f.replace(/\.(java|kt)$/,''),
+        seen=s.ref?st.seen.filter(function(x){return x.kind==='STOP'&&x.cls&&st.done(x)&&pvFrames(x).some(function(q){return q.c===c&&q.line===+s.ref[1];})&&(!E.length||x.n<E[0].n)&&x.n>=last;}).map(function(x){return x.n;}):[];
+      // the steps are in the order they ran, so a pause before the previous step's is another visit; a place the program did
+      // not reach is never "paused here"
+      if(/\b(never|not|n't|without)\b[^.]{0,30}\b(reach|run|call|hit|enter|execut)/i.test(s.text))seen=[];if(seen.length)last=seen[0];
+      return '<div class="pvb'+(i===hi||i===mx-1?' bad':'')+(off(i)?' pvoff':'')+'">'+(i===hi?'<span class="pvhere">Starts here</span>':'')
+        +'<span class="pvc"><span class="pvno">'+(i+1)+'</span>'+(c?pvLink(esc(c),c,K)+'<span class="pvm"> :'+esc(s.ref[1])+'</span>':'')+'</span><span class="pvt">'+fvLinks(fvNames(mdInline(s.text),K))+'</span>'
+        +'<span class="pvf">'+(seen.length?pvTag('o','paused here '+fvSteps(seen)):AG)+'</span></div>';}).join('')+'</div>';}
+  return '<div class="fvp pv" id="pv"><h3>What happened<span class="pvbtn"><button class="xbtn" onclick="return pvNext('+mx+')">'+(cur?'Next ('+cur+' of '+mx+')':'Step by step')+'</button></span></h3>'+h
+    +'<p class="pvleg">Drawn from the answer of the '+esc(agT())+'. OBSERVED: found in the recording. AGENT: its own words'+(p.kind==='compare'?'; a dashed value was not read in the debugger':'')+'.</p></div>';}
+function pvNext(mx){var id=(M&&M.id)||'';if(PV_STEP.id!==id)PV_STEP={id:id,n:0};PV_STEP.n=PV_STEP.n+1>=mx?0:PV_STEP.n+1;draw(window.__T);return false;}
+
+// ---- REC-235: the code as it was before the agent changed it. The lines at a place the agent names are read when it
+// answers, so after a fix they are the changed file's, while the agent usually means the line it debugged: the fix
+// itself was shown as "where it goes wrong". The recorded edit holds the file before the change. Which of the two is
+// meant: the older, unless none of the words the agent wrote with the place are on that line and some are on the new one.
+function pvOld(st,file){var e=edEntries(st.seen).filter(function(x){return x.file===file;});if(!e.length)return null;
+  var o=/^(Edit|MultiEdit|Write)$/.test(e[0].tool)?edArg(D.steps[e[0].n-1],'originalFile'):null;
+  return {lines:o==null||o==='null'||CV_CUT.test(o)?null:o.split('\n')};}
+function pvPrefersNew(text,file,line,oldL,newL){if(newL==null)return false;if(oldL==null)return true;if(oldL.trim()===newL.trim())return false;
+  var w={},hit=function(l){return Object.keys(w).filter(function(x){return new RegExp('\\b'+x.replace(/\$/g,'\\$')+'\\b').test(l);}).length;};
+  String(text||'').split('\n').forEach(function(l){if(l.indexOf(file+':'+line)<0)return;l.replace(/`([^`]+)`/g,function(_,c){if(c.indexOf(file)<0)(c.match(/[A-Za-z_$][\w$]{2,}/g)||[]).forEach(function(x){w[x]=1;});return _;});});
+  return !hit(oldL)&&hit(newL)>0;}
+function pvSource(src,ref,t,st){var file=src?String(src.path||'').split('/').pop():ref?ref[0].split('/').pop():'',line=src?+src.highlightFrom:ref?+ref[1]:0,o=file&&line?pvOld(st,file):null;
+  if(!o)return src;if(!o.lines)return src?Object.assign({},src,{moved:true}):src;
+  var now=src&&src.lines?src.lines[line-(src.from||1)]:null,was=o.lines[line-1];if(pvPrefersNew(t,file,line,was,now))return Object.assign({},src,{changed:true});
+  if(was==null)return src;var a=Math.max(1,line-5),b=Math.min(o.lines.length,line+5);
+  return {path:src?src.path:file,from:a,lines:o.lines.slice(a-1,b),highlightFrom:line,highlightTo:line,old:true};}
+function pvRefs(refs,t,st){if(!refs)return refs;var r={};Object.keys(refs).forEach(function(k){var m=k.match(/^(.+):(\d+)$/),o=m?pvOld(st,m[1]):null,was=o&&o.lines?o.lines[m[2]-1]:null;
+    r[k]=!o?refs[k]:was!=null&&!pvPrefersNew(t,m[1],m[2],was,refs[k])?was:o.lines?refs[k]:null;});return r;}
+// REC-237 (Ayan, 25 Dec 22:31: no performance problem, a switch to turn it off, nothing else affected): the one door from
+// the Conclusion to the code above. Worked out once for each change of the recording or click on Step by step, not on
+// every redraw; only once there is an answer, so nothing is done while the agent debugs. Turned off (Settings, sent as
+// analysis.picture=false with the answer), or if anything here fails: no picture, no name links, the text as before.
+var PV_MEMO={};
+function pvParts(a,p,t,ref,st){var m=PV_MEMO,k=[st.seen.length,st.seen.filter(function(s){return st.done(s);}).length,!!st.fin,!!(M&&M.live),PV_STEP.id,PV_STEP.n].join('|');
+  if(m.d===D&&m.t===t&&m.k===k)return m.r;
+  var r={src:a.source,refs:a.refs||null,K:{},pic:null,html:''};
+  try{var s=pvSource(a.source,ref,p.cause,st),f=pvRefs(a.refs||null,t,st);r.src=s;r.refs=f;}catch(x){}
+  r.where=r.src&&r.src.lines&&r.src.lines.length?String(r.src.path||'').split('/').pop()+':'+r.src.highlightFrom:(ref?ref[0].split('/').pop()+':'+ref[1]:'');
+  if(a.picture!==false&&String(p.cause).length<=20000)try{var K=pvKnown(st),pic=pvSplit(p.cause),h=pic?pvDraw(pic,st,r.where,K):'';r.K=K;r.pic=pic;r.html=h;}catch(x){}
+  PV_MEMO={d:D,t:t,k:k,r:r};return r;}
 function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
+    ref=(function(){var x=new RegExp(FV_REF.source).exec(p.cause)||new RegExp(FV_REF.source).exec(t);return x?[x[2],x[3]]:null;})(),V=pvParts(a,p,t,ref,st),K=V.K,
     miss='<div class="fvmiss">The '+A+' didn&#39;t give one.</div>',has=function(x){return x!=null&&x.trim()!=='';},
     AG='<span class="tag agent">AGENT</span>',OB='<span class="tag obs">OBSERVED</span>',
     blk=function(title,tag,body){return '<div class="fvp"><h3>'+title+(tag?' '+tag:'')+'</h3>'+body+'</div>';},
     sub=function(title,tag,body){return '<div class="fvsub"><h4>'+title+' '+tag+'</h4>'+body+'</div>';},
     q=function(n,key,question,body){return '<section class="fvq"><div class="fvqh"><span class="fvn">'+n+'</span><span class="fvk">'+key+'</span><h2>'+question+'</h2></div>'+body+'</section>';},
-    mdx=function(x){return fvLinks('<div class="md">'+md(x)+'</div>');},
-    ref=(function(){var x=new RegExp(FV_REF.source).exec(p.cause)||new RegExp(FV_REF.source).exec(t);return x?[x[2],x[3]]:null;})();
+    mdx=function(x){return fvLinks(fvNames('<div class="md">'+md(x)+'</div>',K));};
   // 1 · Understand
-  var src=a.source,code;
-  var where=src&&src.lines&&src.lines.length?String(src.path||'').split('/').pop()+':'+src.highlightFrom:(ref?ref[0].split('/').pop()+':'+ref[1]:'');
-  if(src&&src.lines&&src.lines.length)code='<div class="sub">'+esc(String(src.path||''))+' &#183; as it was when the '+A+' answered; it may differ from the code that ran at the pause</div><div class="src">'
+  var src=V.src,where=V.where,code;
+  if(src&&src.lines&&src.lines.length)code='<div class="sub">'+esc(String(src.path||''))+' &#183; '+(src.old?'before the '+A+' changed it':src.changed?'after the change by the '+A:'as it was when the '+A+' answered; it may differ from the code that ran at the pause'+(src.moved?'. The '+A+' changed this file, so the line may have moved':''))+'</div><div class="src">'
     +src.lines.map(function(l,j){var n=(src.from||1)+j;return '<div class="'+(n>=src.highlightFrom&&n<=src.highlightTo?'hl':'')+'"><span class="ln">'+n+'</span>'+esc(String(l).replace(/\t/g,'    '))+'</div>';}).join('')+'</div>';
   else code=ref?'<div class="fvmiss">Not captured'+(M&&M.live?'; '+fvLinks(esc(ref[0]+':'+ref[1]))+' opens the file as it is now':' ('+esc(ref[0]+':'+ref[1])+' was not found exactly once in the project)')+'.</div>':'<div class="fvmiss">The '+A+' named no File.java:line.</div>';
-  var refs=a.refs||null,
-      u=(has(p.lead)?'<div class="fvlead">'+mdx(p.lead)+'</div>':'')
-       +blk('Root cause',AG,has(p.cause)?mdx(p.cause):miss)
-       +blk('Where it goes wrong'+(where?': <span class="fvw">'+fvLinks(esc(where))+'</span>':''),OB,code)
-       +blk('How the '+A+' knows',AG,has(p.evidence)?fvLinks('<div class="md">'+md(fvWithLines(p.evidence,refs))+'</div>'):miss);
+  // REC-234: with a picture, the opening lines, the picture, then the rest of the agent's words folded (nothing left out)
+  var refs=V.refs,pic=V.pic,open=pic&&(pic.before||p.lead),
+      u=(pic?(has(open)?'<div class="fvlead pvshort"><b class="pvk">In short</b>'+mdx(open)+'</div>':'')+V.html
+            +(pic.kind==='path'&&has(pic.after)?blk('What proves it',AG,mdx(pic.after)):'')
+            +'<details class="more pvall" data-k="pvall"><summary>The root cause as the '+A+' wrote it</summary><div class="fvp">'+(has(p.lead)?mdx(p.lead):'')+mdx(p.cause)+'</div></details>'
+          :(has(p.lead)?'<div class="fvlead">'+mdx(p.lead)+'</div>':'')+blk('Root cause',AG,has(p.cause)?mdx(p.cause):miss))
+       +blk('Where it starts'+(where?': <span class="fvw">'+fvLinks(esc(where))+'</span>':''),OB,code)
+       +blk('How the '+A+' knows',AG,has(p.evidence)?fvLinks(fvNames('<div class="md">'+md(fvWithLines(p.evidence,refs))+'</div>',K)):miss);
   // 2 · Fix
   var f=blk('Suggested fix',AG,'<div class="fvlbl">AGENT &#183; not verified by this report</div>'+(has(p.fix)?fvLinks('<div class="md">'+fvFixApplied(p.fix,st)+'</div>'):miss))+edBlock(st);
   // 3 · Verify

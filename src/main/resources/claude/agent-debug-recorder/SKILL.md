@@ -191,10 +191,30 @@ Use these five headings, in this order. If a section does not apply or you canno
 it.
 
 - `## Root cause`: in this order:
+{{#PICTURE}}
+  1. **In short**: two to four short sentences, each on its own line, for a developer who has never seen this code: what
+     the class that holds the wrong value is for, what goes wrong and where (`File.java:line`, with its project-relative
+     path if you can), and what the user or the test sees.
+  2. **What happened**: the failing request, test or run as a numbered list of at most six short steps, in the order it
+     ran, each with its `File.java:line` and the values you read there.
+     If the same code gives a right result in one case and a wrong one in another (a test alone or in the full run, one
+     customer or another), write this table instead of the list: one row per case, two to four rows, after a fix a last
+     row "... after the fix":
+
+     | Case | Before it | Deciding value | Result |
+     |---|---|---|---|
+     | Germany only | - | `TaxCache.rate` = `0.19` | correct: `InvoiceService.total` = `119.00` |
+     | France after Germany | `TaxCache.load` keeps the rate of Germany | `TaxCache.rate` = `0.19` | wrong: `InvoiceService.total` = `119.00`, expected `120.00` |
+
+     Start every result with `correct`, `wrong`, `passes` or `fails`. Give a deciding value only if you read it while that
+     case ran, best inside the method that gives the result; otherwise say in a few words what follows from the code.
+{{/PICTURE}}
+{{^PICTURE}}
   1. One or two sentences that a developer who does not know the framework's internals can follow: what goes wrong,
      where (`File.java:line`, with its project-relative path if you can) and why.
   2. **What happened**: the failing request, test or run as a short numbered list, in the order it ran, each step
      with its `File.java:line` and the values you read there.
+{{/PICTURE}}
   3. **Deciding value**: the value you read at a pause or from a logpoint that proves the cause, not only what the
      code or the call stack suggests. If you could not read one, say so.
 

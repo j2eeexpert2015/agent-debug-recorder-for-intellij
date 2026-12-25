@@ -976,7 +976,8 @@ public final class RecorderService implements Disposable {
         step(StepKind.OTHER, "When the " + Steps.AGENT + (interim ? " paused for its background task: " : " answered: ")
                 + programStatus() + (leftRunning.isEmpty() ? "" : " \u00b7 " + Steps.leftRunningWords(leftRunning.size())),
                 StepStatus.INFO, details, at, at);
-        answerAnalysis = CauseSource.analysis(project, agentConclusion);
+        answerAnalysis = CauseSource.withPicture(CauseSource.analysis(project, agentConclusion),
+                ClaudeSetupState.getInstance(project).conclusionPicture());
         writeReport(ReportEvent.Outcome.FINISHED, agentConclusion, at);
     }
 

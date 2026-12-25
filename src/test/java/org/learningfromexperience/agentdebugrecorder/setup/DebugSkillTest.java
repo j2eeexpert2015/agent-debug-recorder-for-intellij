@@ -453,4 +453,31 @@ class DebugSkillTest {
         for (int at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) n++;
         return n;
     }
+
+    @Test
+    @DisplayName("U-113 (REC-234): the skill asks for a plain opening, and for a table with the picture's four columns when the result depends on the case; no value that was not read")
+    void answerForThePicture() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int section = skill.indexOf("## Your final answer"), opening = skill.indexOf("**In short**", section),
+                happened = skill.indexOf("**What happened**", section), value = skill.indexOf("**Deciding value**", section);
+        assertTrue(section > 0 && section < opening && opening < happened && happened < value, "in the order the report shows them");
+        assertTrue(skill.contains("| Case | Before it | Deciding value | Result |"), "the columns the page draws");
+        assertTrue(skill.contains("Start every result with `correct`, `wrong`, `passes` or `fails`."));
+        assertTrue(skill.contains("Give a deciding value only if you read it while that"));
+    }
+
+    @Test
+    @DisplayName("U-114 (REC-237): with the picture turned off the skill asks for the answer as before REC-234; no marker is left in either text; on by default")
+    void pictureOff() {
+        String on = DebugSkill.render(5, 5, 3, false, true, "idea"), off = DebugSkill.render(5, 5, 3, false, false, "idea");
+        assertEquals(on, DebugSkill.render(5, 5, 3, false, "idea"), "on by default");
+        assertTrue(on.contains("**In short**") && on.contains("| Case | Before it |"));
+        assertFalse(off.contains("**In short**") || off.contains("| Case | Before it |"));
+        assertTrue(off.contains("  1. One or two sentences that a developer who does not know the framework's internals can follow"));
+        assertTrue(off.contains("**What happened**") && off.contains("**Deciding value**"));
+        for (String skill : java.util.List.of(on, off)) {
+            assertFalse(skill.contains("PICTURE}}"), "no marker left");
+            assertEquals(DebugSkill.Found.OURS, DebugSkill.found(skill), "still ours, so a changed setting can update it");
+        }
+    }
 }
