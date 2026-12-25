@@ -187,39 +187,55 @@ into or next to the project.
 Finish the investigation first. This section only says how to write your final answer; it does not change how you
 debug.
 
+{{#PICTURE}}
+Use these six headings, in this order. If a section does not apply or you cannot complete it reliably, say why under
+{{/PICTURE}}
+{{^PICTURE}}
 Use these five headings, in this order. If a section does not apply or you cannot complete it reliably, say why under
+{{/PICTURE}}
 it.
 
 - `## Root cause`: in this order:
 {{#PICTURE}}
-  1. **In short**: two to four short sentences, each on its own line, for a developer who has never seen this code: what
-     the class that holds the wrong value is for, what goes wrong and where (`File.java:line`, with its project-relative
-     path if you can), and what the user or the test sees.
-  2. **What happened**: the failing request, test or run as a numbered list of at most six short steps, in the order it
-     ran, each with its `File.java:line` and the values you read there.
-     If the same code gives a right result in one case and a wrong one in another (a test alone or in the full run, one
-     customer or another), write this table instead of the list: one row per case, two to four rows, after a fix a last
-     row "... after the fix":
-
-     | Case | Before it | Deciding value | Result |
-     |---|---|---|---|
-     | Germany only | - | `TaxCache.rate` = `0.19` | correct: `InvoiceService.total` = `119.00` |
-     | France after Germany | `TaxCache.load` keeps the rate of Germany | `TaxCache.rate` = `0.19` | wrong: `InvoiceService.total` = `119.00`, expected `120.00` |
-
-     Start every result with `correct`, `wrong`, `passes` or `fails`. Give a deciding value only if you read it while that
-     case ran, best inside the method that gives the result; otherwise say in a few words what follows from the code.
+  1. **In short**: two to four short sentences, for a developer who has never seen this code: what the class that holds
+     the wrong value is for, what goes wrong and where it starts (`File.java:line`, with its project-relative path if you
+     can), and what the user or the test sees.
+  2. **Deciding value**: the value you read at a pause or from a logpoint that proves the cause, not only what the
 {{/PICTURE}}
 {{^PICTURE}}
   1. One or two sentences that a developer who does not know the framework's internals can follow: what goes wrong,
      where (`File.java:line`, with its project-relative path if you can) and why.
   2. **What happened**: the failing request, test or run as a short numbered list, in the order it ran, each step
      with its `File.java:line` and the values you read there.
-{{/PICTURE}}
   3. **Deciding value**: the value you read at a pause or from a logpoint that proves the cause, not only what the
+{{/PICTURE}}
      code or the call stack suggests. If you could not read one, say so.
 
   Keep what you observed at runtime apart from what you infer. Say if any uncertainty remains; if you are not sure of
   the cause, say so and do not present a fix as certain.
+{{#PICTURE}}
+- `## What happened`: always exactly one Markdown table, and no other text. The report draws a picture from it, so keep
+  the column names as they are here and every cell under 15 words.
+  If the same code or test gives a right result in one case and a wrong one in another (a test alone and in the full
+  run, one customer and another), one row per case, two to four rows, and `After the fix` as the last one if you fixed it:
+
+  | Case | Before it | Deciding value | Result |
+  |---|---|---|---|
+  | Germany only | - | `TaxCache.rate()` = `0.19` | correct: `InvoiceService.total` = `119.00` |
+  | France after Germany | `TaxCache.load` keeps the rate of Germany | `TaxCache.rate()` = `0.19` | wrong: `InvoiceService.total` = `119.00`, expected `120.00` |
+
+  Start every result with `correct`, `wrong`, `passes` or `fails`. Give a deciding value only if you read it while that
+  case ran, best inside the method that gives the result, by evaluating that name on its own; otherwise say in a few
+  words what follows from the code.
+  In every other case, one row per step of the failing run, in the order it ran, two to six rows:
+
+  | Step | Place | What happens | Value read |
+  |---|---|---|---|
+  | 1 | `OrderController.java:24` | receives the order | `request.quantity` = `3` |
+  | 2 | `StockService.java:41` | takes the stock a second time | `stock` = `0` |
+
+  Write `-` in a cell that has nothing to say.
+{{/PICTURE}}
 - `## Fix`: the smallest safe change, as one decision, not a choice. If you applied it, say so in its first sentence,
   and do not write the code again: for each changed file give its project-relative path and say in one or two
   sentences what you changed and why (the recording and the IDE show the exact change). If you only suggest it, give

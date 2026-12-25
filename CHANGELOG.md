@@ -18,8 +18,8 @@
   Conclusion shows the agent's text only and the debugging skill asks for the answer as before.
 - Class and method names in the Conclusion are links. In IntelliJ IDEA they open the code; in a saved report they go to
   the step where the program paused there.
-- The debugging skill asks the agent to begin with two to four plain sentences ("In short") and, for a problem that
-  depends on the case, to write a small table instead of a list. Run Set Up Agent Recording again to update the skill.
+- The debugging skill asks the agent to begin with two to four plain sentences ("In short") and to write what happened as
+  one small table in a section of its own, by case or by step. Run Set Up Agent Recording again to update the skill.
 
 ### Changed
 

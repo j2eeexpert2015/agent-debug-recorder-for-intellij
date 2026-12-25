@@ -2694,16 +2694,15 @@ class ActivityBrowserTest {
 
     /** REC-234: an answer whose "What happened" is a table: the same test, alone, in the full run and after the fix. */
     private static final String COMPARE_ANSWER = "## Root cause\n"
-            + "`Registry` holds the sales that are on.\n"
-            + "`SaleTest` starts a sale and never ends it (`SaleTest.java:4`).\n"
+            + "1. **In short**: `Registry` holds the sales that are on. `SaleTest` starts a sale and never ends it (`SaleTest.java:4`).\n"
+            + "2. **Deciding value**: the rate was still `0.20`.\n"
             + "\n"
-            + "**What happened**\n"
-            + "\n"
+            + "## What happened\n"
             + "| Case | Before it | Deciding value | Result |\n"
             + "|---|---|---|---|\n"
             + "| Price test alone | - | no sale is on | passes: `PriceTest.total` = `1200.00` |\n"
             + "| Full run | `SaleTest.start` never ends the sale | `Registry.bestRate()` = `0.20` | fails: `PriceTest.total` = `960.00`, expected `1200.00` |\n"
-            + "| Full run after the fix | `SaleTest` ends it in `@AfterEach` | `Registry.bestRate()` = `0` | passes: `PriceTest.total` = `1200.00` |\n"
+            + "| After the fix | `SaleTest` ends it in `@AfterEach` | `Registry.bestRate()` = `0` | passes: `PriceTest.total` = `1200.00` |\n"
             + "\n"
             + "## Fix\n"
             + "Applied in `SaleTest.java`.";
@@ -2719,6 +2718,20 @@ class ActivityBrowserTest {
             + "4. The clean-up never runs `PriceCalculator.java:14` again.\n"
             + "\n"
             + "**Deciding value:** the rate was `0.20`.\n"
+            + "\n"
+            + "## Fix\n"
+            + "End it.";
+
+    /** The steps as a table, with the values read; the last one was read as 0.20, not as the agent wrote it. */
+    private static final String STEPS_ANSWER = "## Root cause\n"
+            + "The sale is never ended (`SaleTest.java:4`).\n"
+            + "\n"
+            + "## What happened\n"
+            + "| Step | Place | What happens | Value read |\n"
+            + "|---|---|---|---|\n"
+            + "| 1 | `SaleTest.java:6` | starts a sale | `ACTIVE` = `{NEWYEAR20=0.20}` |\n"
+            + "| 2 | `PriceTest.java:17` | asks for the price | - |\n"
+            + "| 3 | `PriceCalculator.java:14` | takes the sale off | `Registry.bestRate()` = `0.30` |\n"
             + "\n"
             + "## Fix\n"
             + "End it.";
@@ -2872,7 +2885,7 @@ class ActivityBrowserTest {
         try {
             assertEquals(0, ((Number) off.evaluate("() => document.querySelectorAll('#pv, a.pvl, .pvall').length")).intValue());
             assertTrue(((String) off.evaluate(BLOCK, 0)).toUpperCase().startsWith("ROOT CAUSE"));
-            assertEquals(4, ((Number) off.evaluate("() => document.querySelectorAll('.fv .fvp')[0].querySelectorAll('table tr').length")).intValue(), "the table as text");
+            assertEquals(4, ((Number) off.evaluate("() => document.querySelectorAll('.fv .fvp')[1].querySelectorAll('table tr').length")).intValue(), "the table as text");
         } finally {
             off.close();
         }
@@ -2886,6 +2899,29 @@ class ActivityBrowserTest {
             assertEquals(3, ((Number) page.evaluate("() => document.querySelectorAll('.fv section.fvq').length")).intValue(), "the rest of the Conclusion");
         } finally {
             page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-65 (REC-238): a table of steps under What happened is drawn as steps with the values read; a value the recording has differently stays the agent's; "
+            + "a name read together with text counts; an own section that is no picture is shown as text")
+    void pictureOfStepTable() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), STEPS_ANSWER, CHANGED_SOURCE));
+        try {
+            assertEquals(List.of("OBSERVED read in the debugger", "OBSERVED paused here", "OBSERVED paused here AGENT the value"), page.evaluate(SOURCES));
+            assertEquals(Boolean.TRUE, page.evaluate("() => pvGives({e: 'Registry.bestRate() + \" active=\" + on', v: '\"0.20 active=true\"'}, 'Registry.bestRate()', '0.20')"));
+            assertEquals(Boolean.FALSE, page.evaluate("() => pvGives({e: 'Registry.bestRate() + \" active=\" + on', v: '\"0.205 active=true\"'}, 'Registry.bestRate()', '0.20')"));
+        } finally {
+            page.close();
+        }
+        Page text = conclusion(problems, answered("RECORDED", saleSteps(), STEPS_ANSWER.replace("| Step | Place |", "| When | Who |"), null));
+        try {
+            assertEquals(0, ((Number) text.evaluate("() => document.querySelectorAll('#pv').length")).intValue());
+            assertTrue(((String) text.evaluate(BLOCK, 1)).toUpperCase().startsWith("WHAT HAPPENED"), "nothing of the answer is lost");
+        } finally {
+            text.close();
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }

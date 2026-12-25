@@ -173,7 +173,7 @@ class DebugSkillTest {
         assertTrue(skill.indexOf("## After the debug session has started") < words
                 && words < skill.indexOf("## When you are asked to fix the bug"), "with the debugging guidance, before the fix rule");
         assertTrue(skill.contains("Say exactly what you sent or ran."));
-        assertTrue(skill.contains("**What happened**") && skill.contains("**Deciding value**"));
+        assertTrue(skill.contains("`## What happened`") && skill.contains("**Deciding value**"));
         assertTrue(skill.contains("as one decision, not a choice"));
         assertTrue(skill.contains("a line\n  `// before`") && skill.contains("a line `// after`"), "the shape the report draws as before and after");
         // REC-230 (0.5.13): an applied fix is not written again; a suggested one shows only real lines, a block per place
@@ -459,8 +459,9 @@ class DebugSkillTest {
     void answerForThePicture() {
         String skill = DebugSkill.render(5, 5, false, "idea");
         int section = skill.indexOf("## Your final answer"), opening = skill.indexOf("**In short**", section),
-                happened = skill.indexOf("**What happened**", section), value = skill.indexOf("**Deciding value**", section);
-        assertTrue(section > 0 && section < opening && opening < happened && happened < value, "in the order the report shows them");
+                value = skill.indexOf("**Deciding value**", section), happened = skill.indexOf("`## What happened`", section), fix = skill.indexOf("- `## Fix`", section);
+        assertTrue(section > 0 && section < opening && opening < value && value < happened && happened < fix, "a section of its own (REC-238)");
+        assertTrue(skill.contains("Use these six headings, in this order.") && skill.contains("| Step | Place | What happens | Value read |"));
         assertTrue(skill.contains("| Case | Before it | Deciding value | Result |"), "the columns the page draws");
         assertTrue(skill.contains("Start every result with `correct`, `wrong`, `passes` or `fails`."));
         assertTrue(skill.contains("Give a deciding value only if you read it while that"));
@@ -474,7 +475,7 @@ class DebugSkillTest {
         assertTrue(on.contains("**In short**") && on.contains("| Case | Before it |"));
         assertFalse(off.contains("**In short**") || off.contains("| Case | Before it |"));
         assertTrue(off.contains("  1. One or two sentences that a developer who does not know the framework's internals can follow"));
-        assertTrue(off.contains("**What happened**") && off.contains("**Deciding value**"));
+        assertTrue(off.contains("**What happened**") && off.contains("Use these five headings, in this order.") && !off.contains("`## What happened`"));
         for (String skill : java.util.List.of(on, off)) {
             assertFalse(skill.contains("PICTURE}}"), "no marker left");
             assertEquals(DebugSkill.Found.OURS, DebugSkill.found(skill), "still ours, so a changed setting can update it");
