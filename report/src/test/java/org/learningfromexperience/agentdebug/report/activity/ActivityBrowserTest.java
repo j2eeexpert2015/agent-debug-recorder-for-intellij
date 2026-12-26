@@ -3110,4 +3110,38 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
+
+    @Test
+    @DisplayName("BR-73 (REC-251): a value read while another failing test ran than the one the case names says during which test; read inside the case's own test it does not")
+    void valueReadDuringAnotherTest() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> steps = new ArrayList<>();
+        for (ActivityStore.Step s : saleSteps()) {
+            boolean run = s.title().equals("IntelliJ test run: all (1 passed, 1 failed)");
+            steps.add(run ? new ActivityStore.Step("OTHER", "IntelliJ test run: all (1 passed, 2 failed)", "INFO", List.of("1 passed, 2 failed. Took 1.0 s.",
+                    "Passed: SaleTest.start() (0.1 s)",
+                    "Failed: PriceTest.total(): expected 1200.00",
+                    "Failed: PriceTest.member(): expected 1140.00",
+                    ReportFormat.TECHNICAL_DETAILS,
+                    "Tests: passed=1 failed=2 skipped=0 stopped=false",
+                    "Source: IntelliJ IDEA test results (its Run window's test tree), observed by Agent Debug Recorder"),
+                    100, "2026-11-30T17:25:14Z", "2026-11-30T17:25:14Z") : s);
+        }
+        String other = COMPARE_ANSWER.replace("fails: `PriceTest.total` = `960.00`, expected `1200.00`", "fails: `PriceTest.member` = `912.00`, expected `1140.00`");
+        Page page = conclusion(problems, answered("RECORDED", steps, other, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("OBSERVED read in the debugger, during PriceTest.total()"), sources);
+        } finally {
+            page.close();
+        }
+        page = conclusion(problems, answered("RECORDED", steps, COMPARE_ANSWER, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("OBSERVED read in the debugger") && !sources.contains(", during "), sources);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }
