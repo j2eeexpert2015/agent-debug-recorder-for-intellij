@@ -3091,4 +3091,23 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
+
+    @Test
+    @DisplayName("BR-72 (REC-250): a case whose name holds the test's method alone finds that test: its result, the read inside it and the failing check; the lines of the fix also beside a class name")
+    void caseNamedAfterTheMethodAlone() {
+        List<String> problems = new ArrayList<>();
+        String answer = COMPARE_ANSWER.replace("| Full run |", "| Full run, before fix: `total` |").replace("fails: `PriceTest.total` = `960.00`", "wrong: fails, `960.00`")
+                .replace("| After the fix |", "| Full run, after fix: `total` |").replace("| `SaleTest` ends it in `@AfterEach` | `Registry.bestRate()` = `0` | passes: `PriceTest.total` = `1200.00` |",
+                        "| `SaleTest` ends it in `@AfterEach` | - | passes: exit code 0 |");
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), answer, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("OBSERVED test failed") && sources.contains("OBSERVED test passed"), sources);
+            String text = (String) page.evaluate("() => document.querySelector('#pv').innerText");
+            assertTrue(text.contains("PriceTest.java:17") && text.contains("@AfterEach void end()"), text);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }

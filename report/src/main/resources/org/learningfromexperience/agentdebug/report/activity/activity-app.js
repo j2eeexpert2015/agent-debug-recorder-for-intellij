@@ -1103,6 +1103,8 @@ function pvTestOf(name,st){var o=pvOwner(name),v,C={};if(o.m||!o.c||!(v=cvState(
 function pvRowTest(row,st){if(row.result.name)return pvTestOf(row.result.name,st);var v=cvState(st),r=null;
   if(v)(String(row.name||'').match(/[A-Za-z_$][\w$]*\.[a-z_$][\w$]*/g)||[]).some(function(n){var o=pvOwner(n);
     if(!v.checks.some(function(k){return k.k==='test'&&pvEnded(k,o.c,o.m)!==null;}))return false;r=o;return true;});
+  // REC-250: "Full run, before fix: customersPayTheListPrice": the method alone, when the recorded runs know it in one class only
+  if(!r)(String(row.name||'').match(/(^|[^.\w$])[a-z_$][\w$]*(?![\w$.])/g)||[]).some(function(n){var o=pvTestOf(n.replace(/^[^\w$]/,''),st);if(!o.m)return false;r=o;return true;});
   return r||{c:'',m:''};}
 function pvTestTag(c,row,st){var o=pvRowTest(row,st);if(!o.m||c.ok===null)return null;var ph=pvPhase(row,st),v=cvState(st);if(!v)return null;
   var hit=v.checks.filter(function(k){return k.k==='test'&&!k.ctrl&&ph(k.s.n)&&pvEnded(k,o.c,o.m)===c.ok;});
@@ -1160,7 +1162,7 @@ function pvStart(c,src,st){if(!src||!src.lines||!src.lines.length||c.none)return
 function pvCheckAt(row,st){var o=pvRowTest(row,st),r=null;if(!o.m||row.result.ok!==false)return null;
   st.seen.some(function(s){if(!st.done(s)||s.kind!=='STOP'||!s.cls)return false;r=pvFrames(s).filter(function(f){return f.c===o.c&&f.m===o.m;})[0]||null;return !!r;});return r;}
 // "ends NEWYEAR20 in @AfterEach": the change that holds the code the box names
-function pvAdded(c,row,E){if(!pvAfterFix(row)||c.none)return [];var w=(c.text.match(/`[^`]+`/g)||[]).concat(c.name?['`'+c.name+'`']:[]).map(function(x){return x.replace(/[`@()"]/g,'').trim();}).filter(function(x){return x.length>2;});
+function pvAdded(c,row,E){if(!pvAfterFix(row)||c.none)return [];var w=(c.text.match(/`[^`]+`|\b[A-Z][A-Z0-9_]*[0-9_][A-Z0-9_]*\b/g)||[]).concat(c.name?['`'+c.name+'`']:[]).map(function(x){return x.replace(/[`@()"]/g,'').trim();}).filter(function(x){return x.length>2;});
   var out=[];E.forEach(function(e){var b=(e.before||[]).slice(),L=(e.after||[]).filter(function(l){var i=b.indexOf(l);if(i>=0){b.splice(i,1);return false;}return !/^\s*import /.test(l)&&w.some(function(x){return l.indexOf(x)>=0;});});
     if(L.length)out.push({n:e.n,file:e.file,lines:L});});return out;}
 function pvArrow(k,at,off){return '<div class="pva '+k+(off?' pvoff':'')+'"'+at+' aria-hidden="true"><svg viewBox="0 0 46 20"><path d="M4 10H35" stroke="currentColor" stroke-width="2.5" fill="none"/><path d="M33 4l9 6-9 6z" fill="currentColor"/></svg></div>';}
@@ -1171,9 +1173,9 @@ function pvDraw(p,st,where,K,src,refs){var id=(M&&M.id)||'',mx=p.kind==='compare
       +(c4?'<div class="pvh" style="grid-row:1;grid-column:2">'+esc(p.head[1])+'</div>':'')
       +'<div class="pvh key" style="grid-row:1;grid-column:'+(c4?4:2)+'"><span>'+esc(p.head[p.cols-2])+'</span></div><div class="pvh" style="grid-row:1;grid-column:'+(c4?6:4)+'">'+esc(p.head[p.cols-1])+'</div>';
     p.rows.forEach(function(r,i){var bad=!r.result.ok,k=bad?'bad':'good',at=function(col){return ' style="grid-row:'+(i+2)+';grid-column:'+col+'"';},x=off(i),
-        vt=pvValueTag(r.value,r,st),rv=pvValueTag(r.result,r,st),rt=(rv&&!rv.not?rv:null)||pvTestTag(r.result,r,st),bt=r.before&&r.before.name?pvChangeTag(r.before,r,E):null,ad=r.before&&!bt?pvAdded(r.before,r,E):[],
+        vt=pvValueTag(r.value,r,st),rv=pvValueTag(r.result,r,st),rt=(rv&&!rv.not?rv:null)||pvTestTag(r.result,r,st),bt=r.before&&r.before.name?pvChangeTag(r.before,r,E):null,ad=r.before?pvAdded(r.before,r,E):[],
         sa=r.before&&bad&&i===firstBad?pvStart(r.before,src,st):null,ck=pvCheckAt(r,st),rn=pvRowTest(r,st);
-      if(ad.length)bt=pvTag('o','code change recorded '+fvSteps(ad.map(function(e){return e.n;})));
+      if(ad.length&&!bt)bt=pvTag('o','code change recorded '+fvSteps(ad.map(function(e){return e.n;})));
       if(rn.m&&!pvOwner(r.result.name).m)r.result.name=rn.c+'.'+rn.m;pvExpect(r.result);
       h+='<div class="pvlane '+k+(x?' pvoff':'')+'" style="grid-row:'+(i+2)+'" aria-hidden="true"></div><div class="pvn'+(x?' pvoff':'')+'"'+at(1)+'><b>'+(i+1)+'. '+esc(r.name).replace(/([a-z0-9])(?=[A-Z])/g,'$1<wbr>').replace(/\.(?=[A-Za-z])/g,'.<wbr>')+'</b><span class="pvr '+k+'">'+(bad?'&#10005; ':'&#10003; ')+r.result.word+'</span></div>';
       if(c4)h+=pvBox(r.before,{k:r.before.name||sa||ad.length?(bad?'bad':bt?'good':''):'',at:at(2),K:K,off:x,here:bad&&i===firstBad&&(!!r.before.name||!!sa),code:sa?pvCode(sa,K,refs,sa.code):ad.length?'<span class="pvw"><code>'+ad.map(function(e){return e.lines.map(function(l){return pvInk(l.trim());}).join('<br>');}).join('<br>').split('<br>').slice(0,3).join('<br>')+'</code><span><code>'+esc(ad[0].file)+'</code></span></span>':'',tag:r.before.none?'':bt||AG,method:!!pvOwner(r.before.name).m})+pvArrow(k,at(3),x);
