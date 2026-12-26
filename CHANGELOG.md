@@ -4,6 +4,36 @@
 
 ## [Unreleased]
 
+## [0.5.15] - 2026-12-26
+
+### Added
+
+- The Conclusion shows a picture of what happened, drawn by the plugin from the agent's answer. When the same code gives
+  different results (a test alone or in the full run, one customer or another), it has one row per case: what ran before,
+  the deciding value, the result. Otherwise it has one box per step of the failing run. "Step by step" shows it one row or
+  box at a time. An answer that fits neither is shown as text, as before.
+- Each box says where it comes from: OBSERVED with what was recorded (a value read in the debugger, a test result, a code
+  change) and its step, or AGENT for the agent's own words.
+- Where the recording has it, a box shows the line of code behind it, with its class, method and line.
+- Settings | Tools | Agent Debug Recorder: "Show a picture of what happened in the Conclusion", on by default. Off, the
+  Conclusion shows the agent's text only and the debugging skill asks for the answer as before.
+- Class and method names in the Conclusion are links. In IntelliJ IDEA they open the code; in a saved report they go to
+  the step where the program paused there.
+- The debugging skill asks the agent to begin with two to four plain sentences ("In short") and to write what happened as
+  one small table in a section of its own, by case or by step. Run Set Up Agent Recording again to update the skill.
+- The debugging skill covers tests that fail only when they run together: the agent debugs them in one run. When no run
+  configuration covers them, it writes a temporary one (`agent-debug-tests.run.xml`) and deletes it when it is done.
+
+### Changed
+
+- "Where it goes wrong" is now called "Where it starts". The line there can be correct in itself, for example when what
+  is missing is the clean-up after it.
+
+### Fixed
+
+- After the agent changed a file, "Where it starts" shows the code as it was before the change. It showed the changed file
+  at the old line number, so a line of the fix could be marked as the faulty line.
+
 ## [0.5.14] - 2026-12-22
 
 ### Fixed

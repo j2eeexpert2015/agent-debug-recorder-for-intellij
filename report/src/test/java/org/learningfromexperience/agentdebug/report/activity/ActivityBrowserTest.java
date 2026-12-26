@@ -1183,7 +1183,7 @@ class ActivityBrowserTest {
             assertTrue(all.contains("This report does not check whether they are correct."), "the review note");
             assertTrue(((String) report.evaluate("() => document.querySelector('.fv .fvlead').innerText")).contains("the tier is never trimmed"),
                     "the agent's opening line leads");
-            String[] titles = {"ROOT CAUSE", "WHERE IT GOES WRONG", "HOW THE AGENT (CLAUDE) KNOWS", "SUGGESTED FIX", "HOW TO CHECK",
+            String[] titles = {"ROOT CAUSE", "WHERE IT STARTS", "HOW THE AGENT (CLAUDE) KNOWS", "SUGGESTED FIX", "HOW TO CHECK",
                     "SUGGESTED REGRESSION TEST", "REPRODUCE THE PROBLEM: AS RECORDED"};
             for (int n = 0; n < titles.length; n++) {
                 String t = ((String) report.evaluate(BLOCK, n)).toUpperCase();
@@ -2689,6 +2689,425 @@ class ActivityBrowserTest {
         String markdown = ActivityPage.markdown(inv, ZONE);
         assertTrue(markdown.contains("after 2 attempts at a fix") && markdown.contains("also checked with 1 request to the program after the change")
                 && markdown.contains("without the fix: 0 passed, 1 failed \u00b7 as a regression test should") && !markdown.contains("3:import"), markdown);
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    /** REC-234: an answer whose "What happened" is a table: the same test, alone, in the full run and after the fix. */
+    private static final String COMPARE_ANSWER = "## Root cause\n"
+            + "1. **In short**: `Registry` holds the sales that are on. `SaleTest` starts a sale and never ends it (`SaleTest.java:4`).\n"
+            + "2. **Deciding value**: the rate was still `0.20`.\n"
+            + "\n"
+            + "## What happened\n"
+            + "| Case | Before it | Deciding value | Result |\n"
+            + "|---|---|---|---|\n"
+            + "| Price test alone | - | no sale is on | passes: `PriceTest.total` = `1200.00` |\n"
+            + "| Full run | `SaleTest.start` never ends the sale | `Registry.bestRate()` = `0.20` | fails: `PriceTest.total` = `960.00`, expected `1200.00` |\n"
+            + "| After the fix | `SaleTest` ends it in `@AfterEach` | `Registry.bestRate()` = `0` | passes: `PriceTest.total` = `1200.00` |\n"
+            + "\n"
+            + "## Fix\n"
+            + "Applied in `SaleTest.java`.";
+
+    /** The same bug told as steps; step 4 names a place the program did not reach. */
+    private static final String PATH_ANSWER = "## Root cause\n"
+            + "The sale is never ended (`SaleTest.java:4`).\n"
+            + "\n"
+            + "**What happened** (the full run):\n"
+            + "1. `SaleTest.start` starts a sale (`SaleTest.java:4`).\n"
+            + "2. `PriceTest.total` asks for the price (`PriceTest.java:17`).\n"
+            + "3. The rate is read again (`Registry.java:9`).\n"
+            + "4. The clean-up never runs `PriceCalculator.java:14` again.\n"
+            + "\n"
+            + "**Deciding value:** the rate was `0.20`.\n"
+            + "\n"
+            + "## Fix\n"
+            + "End it.";
+
+    /** The steps as a table, with the values read; the last one was read as 0.20, not as the agent wrote it. */
+    private static final String STEPS_ANSWER = "## Root cause\n"
+            + "The sale is never ended (`SaleTest.java:4`).\n"
+            + "\n"
+            + "## What happened\n"
+            + "| Step | Place | What happens | Value read |\n"
+            + "|---|---|---|---|\n"
+            + "| 1 | `SaleTest.java:6` | starts a sale | `ACTIVE` = `{NEWYEAR20=0.20}` |\n"
+            + "| 2 | `PriceTest.java:17` | asks for the price | - |\n"
+            + "| 3 | `PriceCalculator.java:14` | takes the sale off | `Registry.bestRate()` = `0.30` |\n"
+            + "\n"
+            + "## Fix\n"
+            + "End it.";
+
+    /** The changed file's lines at the old line number, as read when the agent answered. */
+    private static final String CHANGED_SOURCE = "{\"source\": {\"path\": \"demo/SaleTest.java\", \"from\": 1, \"highlightFrom\": 4, \"highlightTo\": 4, \"lines\": [\"package demo;\", \"\", \"class SaleTest {\", \"    @AfterEach void end() { sales.end(); }\", \"    void start() { sales.start(); }\"]}, \"refs\": {\"SaleTest.java:4\": \"    @AfterEach void end() { sales.end(); }\"}}";
+
+    /** A sale one test starts and never ends: a pause in each test with a value read, the failed run, the fix, the run after it. */
+    private static List<ActivityStore.Step> saleSteps() {
+        return List.of(
+                new ActivityStore.Step("STOP", "Paused at Registry.bestRate:9", "OK", List.of("Thread: main",
+                        "Frames: demo.Registry.bestRate:9 < demo.SaleTest.start:6",
+                        ReportFormat.TECHNICAL_DETAILS,
+                        "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"),
+                        100, "2026-11-30T17:25:10Z", "2026-11-30T17:25:10Z"),
+                new ActivityStore.Step("INSPECT", "Evaluate ACTIVE.toString()", "OK", List.of("Arguments:",
+                        "  expression: ACTIVE.toString()",
+                        "Result: ACTIVE.toString() = \"{NEWYEAR20=0.20}\"",
+                        ReportFormat.TECHNICAL_DETAILS,
+                        "Tool: xdebug_evaluate_expression"),
+                        100, "2026-11-30T17:25:11Z", "2026-11-30T17:25:11Z"),
+                new ActivityStore.Step("STOP", "Paused at PriceCalculator.priceOf:14", "OK", List.of("Thread: main",
+                        "Frames: demo.PriceCalculator.priceOf:14 < demo.PriceTest.total:17",
+                        ReportFormat.TECHNICAL_DETAILS,
+                        "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"),
+                        100, "2026-11-30T17:25:12Z", "2026-11-30T17:25:12Z"),
+                new ActivityStore.Step("INSPECT", "Evaluate Registry.bestRate().toPlainString()", "OK", List.of("Arguments:",
+                        "  expression: Registry.bestRate().toPlainString()",
+                        "Result: Registry.bestRate().toPlainString() = \"0.20\"",
+                        ReportFormat.TECHNICAL_DETAILS,
+                        "Tool: xdebug_evaluate_expression"),
+                        100, "2026-11-30T17:25:13Z", "2026-11-30T17:25:13Z"),
+                new ActivityStore.Step("OTHER", "IntelliJ test run: all (1 passed, 1 failed)", "INFO", List.of("1 passed, 1 failed. Took 1.0 s.",
+                        "Passed: SaleTest.start() (0.1 s)",
+                        "Failed: PriceTest.total(): expected 1200.00",
+                        ReportFormat.TECHNICAL_DETAILS,
+                        "Tests: passed=1 failed=1 skipped=0 stopped=false",
+                        "Source: IntelliJ IDEA test results (its Run window's test tree), observed by Agent Debug Recorder"),
+                        100, "2026-11-30T17:25:14Z", "2026-11-30T17:25:14Z"),
+                new ActivityStore.Step("OTHER", "Edit SaleTest.java", "OK", List.of("Arguments:",
+                        "  file_path: C:\\demo\\src\\test\\java\\SaleTest.java",
+                        "  old_string: class SaleTest {",
+                        "  new_string:",
+                        "    class SaleTest {",
+                        "        @AfterEach void end() { sales.end(); }",
+                        "  replace_all: false",
+                        "Result:",
+                        "  originalFile:",
+                        "    package demo;",
+                        "    ",
+                        "    class SaleTest {",
+                        "        void start() { sales.start(); }",
+                        "    }",
+                        ReportFormat.TECHNICAL_DETAILS,
+                        "Tool: Edit"),
+                        100, "2026-11-30T17:25:20Z", "2026-11-30T17:25:20Z"),
+                new ActivityStore.Step("OTHER", "IntelliJ test run: all (2 passed, 0 failed)", "INFO", List.of("2 passed, 0 failed. Took 1.0 s.",
+                        "Passed: SaleTest.start() (0.1 s)",
+                        "Passed: PriceTest.total() (0.1 s)",
+                        ReportFormat.TECHNICAL_DETAILS,
+                        "Tests: passed=2 failed=0 skipped=0 stopped=false",
+                        "Source: IntelliJ IDEA test results (its Run window's test tree), observed by Agent Debug Recorder"),
+                        100, "2026-11-30T17:25:25Z", "2026-11-30T17:25:25Z"));
+    }
+
+    /** What each box of the picture says about its source, spaces and step numbers left out ("-" for none). */
+    private static final String SOURCES = "() => [...document.querySelectorAll('#pv .pvb')].map(e => { const f = e.querySelector('.pvf');"
+            + " return f ? f.innerText.replace(/\\s+/g, ' ').replace(/ steps? [\\d, \u2013]+\u203a/, '').trim() : '-'; })";
+
+    @Test
+    @DisplayName("BR-62 (REC-234, REC-235): the table under What happened is drawn as a picture, one row per case; a box is OBSERVED only for what the "
+            + "recording holds, before or after the change; Step by step; the code where it starts is the code before the change; names lead to the pause, in the live view to the code")
+    void pictureOfCases() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), COMPARE_ANSWER, CHANGED_SOURCE));
+        try {
+            assertEquals(List.of("-", "AGENT", "AGENT",
+                            "AGENT", "OBSERVED read in the debugger", "OBSERVED test failed",
+                            "OBSERVED code change recorded", "AGENT", "OBSERVED test passed"), page.evaluate(SOURCES),
+                    "the value after the fix was never read, so it stays the agent's");
+            assertEquals(List.of("passes", "fails", "passes"),
+                    page.evaluate("() => [...document.querySelectorAll('#pv .pvr')].map(e => e.innerText.replace(/^\\W+/, ''))"));
+            assertEquals(1, ((Number) page.evaluate("() => document.querySelectorAll('#pv .pvhere').length")).intValue(), "one place it starts");
+            assertEquals("void start() { sales.start(); }", ((String) page.evaluate("() => document.querySelector('.fv .src .hl').innerText"))
+                    .replaceFirst("^\\d+\\s*", "").trim(), "not the line of the fix that has the same number now");
+            assertTrue(((String) page.evaluate("() => document.querySelector('.fv .pvshort').innerText")).contains("holds the sales that are on"));
+            assertEquals(Boolean.FALSE, page.evaluate("() => document.querySelector('.fv details.pvall').open"), "the agent's own text, folded");
+            assertTrue(((String) page.evaluate("() => document.querySelector('.fv details.pvall').textContent")).contains("Price test alone"));
+            String shown = "() => [...document.querySelectorAll('#pv .pvn')].filter(e => getComputedStyle(e).visibility === 'visible').length";
+            for (int expected : new int[] {1, 2, 3}) {
+                page.click("#pv .pvbtn button");
+                assertEquals(expected, ((Number) page.evaluate(shown)).intValue(), "one row more for each click");
+            }
+        } finally {
+            page.close();
+        }
+        List<ActivityStore.Step> open = new ArrayList<>(saleSteps());
+        open.add(messageStep(true, COMPARE_ANSWER, "INFO", "answer, waiting for you", "2026-11-30T17:25:30Z"));
+        Page live = liveView(problems, with(open, false));
+        try {
+            live.evaluate("() => { window.__calls = []; window.adAction = function (n, a, b) { window.__calls.push([n, a, b]); return ''; }; }");
+            live.click(tab("Conclusion"));
+            live.click("#pv .pvb.bad .pvc a.pvl:has-text('PriceTest')");
+            assertEquals(List.of("openSource", "PriceTest.java", "member:total"), live.evaluate("() => window.__calls[0]"));
+        } finally {
+            live.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-63 (REC-234): the numbered list under What happened is drawn as steps; a place the program did not reach, or an earlier visit, is not \"paused here\"; "
+            + "a table or list the picture cannot show safely stays text; typed text stays text")
+    void pictureOfStepsAndNoPicture() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), PATH_ANSWER, CHANGED_SOURCE));
+        try {
+            assertEquals(List.of("AGENT", "OBSERVED paused here", "AGENT", "AGENT"), page.evaluate(SOURCES));
+            assertFalse(((String) page.evaluate("() => document.querySelector('.fv .pvshort').innerText")).contains("the full run"), "the label's remark is not an opening line");
+        } finally {
+            page.close();
+        }
+        String[] noPicture = {
+                COMPARE_ANSWER.replace("| Full run | ", "| Full run | one cell too many | "),
+                COMPARE_ANSWER.replace("fails: ", ""),
+                "## Root cause\nThe order is wrong.\n1. First this.\n2. Then that.\n\n## Fix\nTurn it round."};
+        for (String answer : noPicture) {
+            Page p = conclusion(problems, answered("RECORDED", saleSteps(), answer, null));
+            try {
+                assertEquals(0, ((Number) p.evaluate("() => document.querySelectorAll('#pv').length")).intValue(), answer);
+                assertTrue(((String) p.evaluate(BLOCK, 0)).toUpperCase().startsWith("ROOT CAUSE"), "as before");
+            } finally {
+                p.close();
+            }
+        }
+        Page hostile = conclusion(problems, answered("RECORDED", saleSteps(),
+                COMPARE_ANSWER.replace("Price test alone", HOSTILE.replace("|", "")).replace("`0.20`", "`" + HOSTILE.replace("|", "").replace("`", "") + "`"), null));
+        try {
+            assertNothingInjected(hostile, problems);
+        } finally {
+            hostile.close();
+        }
+    }
+
+    @Test
+    @DisplayName("BR-64 (REC-237): turned off, or when the drawing fails, the Conclusion shows the agent's text as before, without picture or name links; "
+            + "the rest of the page is there; a redraw does not work the picture out again")
+    void pictureOffFailingAndOnce() {
+        List<String> problems = new ArrayList<>();
+        Page off = conclusion(problems, answered("RECORDED", saleSteps(), COMPARE_ANSWER, "{\"picture\":false," + CHANGED_SOURCE.substring(1)));
+        try {
+            assertEquals(0, ((Number) off.evaluate("() => document.querySelectorAll('#pv, a.pvl, .pvall').length")).intValue());
+            assertTrue(((String) off.evaluate(BLOCK, 0)).toUpperCase().startsWith("ROOT CAUSE"));
+            assertEquals(4, ((Number) off.evaluate("() => document.querySelectorAll('.fv .fvp')[1].querySelectorAll('table tr').length")).intValue(), "the table as text");
+        } finally {
+            off.close();
+        }
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), COMPARE_ANSWER, CHANGED_SOURCE));
+        try {
+            assertEquals(0, ((Number) page.evaluate("() => { const f = pvDraw; let n = 0; pvDraw = function () { n++; return f.apply(null, arguments); };"
+                    + " draw(window.__T); draw(window.__T); pvDraw = f; return n; }")).intValue(), "drawn once, then reused");
+            page.evaluate("() => { PV_MEMO = {}; pvDraw = function () { throw new Error('broken'); }; draw(window.__T); }");
+            assertEquals(0, ((Number) page.evaluate("() => document.querySelectorAll('#pv, a.pvl').length")).intValue());
+            assertTrue(((String) page.evaluate(BLOCK, 0)).toUpperCase().startsWith("ROOT CAUSE"), "the text instead");
+            assertEquals(3, ((Number) page.evaluate("() => document.querySelectorAll('.fv section.fvq').length")).intValue(), "the rest of the Conclusion");
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-65 (REC-238): a table of steps under What happened is drawn as steps with the values read; a value the recording has differently stays the agent's; "
+            + "a name read together with text counts; an own section that is no picture is shown as text")
+    void pictureOfStepTable() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), STEPS_ANSWER, CHANGED_SOURCE));
+        try {
+            assertEquals(List.of("OBSERVED read in the debugger", "OBSERVED paused here", "OBSERVED paused here AGENT the value"), page.evaluate(SOURCES));
+            assertEquals(Boolean.TRUE, page.evaluate("() => pvGives({e: 'Registry.bestRate() + \" active=\" + on', v: '\"0.20 active=true\"'}, 'Registry.bestRate()', '0.20')"));
+            assertEquals(Boolean.FALSE, page.evaluate("() => pvGives({e: 'Registry.bestRate() + \" active=\" + on', v: '\"0.205 active=true\"'}, 'Registry.bestRate()', '0.20')"));
+        } finally {
+            page.close();
+        }
+        Page text = conclusion(problems, answered("RECORDED", saleSteps(), STEPS_ANSWER.replace("| Step | Place |", "| When | Who |"), null));
+        try {
+            assertEquals(0, ((Number) text.evaluate("() => document.querySelectorAll('#pv').length")).intValue());
+            assertTrue(((String) text.evaluate(BLOCK, 1)).toUpperCase().startsWith("WHAT HAPPENED"), "nothing of the answer is lost");
+        } finally {
+            text.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-66 (REC-239): a value IntelliJ shows with its object counts as read; read only in another method than the result's, or with no test named, the box says where; "
+            + "the code shown is the one on the \"Starts at\" line, which is not repeated in the opening")
+    void valueWithItsObjectAndStartsAt() {
+        List<String> problems = new ArrayList<>();
+        String answer = COMPARE_ANSWER.replace("2. **Deciding value**: the rate", "2. **Starts at**: `SaleTest.java:4`\n3. **Deciding value**: at `Registry.java:9` the rate")
+                .replace("ends it (`SaleTest.java:4`)", "ends it, read at `Registry.java:9`").replace("fails: `PriceTest.total` = ", "fails: ");
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), answer, CHANGED_SOURCE));
+        try {
+            assertEquals(Boolean.TRUE, page.evaluate("() => pvGives({e: 'Registry.bestRate()', v: '\"0.20\" {BigDecimal@2681}'}, 'bestRate()', '0.20')"));
+            assertEquals(Boolean.FALSE, page.evaluate("() => pvGives({e: 'Registry.bestRate()', v: '\"0.20\" {BigDecimal@2681}'}, 'bestRate()', '0.2')"));
+            assertTrue(((List<?>) page.evaluate(SOURCES)).contains("OBSERVED read in the debugger"), String.valueOf(page.evaluate(SOURCES)));
+            assertTrue(((String) page.evaluate("() => document.querySelector('#pv').innerText")).contains("PriceCalculator.priceOf()"), "where it was read");
+            assertTrue(((String) page.evaluate("() => document.querySelector('.fv .src .hl').innerText")).contains("void start()"));
+            assertFalse(((String) page.evaluate("() => document.querySelector('.fv .pvshort').innerText")).toLowerCase(java.util.Locale.ROOT).contains("starts at"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-67 (REC-240): a value read only in a test that passed is not OBSERVED for the failing case; the box says where it was read, and is dashed; "
+            + "a run of one class lists its tests without the class")
+    void valueReadInAnotherTestThanTheCase() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> steps = new ArrayList<>();
+        for (ActivityStore.Step s : saleSteps()) {
+            boolean run = s.title().equals("IntelliJ test run: all (1 passed, 1 failed)");
+            steps.add(run ? new ActivityStore.Step("OTHER", "IntelliJ test run: SaleTest (1 passed, 0 failed)", "OK", List.of("1 passed, 0 failed. Took 1.0 s.",
+                    "Passed: start() (0.1 s)",
+                    ReportFormat.TECHNICAL_DETAILS,
+                    "Tests: passed=1 failed=0 skipped=0 stopped=false",
+                    "Source: IntelliJ IDEA test results (its Run window's test tree), observed by Agent Debug Recorder"),
+                    100, "2026-11-30T17:25:14Z", "2026-11-30T17:25:14Z") : s);
+        }
+        String answer = COMPARE_ANSWER.replace("| `Registry.bestRate()` = `0.20` |", "| `ACTIVE` = `{NEWYEAR20=0.20}` |");
+        Page page = conclusion(problems, answered("RECORDED", steps, answer, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("AGENT read in SaleTest.start(), which passed"), sources);
+            assertFalse(sources.contains("OBSERVED read in the debugger"), sources);
+            assertEquals(Boolean.TRUE, page.evaluate("() => [...document.querySelectorAll('#pv .pvb')].some(e => e.classList.contains('dash') && e.innerText.includes('which passed'))"));
+        } finally {
+            page.close();
+        }
+        // REC-242: the agent says itself that it put the value in by hand
+        page = conclusion(problems, answered("RECORDED", saleSteps(),
+                COMPARE_ANSWER.replace("| `Registry.bestRate()` = `0.20` |", "| `Registry.bestRate()` = `0.20` (recreated, not read in the real run) |"), CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("AGENT its own words say it was not read in this case"), sources);
+            assertFalse(sources.contains("OBSERVED read in the debugger"), sources);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-68 (REC-243, REC-244): a case whose value was not read says so and the picture is drawn; a test named by its method alone is found; "
+            + "a case named \"after X (before the fix)\" is before it; a value read after the agent changed the program itself is not OBSERVED")
+    void valueNotReadMethodAloneAndOwnChange() {
+        List<String> problems = new ArrayList<>();
+        String answer = COMPARE_ANSWER.replace("| no sale is on |", "| - |").replace("| Full run |", "| PriceTest after SaleTest (before the fix) |")
+                .replace("fails: `PriceTest.total`", "fails: `total`");
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), answer, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertEquals(1, page.locator("#pv").count());
+            assertTrue(((String) page.evaluate("() => document.querySelector('#pv').innerText")).contains("Not read"));
+            assertTrue(sources.contains("OBSERVED read in the debugger") && sources.contains("OBSERVED test failed"), sources);
+            assertEquals("[true,true,false,false,false]", page.evaluate("() => JSON.stringify(['new PromotionService().start(\"A\", x)', 'total = 5',"
+                    + " 'a == b', 'ACTIVE.keySet().toString() + \" = \"', 'calculator.priceOf(new BigDecimal(\"1200.00\"))'].map(pvChanges))"));
+        } finally {
+            page.close();
+        }
+        List<ActivityStore.Step> steps = new ArrayList<>(saleSteps());
+        steps.add(3, new ActivityStore.Step("INSPECT", "Evaluate sales.start()", "OK", List.of("Arguments:",
+                "  expression: sales.start()",
+                "Result: sales.start() = undefined",
+                ReportFormat.TECHNICAL_DETAILS,
+                "Tool: xdebug_evaluate_expression"),
+                100, "2026-11-30T17:25:12Z", "2026-11-30T17:25:12Z"));
+        page = conclusion(problems, answered("RECORDED", steps, COMPARE_ANSWER, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("AGENT read after the agent itself changed the program"), sources);
+            assertFalse(sources.contains("OBSERVED read in the debugger"), sources);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-69 (REC-245, REC-246): values read together with text are found one by one; other values in the cell that were not read are the agent's; "
+            + "a case named after its test finds that test's result and its own reads")
+    void valuesReadTogetherAndCaseNamedAfterItsTest() {
+        List<String> problems = new ArrayList<>();
+        String answer = COMPARE_ANSWER.replace("| Full run |", "| `PriceTest.total` |").replace("fails: `PriceTest.total` = `960.00`, expected `1200.00`", "fails: 960.00, expected 1200.00")
+                .replace("| `Registry.bestRate()` = `0.20` |", "| `Registry.bestRate()` = `0.20`, `size` = `3` |");
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), answer, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("OBSERVED test failed"), sources);
+            assertTrue(sources.contains("AGENT the other values"), sources);
+            assertEquals("[true,true,false,false,true]", page.evaluate("() => { const r = {e: '\"this.region=\" + this.region + \"  that.region=\" + that.region + \"  same \" + a.equals(b.id)',"
+                    + " v: '\"this.region=WEST  that.region=EAST  same true\"'};"
+                    + " return JSON.stringify([pvGives(r, 'this.region', 'WEST'), pvGives(r, 'that.region', 'EAST'), pvGives(r, 'this.region', 'EAST'), pvGives(r, 'region', 'EAST'),"
+                    + " pvGives({e: 'bestRate() + \" | \"  + n', v: '\"0.20 | 1\"'}, 'bestRate()', '0.20')]); }"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-70 (REC-247): each box shows the code behind it with its class, method and line: where it starts, where the value was read, the failing check, "
+            + "the lines the fix added; the place where it starts only in a box that speaks of it")
+    void codeBehindTheBoxes() {
+        List<String> problems = new ArrayList<>();
+        String answer = COMPARE_ANSWER.replace("fails: `PriceTest.total` = `960.00`, expected `1200.00`", "fails: 960.00, expected 1200.00")
+                .replace("| Full run |", "| `PriceTest.total` in the full run |").replace("| `Registry.bestRate()` = `0.20` |", "| `bestRate()` = `0.20` |")
+                .replace("| `SaleTest` ends it in `@AfterEach` |", "| ends it in `@AfterEach` |");
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), answer, CHANGED_SOURCE));
+        try {
+            String code = String.valueOf(page.evaluate("() => [...document.querySelectorAll('#pv .pvb')].map(e => (e.querySelector('.pvw') || {innerText: '-'}).innerText.replace(/\\s+/g, ' ').trim())"));
+            assertTrue(code.contains("void start() { sales.start(); }") && code.contains("SaleTest.java:4"), code);
+            assertTrue(code.contains("PriceCalculator.priceOf() \u00b7 PriceCalculator.java:14"), code);
+            assertTrue(code.contains("PriceTest.java:17"), code);
+            assertTrue(code.contains("@AfterEach void end() { sales.end(); }"), code);
+            assertTrue(((String) page.evaluate("() => document.querySelectorAll('#pv .pvb')[4].innerText")).contains("Registry"), "the class the value was read from");
+            assertTrue(String.valueOf(page.evaluate(SOURCES)).contains("OBSERVED code change recorded"));
+            assertEquals("good,bad,good", page.evaluate("() => [...document.querySelectorAll('#pv .pvlane')].map(e => e.classList.contains('bad') ? 'bad' : 'good').join()"),
+                    "REC-248: a lane per case in the colour of its result");
+        } finally {
+            page.close();
+        }
+        page = conclusion(problems, answered("RECORDED", saleSteps(), answer.replace("| `SaleTest.start` never ends the sale |", "| something else ran |"), CHANGED_SOURCE));
+        try {
+            assertFalse(String.valueOf(page.evaluate("() => document.querySelectorAll('#pv .pvb')[3].innerText")).contains("SaleTest.java:4"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-71 (REC-249): a wrong result shows the actual and the expected value side by side, however the answer says it; without an expected value the cell stays as it is")
+    void actualAndExpected() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), COMPARE_ANSWER, CHANGED_SOURCE));
+        try {
+            assertEquals("actual 960.00 expected 1200.00", page.evaluate("() => document.querySelector('#pv .pvx').innerText.replace(/\\s+/g, ' ').trim()"));
+            assertEquals(1, page.locator("#pv .pvx").count(), "only the wrong case");
+            assertEquals("960.00|1200.00|;960.00|1200.00|;960.00|1200.00|;2999.00|3149.00|for West;null|undefined|no price at all;null|undefined|expected a price",
+                    page.evaluate("() => ['wrong: 960.00, expected 1200.00', 'fails: expected `1200.00` but was `960.00`', 'wrong: `customersPay` fails, expected 1200.00, was 960.00',"
+                            + " 'wrong: `2999.00` instead of `3149.00` for West', 'wrong: no price at all', 'wrong: expected a price']"
+                            + ".map(x => { const c = pvCell(x); pvExpect(c); return c.value + '|' + c.exp + '|' + c.text; }).join(';')"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-72 (REC-250): a case whose name holds the test's method alone finds that test: its result, the read inside it and the failing check; the lines of the fix also beside a class name")
+    void caseNamedAfterTheMethodAlone() {
+        List<String> problems = new ArrayList<>();
+        String answer = COMPARE_ANSWER.replace("| Full run |", "| Full run, before fix: `total` |").replace("fails: `PriceTest.total` = `960.00`", "wrong: fails, `960.00`")
+                .replace("| After the fix |", "| Full run, after fix: `total` |").replace("| `SaleTest` ends it in `@AfterEach` | `Registry.bestRate()` = `0` | passes: `PriceTest.total` = `1200.00` |",
+                        "| `SaleTest` ends it in `@AfterEach` | - | passes: exit code 0 |");
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), answer, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("OBSERVED test failed") && sources.contains("OBSERVED test passed"), sources);
+            String text = (String) page.evaluate("() => document.querySelector('#pv').innerText");
+            assertTrue(text.contains("PriceTest.java:17") && text.contains("@AfterEach void end()"), text);
+        } finally {
+            page.close();
+        }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
 }

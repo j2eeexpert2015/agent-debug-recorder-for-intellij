@@ -69,4 +69,21 @@ class CauseSourceTest {
         assertEquals("{\"refs\":{\"A.java:91\":\"    save(order);\"}}", CauseSource.analysisJson(null, refs));
         assertNull(CauseSource.analysisJson(null, java.util.Map.of()));
     }
+
+    @Test
+    @DisplayName("U-115 (REC-237): the picture turned off goes with the answer's analysis; on, the analysis is unchanged")
+    void pictureOffGoesWithTheAnswer() {
+        assertEquals("{\"picture\":false}", CauseSource.withPicture(null, false));
+        assertEquals("{\"picture\":false,\"refs\":{}}", CauseSource.withPicture("{\"refs\":{}}", false));
+        assertEquals("{\"refs\":{}}", CauseSource.withPicture("{\"refs\":{}}", true));
+        assertNull(CauseSource.withPicture(null, true));
+    }
+
+    @Test
+    @DisplayName("U-116 (REC-239): the place on the \"Starts at\" line wins over an earlier place under Root cause; without a place on it, the first one as before")
+    void startsAtLine() {
+        assertEquals(new CauseSource.Ref("", "SaleTest.java", 19), CauseSource.firstRef("## Root cause\n1. **In short**: read at `Price.java:14`.\n"
+                + "2. **Starts at**: `SaleTest.java:19`\n3. **Deciding value**: at `Price.java:14`.\n\n## Fix\nEnd it."));
+        assertEquals(new CauseSource.Ref("", "Price.java", 14), CauseSource.firstRef("## Root cause\nRead at `Price.java:14`.\n**Starts at**: not known\n\n## Fix\nNone."));
+    }
 }

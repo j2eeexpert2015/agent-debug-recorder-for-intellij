@@ -91,4 +91,14 @@ class ActivityKindsTest {
         assertEquals("", ActivityKinds.kind(step("OTHER", "Recording stopped", List.of(), "Source: Agent Debug Recorder")),
                 "the recorder's own notes keep their look");
     }
+
+    @Test
+    @DisplayName("AK-OWN (REC-241): the run configuration the agent writes for itself and deletes again is not a code change; any other run configuration is")
+    void theAgentsOwnRunConfiguration() {
+        assertEquals("dbg", ActivityKinds.kind(step("OTHER", "Write agent-debug-tests.run.xml", List.of(), "Tool: Write", HOOK)));
+        assertEquals("cmd", ActivityKinds.kind(step("OTHER", "Shell: rm agent-debug-tests.run.xml", List.of(), "Tool: Bash",
+                "Changed: agent-debug-tests.run.xml", HOOK)));
+        assertEquals("ed", ActivityKinds.kind(step("OTHER", "Write Orders.run.xml", List.of(), "Tool: Write", HOOK)));
+        assertEquals("ed", ActivityKinds.kind(step("OTHER", "Edit Order.java", List.of(), "Tool: Edit", HOOK)));
+    }
 }

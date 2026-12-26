@@ -37,6 +37,7 @@ public final class RecorderSettingsConfigurable implements Configurable {
     private JBIntSpinner readyMinutes;
     private JBIntSpinner fixAttempts;
     private JBCheckBox buildFirst;
+    private JBCheckBox picture;
 
     public RecorderSettingsConfigurable(@NotNull Project project) {
         this.project = project;
@@ -55,6 +56,7 @@ public final class RecorderSettingsConfigurable implements Configurable {
         readyMinutes = new JBIntSpinner(DebugSkill.DEFAULT_READY_MINUTES, DebugSkill.MIN_READY_MINUTES, DebugSkill.MAX_READY_MINUTES);
         fixAttempts = new JBIntSpinner(DebugSkill.DEFAULT_FIX_ATTEMPTS, DebugSkill.MIN_FIX_ATTEMPTS, DebugSkill.MAX_FIX_ATTEMPTS);
         buildFirst = new JBCheckBox(AgentDebugRecorderBundle.message("settings.build.first"));
+        picture = new JBCheckBox(AgentDebugRecorderBundle.message("settings.picture"));
         JButton defaults = new JButton(AgentDebugRecorderBundle.message("settings.defaults"));
         defaults.addActionListener(e -> {
             installSkill.setSelected(DebugSkill.DEFAULT_INSTALL);
@@ -62,6 +64,7 @@ public final class RecorderSettingsConfigurable implements Configurable {
             readyMinutes.setNumber(DebugSkill.DEFAULT_READY_MINUTES);
             fixAttempts.setNumber(DebugSkill.DEFAULT_FIX_ATTEMPTS);
             buildFirst.setSelected(DebugSkill.DEFAULT_BUILD_FIRST);
+            picture.setSelected(DebugSkill.DEFAULT_PICTURE);
         });
         reset();
         // Short comments under their controls that wrap to the page's width, and titled sections (v0.3-40, Ayan
@@ -70,6 +73,9 @@ public final class RecorderSettingsConfigurable implements Configurable {
                 .addComponent(new TitledSeparator(AgentDebugRecorderBundle.message("settings.section.recording")))
                 .addComponent(recording)
                 .addComponent(comment("settings.recording.hint"), 0)
+                .addComponent(new TitledSeparator(AgentDebugRecorderBundle.message("settings.section.report")))
+                .addComponent(picture)
+                .addComponent(comment("settings.picture.hint"), 0)
                 .addComponent(new TitledSeparator(AgentDebugRecorderBundle.message("settings.section.skill")))
                 .addComponent(installSkill)
                 .addComponent(comment("settings.skill.hint"), 0)
@@ -92,7 +98,7 @@ public final class RecorderSettingsConfigurable implements Configurable {
         return recording.isSelected() != state.recording()
                 || installSkill.isSelected() != state.installSkill() || minutes.getNumber() != state.launchWaitMinutes()
                 || readyMinutes.getNumber() != state.readyWaitMinutes() || fixAttempts.getNumber() != state.fixAttempts()
-                || buildFirst.isSelected() != state.buildFirst();
+                || buildFirst.isSelected() != state.buildFirst() || picture.isSelected() != state.conclusionPicture();
     }
 
     @Override
@@ -101,12 +107,14 @@ public final class RecorderSettingsConfigurable implements Configurable {
         if (recording.isSelected() != state.recording())
             org.learningfromexperience.agentdebugrecorder.recording.RecorderService.getInstance(project).recordingOn(recording.isSelected());
         boolean skillChanged = minutes.getNumber() != state.launchWaitMinutes() || readyMinutes.getNumber() != state.readyWaitMinutes()
-                || fixAttempts.getNumber() != state.fixAttempts() || buildFirst.isSelected() != state.buildFirst();
+                || fixAttempts.getNumber() != state.fixAttempts() || buildFirst.isSelected() != state.buildFirst()
+                || picture.isSelected() != state.conclusionPicture();
         state.installSkill(installSkill.isSelected());
         state.launchWaitMinutes(minutes.getNumber());
         state.readyWaitMinutes(readyMinutes.getNumber());
         state.fixAttempts(fixAttempts.getNumber());
         state.buildFirst(buildFirst.isSelected());
+        state.conclusionPicture(picture.isSelected());
         if (skillChanged && state.installSkill() && Messages.showYesNoDialog(project,
                 AgentDebugRecorderBundle.message("settings.update.question"), AgentDebugRecorderBundle.message("settings.title"),
                 Messages.getQuestionIcon()) == Messages.YES)
@@ -122,6 +130,7 @@ public final class RecorderSettingsConfigurable implements Configurable {
         readyMinutes.setNumber(state.readyWaitMinutes());
         fixAttempts.setNumber(state.fixAttempts());
         buildFirst.setSelected(state.buildFirst());
+        picture.setSelected(state.conclusionPicture());
     }
 
     /**

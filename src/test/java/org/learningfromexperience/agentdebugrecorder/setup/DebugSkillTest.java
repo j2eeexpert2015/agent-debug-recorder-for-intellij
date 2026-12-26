@@ -173,7 +173,7 @@ class DebugSkillTest {
         assertTrue(skill.indexOf("## After the debug session has started") < words
                 && words < skill.indexOf("## When you are asked to fix the bug"), "with the debugging guidance, before the fix rule");
         assertTrue(skill.contains("Say exactly what you sent or ran."));
-        assertTrue(skill.contains("**What happened**") && skill.contains("**Deciding value**"));
+        assertTrue(skill.contains("`## What happened`") && skill.contains("**Deciding value**"));
         assertTrue(skill.contains("as one decision, not a choice"));
         assertTrue(skill.contains("a line\n  `// before`") && skill.contains("a line `// after`"), "the shape the report draws as before and after");
         // REC-230 (0.5.13): an applied fix is not written again; a suggested one shows only real lines, a block per place
@@ -452,5 +452,53 @@ class DebugSkillTest {
         int n = 0;
         for (int at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) n++;
         return n;
+    }
+
+    @Test
+    @DisplayName("U-113 (REC-234): the skill asks for a plain opening, and for a table with the picture's four columns when the result depends on the case; no value that was not read")
+    void answerForThePicture() {
+        String skill = DebugSkill.render(5, 5, false, "idea");
+        int section = skill.indexOf("## Your final answer"), opening = skill.indexOf("**In short**", section),
+                value = skill.indexOf("**Deciding value**", section), happened = skill.indexOf("`## What happened`", section), fix = skill.indexOf("- `## Fix`", section);
+        assertTrue(section > 0 && section < opening && opening < value && value < happened && happened < fix, "a section of its own (REC-238)");
+        assertTrue(skill.contains("Use these six headings, in this order.") && skill.contains("| Step | Place | What happens | Value read |"));
+        assertTrue(skill.contains("| Case | Before it | Deciding value | Result |"), "the columns the page draws");
+        assertTrue(skill.contains("Start every result with `correct`, `wrong`, `passes` or `fails`, then the test or method as `Class.method`."));
+        assertTrue(skill.contains("**Starts at**: the `File.java:line` of the one line where it begins, as the file was before your fix."), "REC-239");
+        assertTrue(skill.contains("deciding value only if you read it while that case ran"));
+    }
+
+    @Test
+    @DisplayName("U-114 (REC-237): with the picture turned off the skill asks for the answer as before REC-234; no marker is left in either text; on by default")
+    void pictureOff() {
+        String on = DebugSkill.render(5, 5, 3, false, true, "idea"), off = DebugSkill.render(5, 5, 3, false, false, "idea");
+        assertEquals(on, DebugSkill.render(5, 5, 3, false, "idea"), "on by default");
+        assertTrue(on.contains("**In short**") && on.contains("| Case | Before it |"));
+        assertFalse(off.contains("**In short**") || off.contains("| Case | Before it |"));
+        assertTrue(off.contains("  1. One or two sentences that a developer who does not know the framework's internals can follow"));
+        assertTrue(off.contains("**What happened**") && off.contains("Use these five headings, in this order.") && !off.contains("`## What happened`"));
+        for (String skill : java.util.List.of(on, off)) {
+            assertFalse(skill.contains("PICTURE}}"), "no marker left");
+            assertEquals(DebugSkill.Found.OURS, DebugSkill.found(skill), "still ours, so a changed setting can update it");
+        }
+    }
+
+    @Test
+    @DisplayName("U-117 (REC-241): tests that fail only together are debugged in one run: the agent makes a temporary run configuration for the folder when none covers it, deletes it, and asks only when that fails; with the picture on or off")
+    void testsThatFailOnlyTogether() {
+        for (boolean picture : new boolean[] {true, false}) {
+            String skill = DebugSkill.render(5, 5, 3, false, picture, "idea");
+            int start = skill.indexOf("## Starting a debug session"), rule = skill.indexOf("A folder or package is not a file to start."),
+                    file = skill.indexOf("write `agent-debug-tests.run.xml` directly in that root folder"), ask = skill.indexOf("ask the user to run that folder once");
+            assertTrue(start > 0 && start < rule && rule < file && file < ask && ask < skill.indexOf("## After a timeout"), "make it first, ask only then");
+            assertTrue(skill.contains("<configuration name=\"agent-debug-tests\" type=\"JUnit\" factoryName=\"JUnit\">")
+                    && skill.contains("<option name=\"TEST_OBJECT\" value=\"directory\" />"));
+            assertTrue(skill.contains("delete the file you wrote"));
+            assertTrue(skill.contains("When the cause is in a\ntest (for example one that leaves shared state behind), fix it there"), "REC-243");
+            assertTrue(skill.contains("When you only want its answer, remove your breakpoints first."), "REC-246");
+            assertEquals(picture, skill.contains("The first row is the case that works, of that same"), "REC-246");
+            assertEquals(picture, skill.contains("Never a number alone in a cell"), "REC-247");
+            assertTrue(skill.contains("If nobody can answer, say under `## Root cause`"), "a run without a user still ends with an answer");
+        }
     }
 }

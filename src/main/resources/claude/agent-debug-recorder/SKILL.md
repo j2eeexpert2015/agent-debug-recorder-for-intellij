@@ -43,6 +43,37 @@ it, or take the right name from the list in it; do not guess another name.
   program. A timeout does not mean the launch failed: IntelliJ carries on.
 - Start either with the exact name of a run configuration that exists (list them first), or with the file and line of
   what to run: the program's main class, or the test class or method.
+- A folder or package is not a file to start. To run several test classes together, use a run configuration that covers
+  them: list the configurations with the root folder of the project open in IntelliJ IDEA as `projectPath`, not a module's
+  folder, and without `filePath`.
+
+If a problem shows only when tests run together, debug that joint run. Separate sessions do not share state, so do not
+debug the classes one by one instead, and do not put the missing state in by hand with an evaluate call. If no
+configuration covers the tests and they are JUnit tests, make a temporary one yourself:
+
+1. Take the module's name from `get_project_modules`.
+2. With your own file-writing tool, not a shell command, write `agent-debug-tests.run.xml` directly in that root folder,
+   not in a folder below it, with the module's name and the full path of the test folder, with forward slashes:
+
+   ```xml
+   <component name="ProjectRunConfigurationManager">
+     <configuration name="agent-debug-tests" type="JUnit" factoryName="JUnit">
+       <module name="orders" />
+       <dir value="C:/work/shop/orders/src/test/java" />
+       <option name="TEST_OBJECT" value="directory" />
+       <method v="2">
+         <option name="Make" enabled="true" />
+       </method>
+     </configuration>
+   </component>
+   ```
+3. List the configurations again, as above; IntelliJ IDEA needs a moment, so if it is not there yet, wait 3 seconds and
+   list them once more. Then start `agent-debug-tests` by its name.
+4. If it still is not listed, ask the user to run that folder once in IntelliJ IDEA (right-click it, then Run), which
+   makes a configuration. If nobody can answer, say under `## Root cause` that the joint run itself was not debugged.
+
+After a fix, run the same configuration again with `execute_run_configuration`: it is the whole test run to check, in
+place of the build tool's. When you are done, delete the file you wrote.
 
 ## After a timeout, or a result without a running session
 
@@ -79,6 +110,11 @@ or logpoints are never hit, check that the requests reach the application you st
 If an expression does not compile because a method or field does not exist, look it up in the class's source and try
 once more. If you report a different value instead, say what it stands for.
 
+## Requests while breakpoints are set
+
+A request stops at your breakpoint and does not answer until you resume. Send it in the background when you want the
+pause. When you only want its answer, remove your breakpoints first.
+
 ## Resuming and stepping
 
 `xdebug_control_session` waits up to its `timeout` (30 seconds by default) for the program to pause again. When you
@@ -114,7 +150,8 @@ If the cause was already found earlier in this conversation, do not debug it aga
 once to see that it still fails (the code may have changed since), then fix and verify. Under `## Root cause` you may
 refer to your earlier answer instead of repeating it.
 
-Change the code under test, not the failing test, unless the user asks you to change the test.
+Change the code under test, not the failing test, unless the user asks you to change the test. When the cause is in a
+test (for example one that leaves shared state behind), fix it there, without weakening any assertion.
 
 If the project has tests, add a regression test for this bug next to them. The test must fail without your fix and
 pass with it. Write this test even if you also check the fix by sending requests to the running program: the requests
@@ -187,19 +224,58 @@ into or next to the project.
 Finish the investigation first. This section only says how to write your final answer; it does not change how you
 debug.
 
+{{#PICTURE}}
+Use these six headings, in this order. If a section does not apply or you cannot complete it reliably, say why under
+{{/PICTURE}}
+{{^PICTURE}}
 Use these five headings, in this order. If a section does not apply or you cannot complete it reliably, say why under
+{{/PICTURE}}
 it.
 
 - `## Root cause`: in this order:
+{{#PICTURE}}
+  1. **In short**: two to four short sentences, for a developer who has never seen this code: what the class that holds
+     the wrong value is for, what goes wrong, and what the user or the test sees.
+  2. **Starts at**: the `File.java:line` of the one line where it begins, as the file was before your fix.
+  3. **Deciding value**: the value you read at a pause or from a logpoint that proves the cause, not only what the
+{{/PICTURE}}
+{{^PICTURE}}
   1. One or two sentences that a developer who does not know the framework's internals can follow: what goes wrong,
      where (`File.java:line`, with its project-relative path if you can) and why.
   2. **What happened**: the failing request, test or run as a short numbered list, in the order it ran, each step
      with its `File.java:line` and the values you read there.
   3. **Deciding value**: the value you read at a pause or from a logpoint that proves the cause, not only what the
+{{/PICTURE}}
      code or the call stack suggests. If you could not read one, say so.
 
   Keep what you observed at runtime apart from what you infer. Say if any uncertainty remains; if you are not sure of
   the cause, say so and do not present a fix as certain.
+{{#PICTURE}}
+- `## What happened`: always exactly one Markdown table, and no other text. The report draws a picture from it, so keep
+  the column names as they are here and every cell under 15 words.
+  If the same code or test gives a right result in one case and a wrong one in another (a test alone and in the full
+  run, one customer and another), one row per case, two to four rows. The first row is the case that works, of that same
+  code or test, also if you know it only from the user. `After the fix` is the last one if you fixed it:
+
+  | Case | Before it | Deciding value | Result |
+  |---|---|---|---|
+  | Germany only | - | `TaxCache.rate()` = `0.19` | correct: `InvoiceService.total` = `119.00` |
+  | France after Germany | `TaxCache.load` keeps the rate of Germany | `TaxCache.rate()` = `0.19` | wrong: `InvoiceService.total` = `119.00`, expected `120.00` |
+
+  Start every result with `correct`, `wrong`, `passes` or `fails`, then the test or method as `Class.method`. Give a
+  deciding value only if you read it while that case ran, best inside the method that gives the result, by evaluating
+  that name on its own; otherwise say in a few words what follows from the code. Use the same value in every row, the one
+  the wrong result is computed from. Never a number alone in a cell: name the method, field or variable it belongs to.
+  Only the cases that explain the reported problem, not one row per failing test.
+  In every other case, one row per step of the failing run, in the order it ran, two to six rows:
+
+  | Step | Place | What happens | Value read |
+  |---|---|---|---|
+  | 1 | `OrderController.java:24` | receives the order | `request.quantity` = `3` |
+  | 2 | `StockService.java:41` | takes the stock a second time | `stock` = `0` |
+
+  Write `-` in a cell that has nothing to say.
+{{/PICTURE}}
 - `## Fix`: the smallest safe change, as one decision, not a choice. If you applied it, say so in its first sentence,
   and do not write the code again: for each changed file give its project-relative path and say in one or two
   sentences what you changed and why (the recording and the IDE show the exact change). If you only suggest it, give

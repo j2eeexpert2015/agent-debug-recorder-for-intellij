@@ -23,6 +23,8 @@ final class ActivityKinds {
     /** REC-111: the agent's editing tools (Claude Code's and IntelliJ MCP's). */
     private static final Pattern EDITING = Pattern.compile("^(Edit|Write|MultiEdit|NotebookEdit|replace_text_in_file"
             + "|create_new_file|apply_patch|rename_refactoring|reformat_file)$");
+    /** REC-241: the run configuration the agent writes for itself and deletes again: a tool of its debugging, not a code change. */
+    private static final Pattern OWN_RUN = Pattern.compile("(^|[\\s\\\\/])agent-debug-tests\\.run\\.xml$");
     private static final Pattern NO_PAUSE = Pattern.compile("^\\s*(suspendPolicy: NONE|logExpression: .*)$");
 
     private ActivityKinds() {
@@ -52,6 +54,10 @@ final class ActivityKinds {
         }
         if ("BREAKPOINT".equals(step.kind()) && title.startsWith("Breakpoint "))
             return title.startsWith("Breakpoint removed") ? REMOVED : title.contains("(doesn't pause)") ? LOGPOINT : BREAKPOINT;
+        String changed = line(d.technical(), "Changed: ");
+        boolean ownRun = OWN_RUN.matcher((changed != null ? changed : title).trim()).find();
+        if (ownRun && changed != null) return COMMAND;
+        if (ownRun && tool != null && EDITING.matcher(tool).matches()) return DEBUGGER;
         if (tool != null && EDITING.matcher(tool).matches()) return EDIT;
         if (line(d.technical(), "Changed: ") != null) return EDIT;   // a command that changed files (REC-111)
         if (SHELL.matcher(title).find()) return COMMAND;

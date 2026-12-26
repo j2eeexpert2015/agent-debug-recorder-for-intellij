@@ -34,6 +34,8 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
         /** REC-227: attempts at a fix before the agent stops and reports. */
         public int fixAttempts = DebugSkill.DEFAULT_FIX_ATTEMPTS;
         public boolean buildFirst = DebugSkill.DEFAULT_BUILD_FIRST;
+        /** REC-237: the picture of what happened in the Conclusion, and the skill's text for it. */
+        public boolean conclusionPicture = DebugSkill.DEFAULT_PICTURE;
         /** Recording on for this project (REC-95, v0.3-40); off, the agent still debugs and nothing is recorded. */
         public boolean recording = true;
         /** REC-179: "Keep the agent's context small" chosen in Set Up (off by default). */
@@ -114,6 +116,15 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
         settings.fixAttempts = DebugSkill.clampFix(attempts);
     }
 
+    /** REC-237: whether the Conclusion shows the picture of what happened, for answers from now on. */
+    public synchronized boolean conclusionPicture() {
+        return settings.conclusionPicture;
+    }
+
+    public synchronized void conclusionPicture(boolean on) {
+        settings.conclusionPicture = on;
+    }
+
     /** Whether this project records the agent's debugging (on unless you turned it off). */
     public synchronized boolean recording() {
         return settings.recording;
@@ -171,6 +182,6 @@ public final class ClaudeSetupState implements PersistentStateComponent<ClaudeSe
 
     /** The skill's text for the current settings and the given server name. */
     public @NotNull String skillText(@NotNull String serverName) {
-        return DebugSkill.render(launchWaitMinutes(), readyWaitMinutes(), fixAttempts(), buildFirst(), serverName);
+        return DebugSkill.render(launchWaitMinutes(), readyWaitMinutes(), fixAttempts(), buildFirst(), conclusionPicture(), serverName);
     }
 }

@@ -23,6 +23,8 @@ its own, without the Eclipse project.
 
 | Date | File | Change | Why |
 |---|---|---|---|
+| 25 Dec 2026 (0.5.15) | `src/main/resources/.../activity/activity-app.js` | `pv…` functions and their calls in `fixVerify()`: the picture of what happened, the code before the agent's change, names as links; "Where it starts" | REC-234, REC-235, REC-236; IntelliJ only |
+| 25 Dec 2026 (0.5.15) | `src/main/resources/.../activity/activity-intellij.css` | A block at the end for the picture | Same |
 | 1 Dec 2026 | `report/build.gradle.kts` (not a copied file) | Playwright test dependency; `test` excludes the tag `browser`; new task `browserTest` runs it | Browser tests of the page and report (`docs/testing/testing.md`) |
 | 1 Dec 2026 | `src/main/java/.../activity/ActivityPage.java` | Constant `RECORDED`; for that mode: no "After it finishes" line, "the recorder cannot verify it" instead of "Eclipse cannot verify it" (page and Markdown), the Investigation ID text no longer says the agent passes it | The recorder only watches IntelliJ; the Eclipse wording was false there (rerun report, 1 Dec) |
 | 1 Dec 2026 | `src/main/resources/.../activity/activity-app.js` | `isIJ()`, `hostText()`, `hostLinks()`: in mode `RECORDED` the diagram, routes and labels name IntelliJ IDEA and its debugger, not the Eclipse plugin; no Stop button; no "Cleaned up automatically"; the end reason comes from the conclusion; "The agent finished its turn" | Same reason |
