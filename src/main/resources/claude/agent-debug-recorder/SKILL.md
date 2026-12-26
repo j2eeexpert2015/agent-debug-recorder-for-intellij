@@ -110,6 +110,11 @@ or logpoints are never hit, check that the requests reach the application you st
 If an expression does not compile because a method or field does not exist, look it up in the class's source and try
 once more. If you report a different value instead, say what it stands for.
 
+## Requests while breakpoints are set
+
+A request stops at your breakpoint and does not answer until you resume. Send it in the background when you want the
+pause. When you only want its answer, remove your breakpoints first.
+
 ## Resuming and stepping
 
 `xdebug_control_session` waits up to its `timeout` (30 seconds by default) for the program to pause again. When you
@@ -249,7 +254,8 @@ it.
 - `## What happened`: always exactly one Markdown table, and no other text. The report draws a picture from it, so keep
   the column names as they are here and every cell under 15 words.
   If the same code or test gives a right result in one case and a wrong one in another (a test alone and in the full
-  run, one customer and another), one row per case, two to four rows, and `After the fix` as the last one if you fixed it:
+  run, one customer and another), one row per case, two to four rows. The first row is the case that works, of that same
+  code or test, also if you know it only from the user. `After the fix` is the last one if you fixed it:
 
   | Case | Before it | Deciding value | Result |
   |---|---|---|---|
@@ -259,7 +265,8 @@ it.
   Start every result with `correct`, `wrong`, `passes` or `fails`, then the test or method as `Class.method`. Give a
   deciding value only if you read it while that case ran, best inside the method that gives the result, by evaluating
   that name on its own; otherwise say in a few words what follows from the code. Use the same value in every row, the one
-  the wrong result is computed from. Only the cases that explain the reported problem, not one row per failing test.
+  the wrong result is computed from. Never a number alone in a cell: name the method, field or variable it belongs to.
+  Only the cases that explain the reported problem, not one row per failing test.
   In every other case, one row per step of the failing run, in the order it ran, two to six rows:
 
   | Step | Place | What happens | Value read |

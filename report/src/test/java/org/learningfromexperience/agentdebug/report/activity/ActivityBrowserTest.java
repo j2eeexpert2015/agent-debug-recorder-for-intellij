@@ -2937,7 +2937,8 @@ class ActivityBrowserTest {
         try {
             assertEquals(Boolean.TRUE, page.evaluate("() => pvGives({e: 'Registry.bestRate()', v: '\"0.20\" {BigDecimal@2681}'}, 'bestRate()', '0.20')"));
             assertEquals(Boolean.FALSE, page.evaluate("() => pvGives({e: 'Registry.bestRate()', v: '\"0.20\" {BigDecimal@2681}'}, 'bestRate()', '0.2')"));
-            assertTrue(((List<?>) page.evaluate(SOURCES)).contains("OBSERVED read in the debugger, in PriceCalculator.priceOf()"), String.valueOf(page.evaluate(SOURCES)));
+            assertTrue(((List<?>) page.evaluate(SOURCES)).contains("OBSERVED read in the debugger"), String.valueOf(page.evaluate(SOURCES)));
+            assertTrue(((String) page.evaluate("() => document.querySelector('#pv').innerText")).contains("PriceCalculator.priceOf()"), "where it was read");
             assertTrue(((String) page.evaluate("() => document.querySelector('.fv .src .hl').innerText")).contains("void start()"));
             assertFalse(((String) page.evaluate("() => document.querySelector('.fv .pvshort').innerText")).toLowerCase(java.util.Locale.ROOT).contains("starts at"));
         } finally {
@@ -3014,6 +3015,77 @@ class ActivityBrowserTest {
             String sources = String.valueOf(page.evaluate(SOURCES));
             assertTrue(sources.contains("AGENT read after the agent itself changed the program"), sources);
             assertFalse(sources.contains("OBSERVED read in the debugger"), sources);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-69 (REC-245, REC-246): values read together with text are found one by one; other values in the cell that were not read are the agent's; "
+            + "a case named after its test finds that test's result and its own reads")
+    void valuesReadTogetherAndCaseNamedAfterItsTest() {
+        List<String> problems = new ArrayList<>();
+        String answer = COMPARE_ANSWER.replace("| Full run |", "| `PriceTest.total` |").replace("fails: `PriceTest.total` = `960.00`, expected `1200.00`", "fails: 960.00, expected 1200.00")
+                .replace("| `Registry.bestRate()` = `0.20` |", "| `Registry.bestRate()` = `0.20`, `size` = `3` |");
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), answer, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("OBSERVED test failed"), sources);
+            assertTrue(sources.contains("AGENT the other values"), sources);
+            assertEquals("[true,true,false,false,true]", page.evaluate("() => { const r = {e: '\"this.region=\" + this.region + \"  that.region=\" + that.region + \"  same \" + a.equals(b.id)',"
+                    + " v: '\"this.region=WEST  that.region=EAST  same true\"'};"
+                    + " return JSON.stringify([pvGives(r, 'this.region', 'WEST'), pvGives(r, 'that.region', 'EAST'), pvGives(r, 'this.region', 'EAST'), pvGives(r, 'region', 'EAST'),"
+                    + " pvGives({e: 'bestRate() + \" | \"  + n', v: '\"0.20 | 1\"'}, 'bestRate()', '0.20')]); }"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-70 (REC-247): each box shows the code behind it with its class, method and line: where it starts, where the value was read, the failing check, "
+            + "the lines the fix added; the place where it starts only in a box that speaks of it")
+    void codeBehindTheBoxes() {
+        List<String> problems = new ArrayList<>();
+        String answer = COMPARE_ANSWER.replace("fails: `PriceTest.total` = `960.00`, expected `1200.00`", "fails: 960.00, expected 1200.00")
+                .replace("| Full run |", "| `PriceTest.total` in the full run |").replace("| `Registry.bestRate()` = `0.20` |", "| `bestRate()` = `0.20` |")
+                .replace("| `SaleTest` ends it in `@AfterEach` |", "| ends it in `@AfterEach` |");
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), answer, CHANGED_SOURCE));
+        try {
+            String code = String.valueOf(page.evaluate("() => [...document.querySelectorAll('#pv .pvb')].map(e => (e.querySelector('.pvw') || {innerText: '-'}).innerText.replace(/\\s+/g, ' ').trim())"));
+            assertTrue(code.contains("void start() { sales.start(); }") && code.contains("SaleTest.java:4"), code);
+            assertTrue(code.contains("PriceCalculator.priceOf() \u00b7 PriceCalculator.java:14"), code);
+            assertTrue(code.contains("PriceTest.java:17"), code);
+            assertTrue(code.contains("@AfterEach void end() { sales.end(); }"), code);
+            assertTrue(((String) page.evaluate("() => document.querySelectorAll('#pv .pvb')[4].innerText")).contains("Registry"), "the class the value was read from");
+            assertTrue(String.valueOf(page.evaluate(SOURCES)).contains("OBSERVED code change recorded"));
+            assertEquals("good,bad,good", page.evaluate("() => [...document.querySelectorAll('#pv .pvlane')].map(e => e.classList.contains('bad') ? 'bad' : 'good').join()"),
+                    "REC-248: a lane per case in the colour of its result");
+        } finally {
+            page.close();
+        }
+        page = conclusion(problems, answered("RECORDED", saleSteps(), answer.replace("| `SaleTest.start` never ends the sale |", "| something else ran |"), CHANGED_SOURCE));
+        try {
+            assertFalse(String.valueOf(page.evaluate("() => document.querySelectorAll('#pv .pvb')[3].innerText")).contains("SaleTest.java:4"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-71 (REC-249): a wrong result shows the actual and the expected value side by side, however the answer says it; without an expected value the cell stays as it is")
+    void actualAndExpected() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), COMPARE_ANSWER, CHANGED_SOURCE));
+        try {
+            assertEquals("actual 960.00 expected 1200.00", page.evaluate("() => document.querySelector('#pv .pvx').innerText.replace(/\\s+/g, ' ').trim()"));
+            assertEquals(1, page.locator("#pv .pvx").count(), "only the wrong case");
+            assertEquals("960.00|1200.00|;960.00|1200.00|;960.00|1200.00|;2999.00|3149.00|for West;null|undefined|no price at all;null|undefined|expected a price",
+                    page.evaluate("() => ['wrong: 960.00, expected 1200.00', 'fails: expected `1200.00` but was `960.00`', 'wrong: `customersPay` fails, expected 1200.00, was 960.00',"
+                            + " 'wrong: `2999.00` instead of `3149.00` for West', 'wrong: no price at all', 'wrong: expected a price']"
+                            + ".map(x => { const c = pvCell(x); pvExpect(c); return c.value + '|' + c.exp + '|' + c.text; }).join(';')"));
         } finally {
             page.close();
         }

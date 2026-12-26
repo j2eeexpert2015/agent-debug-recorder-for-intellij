@@ -14,6 +14,7 @@
   box at a time. An answer that fits neither is shown as text, as before.
 - Each box says where it comes from: OBSERVED with what was recorded (a value read in the debugger, a test result, a code
   change) and its step, or AGENT for the agent's own words.
+- Where the recording has it, a box shows the line of code behind it, with its class, method and line.
 - Settings | Tools | Agent Debug Recorder: "Show a picture of what happened in the Conclusion", on by default. Off, the
   Conclusion shows the agent's text only and the debugging skill asks for the answer as before.
 - Class and method names in the Conclusion are links. In IntelliJ IDEA they open the code; in a saved report they go to

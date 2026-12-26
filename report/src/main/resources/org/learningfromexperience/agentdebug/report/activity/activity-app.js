@@ -1015,11 +1015,27 @@ function pvNorm(e){return String(e||'').replace(/\s+/g,'').replace(/\.(toString|
 // (IntelliJ writes the object after a value it shows as text: "0.20" {BigDecimal@2681})
 function pvVal(v){return String(v==null?'':v).trim().replace(/^("[\s\S]*")\s*\{[\w$.\[\]]+@\d+\}$/,'$1').replace(/^"([\s\S]*)"$/,'$1').replace(/\s+/g,'');}
 // two names for the same thing: equal, or one is the other's end (ACTIVE and PromotionRegistry.ACTIVE)
-function pvSame(a,b){a=pvNorm(a);b=pvNorm(b);return !!a&&!!b&&(a===b||a.slice(-b.length-1)==='.'+b||b.slice(-a.length-1)==='.'+a);}
-// The read gives this value of this name: the expression is the name, or begins with it (name + " text" + ...: the result
-// then begins with the value and that text)
-function pvGives(r,name,value){if(pvSame(r.e,name))return pvVal(r.v)===pvVal(value);var m=String(r.e).match(/^([^"+]+?)\s*\+\s*"([^"\\]+)"/);
-  return !!m&&pvSame(m[1],name)&&pvVal(value)!==''&&pvVal(r.v).indexOf(pvVal(value)+m[2].replace(/\s+/g,''))===0&&!/^[\w.]/.test(m[2]);}
+// (this.region is never that.region)
+function pvSame(a,b){var own=function(x){return /^\s*this\./.test(String(x||''));},far=function(x){return !own(x)&&pvNorm(x).indexOf('.')>0;};
+  if((own(a)&&far(b))||(own(b)&&far(a)))return false;a=pvNorm(a);b=pvNorm(b);return !!a&&!!b&&(a===b||a.slice(-b.length-1)==='.'+b||b.slice(-a.length-1)==='.'+a);}
+// REC-245: the values inside one read that joins them with text ("region=" + this.region + "  id=" + id gives
+// "region=WEST  id=7"): the texts in the expression are found in the result, what stands between them are the values.
+// Null when it is not such a read, or when a value cannot be told from the text beside it.
+function pvParts1(e,v){var P=[],cur='',d=0,q=false,i,c;e=String(e);
+  for(i=0;i<e.length;i++){c=e.charAt(i);if(q){cur+=c;if(c==='\\')cur+=e.charAt(++i)||'';else if(c==='"')q=false;continue;}
+    if(c==='"')q=true;else if(/[(\[{]/.test(c))d++;else if(/[)\]}]/.test(c))d--;
+    if(c==='+'&&!d&&e.charAt(i+1)!=='+'&&e.charAt(i-1)!=='+'){P.push(cur.trim());cur='';}else cur+=c;}
+  P.push(cur.trim());var isText=function(x){return /^"([^"\\]|\\.)*"$/.test(x);};
+  if(P.length<2||!P.some(isText)||P.some(function(x){return !x;}))return null;
+  for(i=1;i<P.length;i++)if(!isText(P[i])&&!isText(P[i-1]))return null;
+  var names=[],re=P.map(function(x){if(isText(x)){try{return JSON.parse(x).replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&');}catch(z){return '(?!)';}}names.push(x);return '([\\s\\S]*?)';}).join('');
+  var m=new RegExp('^'+re+'$').exec(String(v).trim().replace(/\s*\{[\w$.\[\]]+@\d+\}$/,'').replace(/^"([\s\S]*)"$/,'$1'));
+  return m?names.map(function(n,x){return {e:n,v:m[x+1]};}):null;}
+// The read gives this value of this name: the expression is the name, or one of the parts it joins
+function pvGives(r,name,value){if(pvSame(r.e,name))return pvVal(r.v)===pvVal(value);if(pvVal(value)==='')return false;
+  if(r.parts===undefined)r.parts=pvParts1(r.e,r.v);
+  // two parts the name could mean, with different values: not told apart, so not found
+  var L=(r.parts||[]).filter(function(p){return pvSame(p.e,name);});return L.length>0&&L.every(function(p){return pvVal(p.v)===pvVal(value);});}
 function pvFrames(s){var l=(s.reader||[]).filter(function(x){return /^Frames: /.test(x);})[0];
   return l?l.slice(8).split(' < ').map(function(f){var m=f.trim().match(/([\w$]+)\.([\w$<>]+):(\d+)$/);return m?{c:m[1],m:m[2],line:+m[3]}:null;}).filter(Boolean):s.cls?[{c:String(s.cls).split('.').pop(),m:s.method,line:s.line}]:[];}
 function pvOwner(n){var m=String(n||'').replace(/\([^()]*\)/g,'').split('.');return m.length>1?{c:m[m.length-2],m:m[m.length-1]}:{c:m[0],m:''};}
@@ -1056,7 +1072,7 @@ function pvTestAt(p,st){var v=cvState(st),r=null;if(!v)return null;var T=v.check
 // steps. Read only elsewhere: says where. Not in the recording: the agent's words. Read only in a test that ended the other
 // way than this case (it passed, the case is the failing one): the value was seen, but not in this case, so it stays the
 // agent's conclusion, and the box says where it was seen.
-function pvValueTag(c,row,st){if(c.value==null||!c.name)return null;var ph=pvPhase(row,st),o=pvTestOf(row.result.name,st),
+function pvValueTag(c,row,st){if(c.value==null||!c.name)return null;var ph=pvPhase(row,st),o=pvRowTest(row,st),
     H=pvReads(st).filter(function(r){return ph(r.n)&&pvGives(r,c.name,c.value);});if(!H.length)return null;
   var own=H.filter(function(r){return r.by;});H=H.filter(function(r){return !r.by;});
   if(!H.length)return {not:pvTag('a','read after the agent itself changed the program '+fvSteps([own[0].by]))};
@@ -1068,14 +1084,27 @@ function pvValueTag(c,row,st){if(c.value==null||!c.name)return null;var ph=pvPha
       +fvSteps(no.filter(function(x){return x[1].c===no[0][1].c&&x[1].m===no[0][1].m;}).map(function(x){return x[0].n;})))};
     H=yes;}
   var I=o.m?H.filter(function(r){return pvFrames(r.p).some(function(f){return f.c===o.c&&f.m===o.m;});}):[],
-    out=I.length?I:H,far='';
-  if(!I.length&&row.name){var f=pvFrames(out[0].p),g=f.filter(function(x){return !/^(JUnit|Idea|TestsRepeater|Repeater|IdeaTestRunner)/.test(x.c)&&x.c!==String(pvOwner(c.name).c);})[0]||f[0];if(g)far=', in '+esc(g.c+'.'+g.m+'()');}
-  return pvTag('o','read in the debugger'+far+' '+fvSteps(out.map(function(r){return r.n;})));}
+    out=I.length?I:H;
+  // REC-247: where it was read, and the name as it was read (bestRate() was PromotionRegistry.bestRate(); this.region is the
+  // region of the class the program was in)
+  var top=pvFrames(out[0].p)[0]||null,full=pvSame(out[0].e,c.name)?out[0].e:((out[0].parts||[]).filter(function(q){return pvSame(q.e,c.name);})[0]||{e:c.name}).e;
+  full=full.trim().replace(/\.(toString|toPlainString|name)\(\)$/,'');   // how it was printed is not part of the name
+  c.at=top;if(/^\s*this\./.test(full)&&top)c.name=top.c+'.'+full.trim().slice(5);
+  else if(PV_NAME.test(full)&&pvOwner(full).m&&!pvOwner(c.name).m)c.name=full;
+  // the tag is about the value shown large; other values named beside it are looked up too, else they are the agent's
+  var rest=[];String(c.text||'').replace(/`([^`=]+?)\s*=\s*([^`=]+)`|`([^`=]+)`\s*=\s*`([^`]+)`/g,function(_,a,b,x,y){rest.push([(a||x).trim(),(b||y).trim()]);return _;});
+  var open=rest.some(function(p){return !out.some(function(r){return pvGives(r,p[0],p[1]);});});
+  return pvTag('o','read in the debugger '+fvSteps(out.map(function(r){return r.n;})))+(open?' '+pvTag('a','the other values'):'');}
 // The test a result names. A method alone counts when the recorded test runs know it in one class only.
 function pvTestOf(name,st){var o=pvOwner(name),v,C={};if(o.m||!o.c||!(v=cvState(st)))return o;
   v.checks.forEach(function(k){if(k.k==='test')(k.fn||[]).concat(k.pn||[]).forEach(function(n){var a=n.replace(/\(.*$/,'').split('.');if(a.length>1&&a[a.length-1]===o.c)C[a[a.length-2]]=1;});});
   var L=Object.keys(C);return L.length===1?{c:L[0],m:o.c}:o;}
-function pvTestTag(c,row,st){var o=pvTestOf(c.name,st);if(!o.m||c.ok===null)return null;var ph=pvPhase(row,st),v=cvState(st);if(!v)return null;
+// The test a case is about: the one its result names, else the first one its own name holds that a recorded run lists
+function pvRowTest(row,st){if(row.result.name)return pvTestOf(row.result.name,st);var v=cvState(st),r=null;
+  if(v)(String(row.name||'').match(/[A-Za-z_$][\w$]*\.[a-z_$][\w$]*/g)||[]).some(function(n){var o=pvOwner(n);
+    if(!v.checks.some(function(k){return k.k==='test'&&pvEnded(k,o.c,o.m)!==null;}))return false;r=o;return true;});
+  return r||{c:'',m:''};}
+function pvTestTag(c,row,st){var o=pvRowTest(row,st);if(!o.m||c.ok===null)return null;var ph=pvPhase(row,st),v=cvState(st);if(!v)return null;
   var hit=v.checks.filter(function(k){return k.k==='test'&&!k.ctrl&&ph(k.s.n)&&pvEnded(k,o.c,o.m)===c.ok;});
   return hit.length?pvTag('o','test '+(c.ok?'passed':'failed')+' '+fvSteps(hit.map(function(k){return k.s.n;}))):null;}
 function pvChangeTag(c,row,E){if(!pvAfterFix(row))return null;
@@ -1097,25 +1126,59 @@ function pvLink(label,name,K){var o=pvOwner(name),k=K[o.c],m=o.m;
 function fvNames(html,K){for(var k in K)return html.replace(/<code>([^<]*)<\/code>/g,function(all,t){return PV_NAME.test(t)?pvLink(all,t,K):all;});return html;}
 
 // ---- the picture
-function pvBox(c,o){var w=pvOwner(c.name),cls=c.name?(w.m?w.c:w.c):'',me=c.name&&w.m?w.m+(/\)$/.test(c.name)||o.method?'()':''):'';
+// REC-249 (Ayan, 26 Dec 12:45): a wrong result shows the actual and the expected value side by side. Read from the ways an
+// answer says it: `960.00`, expected `1200.00` / 960.00, expected 1200.00 / expected 1200.00 but was 960.00. No expected
+// value that can be read: the cell as it is.
+function pvExpect(c){if(c.ok!==false||c.exp!=null)return;var V='(?:`([^`]+)`|"([^"]+)"|(-?\\d+(?:[.,]\\d+)*))',t=String(c.text||''),
+    m=new RegExp('\\b(?:instead of|(?:but )?expected(?: value)?(?: is| was|:| =)?)\\s*'+V,'i').exec(t);if(!m)return;
+  var val=function(x){return x[1]||x[2]||x[3];},rest=t.slice(0,m.index)+' '+t.slice(m.index+m[0].length),act=c.value,a;
+  if(act==null){a=new RegExp('\\b(?:but )?(?:was|got|actual(?:ly)?(?: value)?|gives|returns)\\b[: =]*'+V,'i').exec(rest)||new RegExp('^\\s*'+V).exec(rest);
+    if(!a)return;act=val(a);rest=rest.slice(0,a.index)+' '+rest.slice(a.index+a[0].length);}
+  c.value=act;c.exp=val(m);c.text=rest.replace(/^(\s|[,;:.\u2013\u2014-]|\b(?:fails?|failed|but|and|with)\b)+/i,'').replace(/[\s,;:\u2013\u2014-]+$/,'').replace(/\s+([,;.])/g,'$1').trim();if(/^[.()\s]*$/.test(c.text))c.text='';}
+function pvBox(c,o){var w=pvOwner(c.name),cls=c.name?(w.m?w.c:w.c):'',arg=(String(c.name).match(/(\([^()]+\))$/)||[])[1]||'',me=c.name&&w.m?w.m+(arg||(/\)$/.test(c.name)||o.method?'()':'')):'';
   return '<div class="pvb'+(o.k?' '+o.k:'')+(o.dash?' dash':'')+(o.off?' pvoff':'')+'"'+(o.at||'')+'>'+(o.here?'<span class="pvhere">Starts here</span>':'')
     +(cls?'<span class="pvc">'+pvLink(esc(cls),c.name.indexOf('.')<0?cls:w.c+(o.member===false?'':'.'+w.m),o.K)+'</span>':'')+(me?'<span class="pvm">'+esc(me)+'</span>':'')
-    +(c.value!=null?'<span class="pvv">'+(esc(c.value)||'&#8220;&#8221;')+'</span>':'')
+    +(c.exp!=null?'<span class="pvx"><span><small>actual</small><b class="pvv">'+esc(c.value)+'</b></span><span><small>expected</small><b class="pvv want">'+esc(c.exp)+'</b></span></span>'
+      :c.value!=null?'<span class="pvv">'+(esc(c.value)||'&#8220;&#8221;')+'</span>':'')
     +(c.none?'<span class="pvt">'+(o.none||'Nothing')+'</span>':c.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(c.text),o.K))+'</span>':'')
-    +(o.tag?'<span class="pvf">'+o.tag+'</span>':'')+'</div>';}
+    +(o.code||'')+(o.tag?'<span class="pvf">'+o.tag+'</span>':'')+'</div>';}
+// REC-247 (Ayan, 26 Dec 12:00: which class, which method, which variable): the line of code behind a box, with its class,
+// method and line. Taken from the recording and the code read with the answer, never asked of the agent, so it costs no
+// tokens; no line at hand: the place alone.
+function pvInk(l){return esc(l).replace(/(&quot;|&#34;|")((?:(?!\1).)*)\1/g,'<i>$&</i>');}
+function pvCode(f,K,refs,line,name){if(!f)return '';var file=(K[f.c]&&K[f.c].f)||f.c+'.java',l=line!=null?line:refs&&refs[file+':'+f.line];
+  return '<span class="pvw">'+(l&&l.trim()?'<code>'+pvInk(l.trim())+'</code>':'')+'<span>'+(f.m&&name!==f.c+'.'+f.m?pvLink(esc(f.c+'.'+f.m+'()'),f.c+'.'+f.m,K)+' &#183; ':'')+fvLinks('<code>'+esc(file+':'+f.line)+'</code>')+'</span></span>';}
+// The place where it starts, for the box of what ran before: only when that box speaks of something in that line (its class,
+// its method or a name in the line), so a place that belongs elsewhere is not put there.
+function pvStart(c,src,st){if(!src||!src.lines||!src.lines.length||c.none)return null;var file=String(src.path||'').split('/').pop(),cl=file.replace(/\.(java|kt)$/,''),
+    n=+src.highlightFrom,i=n-(src.from||1),l=src.lines[i],m='',x;if(!l||!l.trim())return null;
+  for(;i>=0&&!m;i--){x=/^\s*(?:(?:public|protected|private|static|final|synchronized|abstract|fun|override|<[^>]+>)\s+)*[\w$<>\[\], .?]*?([a-zA-Z_$][\w$]*)\s*\([^;]*\)\s*(?:throws [\w$., ]+)?(?::\s*[\w$<>?]+\s*)?\{\s*$/.exec(src.lines[i]);
+    if(x&&!/^(if|for|while|switch|catch|synchronized|try|return|new|do|else)$/.test(x[1]))m=x[1];}
+  var words=(c.name+' '+(c.text.match(/`[^`]+`/g)||[]).join(' ')).match(/[A-Za-z_$][\w$]{2,}/g)||[];
+  return words.some(function(w){return w===cl||w===m||new RegExp('\\b'+w.replace(/\$/g,'\\$')+'\\b').test(l);})?{c:cl,m:m,line:n,code:l}:null;}
+// The failing line of the case's test: where the test stood when it called the code the program paused in
+function pvCheckAt(row,st){var o=pvRowTest(row,st),r=null;if(!o.m||row.result.ok!==false)return null;
+  st.seen.some(function(s){if(!st.done(s)||s.kind!=='STOP'||!s.cls)return false;r=pvFrames(s).filter(function(f){return f.c===o.c&&f.m===o.m;})[0]||null;return !!r;});return r;}
+// "ends NEWYEAR20 in @AfterEach": the change that holds the code the box names
+function pvAdded(c,row,E){if(!pvAfterFix(row)||c.none)return [];var w=(c.text.match(/`[^`]+`/g)||[]).concat(c.name?['`'+c.name+'`']:[]).map(function(x){return x.replace(/[`@()"]/g,'').trim();}).filter(function(x){return x.length>2;});
+  var out=[];E.forEach(function(e){var b=(e.before||[]).slice(),L=(e.after||[]).filter(function(l){var i=b.indexOf(l);if(i>=0){b.splice(i,1);return false;}return !/^\s*import /.test(l)&&w.some(function(x){return l.indexOf(x)>=0;});});
+    if(L.length)out.push({n:e.n,file:e.file,lines:L});});return out;}
 function pvArrow(k,at,off){return '<div class="pva '+k+(off?' pvoff':'')+'"'+at+' aria-hidden="true"><svg viewBox="0 0 46 20"><path d="M4 10H35" stroke="currentColor" stroke-width="2.5" fill="none"/><path d="M33 4l9 6-9 6z" fill="currentColor"/></svg></div>';}
-function pvDraw(p,st,where,K){var id=(M&&M.id)||'',mx=p.kind==='compare'?p.rows.length:p.steps.length;
+function pvDraw(p,st,where,K,src,refs){var id=(M&&M.id)||'',mx=p.kind==='compare'?p.rows.length:p.steps.length;
   if(PV_STEP.id!==id)PV_STEP={id:id,n:0};var cur=PV_STEP.n>=mx?0:PV_STEP.n,off=function(i){return cur>0&&i+1>cur;},E=edEntries(st.seen),AG=pvTag('a'),h='';
   if(p.kind==='compare'){var c4=p.cols===4,firstBad=p.rows.findIndex(function(r){return r.result.ok===false;});
-    h='<div class="pvg'+(c4?'':' c3')+'"><div class="pvband" style="grid-row:1/span '+(mx+1)+'" aria-hidden="true"></div>'
+    h='<div class="pvg'+(c4?'':' c3')+'">'
       +(c4?'<div class="pvh" style="grid-row:1;grid-column:2">'+esc(p.head[1])+'</div>':'')
-      +'<div class="pvh" style="grid-row:1;grid-column:'+(c4?4:2)+'">'+esc(p.head[p.cols-2])+'</div><div class="pvh" style="grid-row:1;grid-column:'+(c4?6:4)+'">'+esc(p.head[p.cols-1])+'</div>';
+      +'<div class="pvh key" style="grid-row:1;grid-column:'+(c4?4:2)+'"><span>'+esc(p.head[p.cols-2])+'</span></div><div class="pvh" style="grid-row:1;grid-column:'+(c4?6:4)+'">'+esc(p.head[p.cols-1])+'</div>';
     p.rows.forEach(function(r,i){var bad=!r.result.ok,k=bad?'bad':'good',at=function(col){return ' style="grid-row:'+(i+2)+';grid-column:'+col+'"';},x=off(i),
-        vt=pvValueTag(r.value,r,st),rv=pvValueTag(r.result,r,st),rt=(rv&&!rv.not?rv:null)||pvTestTag(r.result,r,st),bt=r.before&&r.before.name?pvChangeTag(r.before,r,E):null;
-      h+='<div class="pvn'+(x?' pvoff':'')+'"'+at(1)+'><b>'+(i+1)+'. '+esc(r.name)+'</b><span class="pvr '+k+'">'+(bad?'&#10005; ':'&#10003; ')+r.result.word+'</span></div>';
-      if(c4)h+=pvBox(r.before,{k:r.before.name?(bad?'bad':bt?'good':''):'',at:at(2),K:K,off:x,here:bad&&i===firstBad&&!!r.before.name,tag:r.before.none?'':bt||AG,method:!!pvOwner(r.before.name).m})+pvArrow(k,at(3),x);
-      h+=pvBox(r.value,{k:bad?'bad':'',at:at(c4?4:2),K:K,off:x,none:'Not read',dash:!vt||!!vt.not,tag:r.value.none?'':vt?vt.not||vt:AG})+pvArrow(k,at(c4?5:3),x)
-        +pvBox(r.result,{k:k,at:at(c4?6:4),K:K,off:x,tag:rt||AG,method:true});});
+        vt=pvValueTag(r.value,r,st),rv=pvValueTag(r.result,r,st),rt=(rv&&!rv.not?rv:null)||pvTestTag(r.result,r,st),bt=r.before&&r.before.name?pvChangeTag(r.before,r,E):null,ad=r.before&&!bt?pvAdded(r.before,r,E):[],
+        sa=r.before&&bad&&i===firstBad?pvStart(r.before,src,st):null,ck=pvCheckAt(r,st),rn=pvRowTest(r,st);
+      if(ad.length)bt=pvTag('o','code change recorded '+fvSteps(ad.map(function(e){return e.n;})));
+      if(rn.m&&!pvOwner(r.result.name).m)r.result.name=rn.c+'.'+rn.m;pvExpect(r.result);
+      h+='<div class="pvlane '+k+(x?' pvoff':'')+'" style="grid-row:'+(i+2)+'" aria-hidden="true"></div><div class="pvn'+(x?' pvoff':'')+'"'+at(1)+'><b>'+(i+1)+'. '+esc(r.name).replace(/([a-z0-9])(?=[A-Z])/g,'$1<wbr>').replace(/\.(?=[A-Za-z])/g,'.<wbr>')+'</b><span class="pvr '+k+'">'+(bad?'&#10005; ':'&#10003; ')+r.result.word+'</span></div>';
+      if(c4)h+=pvBox(r.before,{k:r.before.name||sa||ad.length?(bad?'bad':bt?'good':''):'',at:at(2),K:K,off:x,here:bad&&i===firstBad&&(!!r.before.name||!!sa),code:sa?pvCode(sa,K,refs,sa.code):ad.length?'<span class="pvw"><code>'+ad.map(function(e){return e.lines.map(function(l){return pvInk(l.trim());}).join('<br>');}).join('<br>').split('<br>').slice(0,3).join('<br>')+'</code><span><code>'+esc(ad[0].file)+'</code></span></span>':'',tag:r.before.none?'':bt||AG,method:!!pvOwner(r.before.name).m})+pvArrow(k,at(3),x);
+      h+=pvBox(r.value,{k:bad?'bad':'',at:at(c4?4:2),K:K,off:x,none:'Not read',code:vt&&!vt.not&&r.value.at?pvCode(r.value.at,K,refs):'',dash:!vt||!!vt.not,tag:r.value.none?'':vt?vt.not||vt:AG})+pvArrow(k,at(c4?5:3),x)
+        +pvBox(r.result,{k:k,at:at(c4?6:4),K:K,off:x,code:pvCode(ck,K,refs,null,r.result.name.replace(/\(.*$/,'')),tag:rt||AG,method:true});});
     h+='</div>';}
   else{var hi=p.steps.findIndex(function(s){return s.ref&&s.ref[0].split('/').pop()+':'+s.ref[1]===where;}),last=0,
       wide=Math.floor((1150/mx-54)/7.4),long=mx>5||p.steps.some(function(s){return s.text.length>130||(s.text.match(/`[^`]+`/g)||[]).some(function(c){return c.split(/\s/).some(function(w){return w.length>wide;});});});
@@ -1127,6 +1190,7 @@ function pvDraw(p,st,where,K){var id=(M&&M.id)||'',mx=p.kind==='compare'?p.rows.
       var vt=s.value?pvValueTag(s.value,{name:'',result:{name:''}},st):null;
       return '<div class="pvb'+(i===hi||i===mx-1?' bad':'')+(off(i)?' pvoff':'')+'">'+(i===hi?'<span class="pvhere">Starts here</span>':'')
         +'<span class="pvc"><span class="pvno">'+(i+1)+'</span>'+(c?pvLink(esc(c),c,K)+'<span class="pvm"> :'+esc(s.ref[1])+'</span>':'')+'</span><span class="pvt">'+fvLinks(fvNames(mdInline(s.text),K))+'</span>'+(s.value&&s.value.value!=null?'<span class="pvm">'+esc(s.value.name)+'</span><span class="pvv">'+esc(s.value.value)+'</span>':'')+(s.value&&s.value.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(s.value.text),K))+'</span>':'')
+        +(s.ref&&refs&&refs[f+':'+s.ref[1]]&&refs[f+':'+s.ref[1]].trim()?'<span class="pvw"><code>'+pvInk(refs[f+':'+s.ref[1]].trim())+'</code></span>':'')
         +'<span class="pvf">'+(vt||(seen.length?pvTag('o','paused here '+fvSteps(seen))+(s.value&&s.value.value!=null?' '+pvTag('a','the value'):''):AG))+'</span></div>';}).join('')+'</div>';}
   return '<div class="fvp pv" id="pv"><h3>What happened<span class="pvbtn"><button class="xbtn" onclick="return pvNext('+mx+')">'+(cur?'Next ('+cur+' of '+mx+')':'Step by step')+'</button></span></h3>'+h
     +'<p class="pvleg">Drawn from the answer of the '+esc(agT())+'. OBSERVED: found in the recording. AGENT: its own words'+(p.kind==='compare'?'; a dashed value is not confirmed for that case':'')+'.</p></div>';}
@@ -1164,7 +1228,7 @@ function pvParts(a,p,t,ref,st){var m=PV_MEMO,k=[st.seen.length,st.seen.filter(fu
   var r={src:a.source,refs:a.refs||null,K:{},pic:null,html:''};
   try{var s=pvSource(a.source,ref,p.cause,st),f=pvRefs(a.refs||null,t,st);r.src=s;r.refs=f;}catch(x){}
   r.where=r.src&&r.src.lines&&r.src.lines.length?String(r.src.path||'').split('/').pop()+':'+r.src.highlightFrom:(ref?ref[0].split('/').pop()+':'+ref[1]:'');
-  if(a.picture!==false&&String(p.cause).length<=20000)try{var K=pvKnown(st),pic=pvPicture(p),h=pic?pvDraw(pic,st,r.where,K):'';r.K=K;r.pic=pic;r.html=h;}catch(x){}
+  if(a.picture!==false&&String(p.cause).length<=20000)try{var K=pvKnown(st),pic=pvPicture(p),h=pic?pvDraw(pic,st,r.where,K,r.src,r.refs):'';r.K=K;r.pic=pic;r.html=h;}catch(x){}
   PV_MEMO={d:D,t:t,k:k,r:r};return r;}
 function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
     ref=(function(){var at=String(p.cause).match(PV_AT),x=(at&&new RegExp(FV_REF.source).exec(at[0]))||new RegExp(FV_REF.source).exec(p.cause)||new RegExp(FV_REF.source).exec(t);return x?[x[2],x[3]]:null;})(),V=pvParts(a,p,t,ref,st),K=V.K,

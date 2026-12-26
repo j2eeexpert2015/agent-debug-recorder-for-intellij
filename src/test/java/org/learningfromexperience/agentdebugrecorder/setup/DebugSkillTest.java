@@ -495,6 +495,9 @@ class DebugSkillTest {
                     && skill.contains("<option name=\"TEST_OBJECT\" value=\"directory\" />"));
             assertTrue(skill.contains("delete the file you wrote"));
             assertTrue(skill.contains("When the cause is in a\ntest (for example one that leaves shared state behind), fix it there"), "REC-243");
+            assertTrue(skill.contains("When you only want its answer, remove your breakpoints first."), "REC-246");
+            assertEquals(picture, skill.contains("The first row is the case that works, of that same"), "REC-246");
+            assertEquals(picture, skill.contains("Never a number alone in a cell"), "REC-247");
             assertTrue(skill.contains("If nobody can answer, say under `## Root cause`"), "a run without a user still ends with an answer");
         }
     }
