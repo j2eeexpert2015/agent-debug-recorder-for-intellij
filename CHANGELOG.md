@@ -4,6 +4,54 @@
 
 ## [Unreleased]
 
+## [0.5.16] - 2026-12-27
+
+### Added
+
+- The Overview begins with the problem in your words, the cause and the change, and what was recorded of the same check
+  before and after. The run's model, tokens and cost follow at the end.
+- In a changed line, the characters that changed are marked, in the Conclusion, the Overview and Changes & Validation.
+- The debugging skill asks the agent to explain the change that removes the cause in three plain lines: Before, Now,
+  Should be. The report shows them side by side.
+- "The reported problem, before and after" compares each test by name, whoever ran it, and the lines the program itself
+  printed before the change and after it, for example "Rejected: 0" and "Rejected: 1".
+- When the agent starts to use IntelliJ's debugger without having loaded the debugging skill of this project, the plugin
+  tells it so once. If the agent goes on without the skill, one later debugger call is sent back with the reason; the same
+  call then goes through. Both are steps in the Timeline. Nothing is said while recording is off, when the skill is not
+  set up, or with the registry key `agent.debug.recorder.skill.reminder` off.
+
+### Changed
+
+- The tests your prompt names decide the headline ("The reported tests passed"). Another test that fails is named after
+  them, and whether it also fails without the change.
+- The Conclusion shows one net change per file, code first, instead of the old and the new text of every edit.
+- A fix that was applied is called "Fix applied", with the tests that failed before the change and passed after it.
+- More boxes of the picture are OBSERVED: a method named without its arguments, variables shown at a pause, an exception
+  the program was paused on, numbers the program printed. A value read while another test ran is not OBSERVED for this one.
+- The line under "Regression test" speaks of the test the agent wrote, and says so when it was never run without the change.
+- The debugging skill asks the agent to look where the program paused before it resumes.
+- The debugging skill's description begins with what you would ask for, and its list of headings stands near the top. Run
+  Set Up Agent Recording again to update the skill.
+
+### Fixed
+
+- A Maven or Gradle command that failed before any test ran was shown as "passed" when its output went through a pipe.
+- A result written as "both pass" made the whole picture disappear.
+- "Starts here" could stand on another place than "Where it starts".
+- A test that ran into a timeout because the program was held at a breakpoint counted as the reported failure.
+- "The program started before the change was not started again" was shown although the agent had started it with
+  `java -cp`, or had only run tests.
+- "Cause seen in the debugger" listed the first six steps only.
+- A shortened step title could still show the beginning of your Windows user name in a saved report.
+- Values written as a call inside a call, for example `tierPercent(customer.tier())`, and values in the steps form of the
+  picture were never OBSERVED, although the recording had them.
+- A program the agent ran in the same command as the tests was not seen, nor what it printed.
+- Waiting for a port, or checking that it is closed, counted as a check of the problem.
+- A build in which no test ran was listed as a failed test.
+- The same test could be counted twice, once by its display name and once by its method.
+- "Reproduce the problem" could name a later debug session.
+- Lists inside lists were shown as text with dashes, and every numbered item as 1.
+
 ## [0.5.15] - 2026-12-26
 
 ### Added
@@ -89,7 +137,9 @@
 - The debugging skill now says plainly that a fix includes a regression test when the project has tests: the test must
   fail without the fix and pass with it, and checking the fix with requests to the running program does not replace
   it. It may be skipped only when the project has no tests or the bug is not in the code, and the answer's `## Test`
+
   then says why. The answer always has `## Test` after a code change: the test added, whether it failed without the
+
   fix, and its result with the fix. Before, the skill said both "add the regression test" and "if one fits", and some
   runs fixed the bug without a test or a word about it. After updating, Check Agent Recording Setup says the skill is
   out of date; Set Up (Update) writes the new one.
@@ -692,7 +742,20 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.16...HEAD
+[0.5.16]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.15...v0.5.16
+[0.5.15]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.14...v0.5.15
+[0.5.14]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.13...v0.5.14
+[0.5.13]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.12...v0.5.13
+[0.5.12]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.11...v0.5.12
+[0.5.11]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.10...v0.5.11
+[0.5.10]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.9...v0.5.10
+[0.5.9]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.8...v0.5.9
+[0.5.8]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.7...v0.5.8
+[0.5.7]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.6...v0.5.7
+[0.5.6]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.5...v0.5.6
+[0.5.5]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.4...v0.5.5
+[0.5.4]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.2...v0.5.4
 [0.5.2]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.4.8...v0.5.0

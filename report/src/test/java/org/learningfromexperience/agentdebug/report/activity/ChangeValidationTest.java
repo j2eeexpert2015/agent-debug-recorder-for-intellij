@@ -3,6 +3,8 @@ package org.learningfromexperience.agentdebug.report.activity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import org.learningfromexperience.agentdebug.report.format.ReportFormat;
+
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -140,5 +142,65 @@ class ChangeValidationTest {
         ChangeValidation.Check ctrl = ChangeValidation.withoutTheFix(failed);
         assertTrue(ctrl.ctrl() && Boolean.TRUE.equals(ctrl.ok()) && !ctrl.ctrlWarn(), "a failure without the fix is what a regression test should do");
         assertEquals("without the fix: 0 passed, 1 failed \u00b7 as a regression test should", ctrl.out());
+    }
+
+    private static ActivityStore.Step shell(String command, String stdout) {
+        return new ActivityStore.Step("OTHER", "Shell: " + command, "OK", List.of("Arguments:", "  command: " + command, "Result:", "  stdout:", "    " + stdout,
+                "--- technical details ---", "Tool: Bash", "Source: agent hook, reported by the agent"), 1000, "2026-12-27T00:00:00Z", "2026-12-27T00:00:01Z");
+    }
+
+    @Test
+    @DisplayName("CV-8 (REC-252, REC-253, REC-255): tests that did not run are no result; a run in another working tree is a run without the change; java -cp starts the program")
+    void didNotRunCleanCopyAndMainClass() {
+        ChangeValidation.Check none = ChangeValidation.check(3, shell("./mvnw -q test -Dtest=OrderTest 2>&1 | grep -E \"Tests run|ERROR\"",
+                "[ERROR] /C:/demo/OrderTest.java:[7,59] package x does not exist"), true);
+        assertEquals("notest", none.kind());
+        assertTrue(none.out().startsWith("did not run: "), none.out());
+        assertEquals("no test result recorded", ChangeValidation.check(3, shell("./mvnw -q test | tail -5", "Downloading"), true).out());
+        assertEquals("passed", ChangeValidation.check(3, shell("./mvnw -q test", ""), true).out(), "Maven's own status, nothing behind it");
+        ChangeValidation.Check clean = ChangeValidation.check(4, shell("git worktree add --detach /tmp/wt HEAD && cd /tmp/wt && ./mvnw test", "Tests run: 1, Failures: 1"), true);
+        assertTrue(clean.ctrl() && clean.out().startsWith("in a clean copy without the change"), clean.out());
+        assertEquals("launch", ChangeValidation.check(5, shell("cd demo && java -cp target/classes org.example.batch.OrderBatch 2>&1 | tail -12", "done"), true).kind());
+        assertEquals(null, ChangeValidation.check(5, shell("java -version", "21"), true));
+        assertEquals("NOT VALIDATED", ChangeValidation.result(List.of(), List.of(none), List.of(none)).label());
+    }
+
+    @Test
+    @DisplayName("CV-9 (REC-253): the tests the prompt names decide; another failing test is named after them")
+    void reportedTestsDecide() {
+        List<ChangeValidation.Check> before = List.of(run(2, "Maven test: ShopTest", false, List.of(), List.of("ShopTest.orderAppears"), false, false));
+        List<ChangeValidation.Check> after = List.of(run(8, "Maven: all tests", false, List.of("ShopTest.orderAppears"), List.of("ShopTest.westPrice"), true, false));
+        ChangeValidation.Result r = ChangeValidation.result(before, after, after, 1, "ShopTest.orderAppears fails. Why?");
+        assertEquals("REPORTED TESTS PASSED", r.label());
+        assertTrue(r.why().contains("ShopTest.orderAppears passed") && r.why().endsWith("also failed: ShopTest.westPrice"), r.why());
+        assertEquals("MIXED", ChangeValidation.result(before, after, after, 1, "The shop is broken").label(), "no test named: as before");
+        assertEquals("FAILED", ChangeValidation.result(List.of(), after, after, 1, "westPrice is wrong").label());
+    }
+
+    @Test
+    @DisplayName("CV-10 (REC-272, REC-273, REC-274): the class a command starts, also beside tests; a wait for a port is no check; an exit code alone is no failed test; a test that fails without the change too is said so")
+    void programBesideTestsProbesAndExitCodes() {
+        assertEquals("ImportApp", ChangeValidation.mainOf("./mvnw test | tail; ./mvnw -q compile exec:java -Dexec.mainClass=demo.app.ImportApp | tail -8"));
+        assertEquals("OrderBatch", ChangeValidation.mainOf("mvn test; java -cp target/classes org.example.OrderBatch"));
+        assertEquals(null, ChangeValidation.mainOf("./mvnw test"));
+        String get = "curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/api/orders";
+        assertTrue(ChangeValidation.probe("Shell: wait until localhost:8080 answers (up to 15 checks)", "for i in 1 2; do " + get + "; sleep 3; done", "READY"));
+        assertEquals(null, ChangeValidation.check(9, shell(get + " || echo \"8080 closed\"", "0008080 closed"), true));
+        assertEquals("req", ChangeValidation.check(9, shell(get, "500"), true).kind(), "an answer of the program is a check");
+        ChangeValidation.Check exit = ChangeValidation.check(3, shell("./mvnw -q test > a.log; echo \"exit=$?\"; grep Tests a.log", "exit=1"), true);
+        assertEquals("notest: no test result recorded (exit code 1)", exit.kind() + ": " + exit.out());
+        List<ChangeValidation.Check> after = List.of(run(8, "all", false, List.of("ShopTest.orderAppears"), List.of("ShopTest.westPrice"), true, false)),
+                since = List.of(after.get(0), run(9, "west", true, List.of(), List.of("ShopTest.westPrice"), false, true));
+        assertTrue(ChangeValidation.result(List.of(), after, since, 1, "ShopTest.orderAppears fails").why().endsWith("also failed: ShopTest.westPrice, without the change too"));
+    }
+
+    @Test
+    @DisplayName("CV-11 (REC-280): a build in which no test ran (every test excluded or skipped) is no test result")
+    void noTestRan() {
+        ActivityStore.Step s = new ActivityStore.Step("OTHER", "Shell: ./mvnw test", "OK", List.of("Arguments:", "  command: ./mvnw test", "Result:", "  stdout:",
+                "    [INFO] Tests run: 0", ReportFormat.TECHNICAL_DETAILS, "Tool: Bash", "Tests: passed=0 failed=0 skipped=0 stopped=false"), 10,
+                "2026-11-30T17:25:00Z", "2026-11-30T17:25:01Z");
+        ChangeValidation.Check c = ChangeValidation.check(3, s, true);
+        assertEquals("notest: no test ran", c.kind() + ": " + c.out());
     }
 }

@@ -1,7 +1,8 @@
 # For AI coding agents
 
 Agent Debug Recorder is an IntelliJ IDEA plugin (Java, Gradle) that records how an AI agent debugs with IntelliJ's own
-debugger and shows it as a live view and an HTML report. It only listens.
+debugger and shows it as a live view and an HTML report. It only listens to the debugger; the one thing it says to
+the agent is that the debugging skill was not loaded (REC-268).
 
 ## Read before touching code, in this order
 

@@ -163,6 +163,10 @@ IntelliJ shows *Debugging report written* with **Open report**.
 - **The hook receiver** listens on 127.0.0.1 only and accepts only requests with the private token from the setup. The
   token is in `.claude/settings.local.json`; do not paste it into chats or issues. Set Up writes the same token each
   time (a way to replace it is planned); it is accepted only from your own computer.
+- **One thing is said to the agent:** when it starts to use IntelliJ's debugger without the debugging skill that Set Up
+  wrote into the project, the receiver tells it once that the skill was not loaded, and sends one later debugger call
+  back if it goes on without. Both are steps in the Timeline. To turn it off: registry key
+  `agent.debug.recorder.skill.reminder`, or recording off.
 - **Receiver off:** registry key `agent.debug.recorder.receiver.enabled` (Help > Find Action > Registry), then restart.
 - **Capture files** for diagnosing the recorder are off by default (registry key `agent.debug.recorder.capture.hooks`).
   When on, each hook event is kept in `debug-reports/capture`, with your home folder written as `~`; tool inputs and

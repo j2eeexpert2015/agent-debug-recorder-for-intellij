@@ -501,4 +501,29 @@ class DebugSkillTest {
             assertTrue(skill.contains("If nobody can answer, say under `## Root cause`"), "a run without a user still ends with an answer");
         }
     }
+
+    @Test
+    @DisplayName("U-119 (REC-263, REC-268): the description begins with what a user asks for; the answer's headings stand near the top; a change is told as Before, Now, Should be; a value as name = value; a chain through several places as steps")
+    void descriptionHeadingsAndTheChangeExplained() {
+        String skill = DebugSkill.render(3, false, "idea");
+        String description = skill.substring(skill.indexOf("description: "), skill.indexOf("\n---", 5));
+        assertTrue(description.length() < 1_100 && !description.contains("\n"), "one line, well under Claude Code's limit: " + description.length());
+        assertTrue(description.startsWith("description: Use whenever the user asks to debug") && description.contains("conditional breakpoint")
+                && description.contains("exception breakpoint") && description.contains("why a Java or Kotlin program, test or request fails"), description);
+        assertFalse(description.substring(13).contains(": "), "still plain YAML");
+        int brief = skill.indexOf("## The answer in short");
+        assertTrue(brief > 0 && brief < skill.indexOf("## Tool names and arguments") && brief < 3_000, "also when only the beginning is read");
+        assertTrue(skill.contains("**Before**: what the old code did") && skill.contains("**Now**: what the new code does")
+                && skill.contains("**Should be**: what is required"));
+        assertTrue(skill.contains("`expression` = `value`") && skill.contains("goes wrong through several places in turn"));
+    }
+
+    @Test
+    @DisplayName("U-120 (REC-279): a pause is read before the program is resumed, also one inside the JDK; a step names one line; an expression is not shortened")
+    void pauseIsReadFirst() {
+        String skill = DebugSkill.render(3, false, "idea");
+        assertTrue(skill.contains("When a start or a resume answers that the program is paused, look where before you resume again"));
+        assertTrue(skill.contains("An exception breakpoint often stops inside the JDK"));
+        assertTrue(skill.contains("name one line, not a range") && skill.contains("without `...`"));
+    }
 }

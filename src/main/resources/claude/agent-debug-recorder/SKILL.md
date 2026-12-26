@@ -1,6 +1,6 @@
 ---
 name: agent-debug-recorder
-description: Use when debugging a program with IntelliJ IDEA's debugger tools (xdebug_* and jvm_debug_*, directly or through execute_tool), above all when starting a debug session: how to wait for a slow launch while IntelliJ builds, never to start a second one, how long to wait for the program to be ready, how to reproduce a problem the user describes in words, and how to write the final answer so a developer sees what happened and the fix can be applied and checked.
+description: Use whenever the user asks to debug with IntelliJ IDEA or its debugger, to find out why a Java or Kotlin program, test or request fails or gives a wrong result, to use a breakpoint, conditional breakpoint, exception breakpoint or logpoint, to show the value that proves a cause, or to fix a bug after debugging it. Load it before the first call to IntelliJ's debugger tools (xdebug_* and jvm_debug_*, directly or through execute_tool). It says how to wait for a slow launch and never start a second one, how to reproduce a problem the user describes in words, how to debug tests that fail only together, and how to write the final answer, which the recorded report is drawn from.
 ---
 
 # Debugging with IntelliJ IDEA's debugger tools
@@ -15,6 +15,16 @@ to them cannot reach IntelliJ IDEA, say at once that IntelliJ IDEA's MCP server 
 open on this project with its MCP server on) and stop: do not debug, change or check the code in another way.
 Pass `projectPath` (the project's folder) with this first call and with every call after it: without it IntelliJ
 refuses the call when it cannot tell which project you mean.
+
+## The answer in short
+
+The report the user reads is drawn from your final answer, so it needs these headings, in this order: `## Root cause`,
+{{#PICTURE}}
+`## What happened` (always one table, by case or by step),
+{{/PICTURE}}
+`## Fix`, `## Test`, `## How to check`, `## Evidence`. The last section of this file says what each one holds. If you
+have not seen that section (this file was cut when you read it, or the conversation has become long), read it before you
+answer.
 
 ## Tool names and arguments
 
@@ -120,6 +130,10 @@ pause. When you only want its answer, remove your breakpoints first.
 `xdebug_control_session` waits up to its `timeout` (30 seconds by default) for the program to pause again. When you
 resume and expect no further pause, for example after the last breakpoint you need, pass a short `timeout` such as
 2000. Keep the default when you expect another breakpoint to be hit.
+
+When a start or a resume answers that the program is paused, look where before you resume again: read the call stack
+and the values there. It has stopped at a breakpoint. An exception breakpoint often stops inside the JDK, where the
+exception is thrown; the frame below it is the code of the project.
 
 ## When the user describes the problem in words
 
@@ -264,21 +278,34 @@ it.
 
   Start every result with `correct`, `wrong`, `passes` or `fails`, then the test or method as `Class.method`. Give a
   deciding value only if you read it while that case ran, best inside the method that gives the result, by evaluating
-  that name on its own; otherwise say in a few words what follows from the code. Use the same value in every row, the one
+  that name on its own, and write it as in the example, `expression` = `value`, the expression as you evaluated it, without `...`, never
+  as a sentence; otherwise say in a few words what follows from the code. Do not repeat the result in the case's name. Use the same value in every row, the one
   the wrong result is computed from. Never a number alone in a cell: name the method, field or variable it belongs to.
   Only the cases that explain the reported problem, not one row per failing test.
-  In every other case, one row per step of the failing run, in the order it ran, two to six rows:
+  In every other case, and also when one run goes wrong through several places in turn (an exception thrown in one, hidden
+  in the next, missed in a third), one row per step of the failing run, in the order it ran, two to six rows:
 
   | Step | Place | What happens | Value read |
   |---|---|---|---|
   | 1 | `OrderController.java:24` | receives the order | `request.quantity` = `3` |
   | 2 | `StockService.java:41` | takes the stock a second time | `stock` = `0` |
 
+  In `Place` name one line, not a range: the line where it happens, and for the step where it starts the same line as
+  `Starts at`. If a step has several values, write the one that decides first; the report shows it large.
   Write `-` in a cell that has nothing to say.
 {{/PICTURE}}
 - `## Fix`: the smallest safe change, as one decision, not a choice. If you applied it, say so in its first sentence,
   and do not write the code again: for each changed file give its project-relative path and say in one or two
-  sentences what you changed and why (the recording and the IDE show the exact change). If you only suggest it, give
+  sentences what you changed and why (the recording and the IDE show the exact change). For the change that removes the
+  cause add three lines, one plain sentence each, for a reader who knows neither this code nor its framework:
+
+  **Before**: what the old code did
+  **Now**: what the new code does
+  **Should be**: what is required, and where that is written (a test, a comment, the user's own words)
+
+  If the code works by a convention the reader may not know, name it there (for example a method name that the framework
+  turns into a query). If the program logs what the changed code sends, for example its SQL, and you saw it, quote it.
+  If you only suggest the fix, give
   for each place you would change: the file's project-relative path, then one code block that starts with a line
   `// before`, followed by the lines as they were before the fix, then a line `// after`, followed by the changed lines
   (in a file whose comments start with `#` or `--`, write `# before` and `# after`, or `-- before` and `-- after`).
@@ -295,7 +322,8 @@ it.
 - `## How to check`: what to run again (the requests or commands you used) and what to expect before and after the fix.
   If you applied the fix, give the result you saw before and after it. Keep recorded outcomes apart from predicted ones.
 - `## Evidence`: only values you actually read during this investigation, each with its `File.java:line`, and briefly
-  how they support the root cause.
+  how they support the root cause. Claim only what the value itself shows: a call stack shows who called, not what ran
+  before it.
 
 Do not change project files or apply the fix unless the user's request asks you to. Do not claim that a fix or test was
 applied, run or verified unless it was. Name only checks you actually made: if you did not pause in the changed code

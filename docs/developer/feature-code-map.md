@@ -50,7 +50,7 @@ below. Texts are in `messages/AgentDebugRecorderBundle.properties` (each key onc
 |---|---|---|---|---|
 | B1 | `actions/SetUpClaudeCodeAction`, `setup/ClaudeSetupFlow` (background work, dialog), `setup/ClaudeSetupDialog` (with `ui/WrappedLabel`; its summary from `setup/SetupSummary`, pure), `setup/ClaudeHookSettings` (merge rules), `setup/SettingsFile` (read, write in one step), `setup/StrictJson`, `hooks/HookConfig` (the wanted entries: events, matcher `^(mcp__idea__.*\|Bash)$`) | `ClaudeSetupState.serverName` | SET-01…SET-21 (`ClaudeHookSettingsTest`, `SettingsFileTest`, `StrictJsonTest`), SET-29…SET-31 (`SetupSummaryTest`) | `docs/design/research/agent-setup.md` |
 | B2 | `setup/GitExclude` | | SET-17 (`GitExcludeTest`) | same |
-| B3 | `setup/DebugSkill`, template `src/main/resources/claude/agent-debug-recorder/SKILL.md` | `installSkill`, `launchWaitMinutes`, `readyWaitMinutes`, `buildFirst` | U-47…U-49, U-53, U-67 (`DebugSkillTest`) | `docs/design/research/launch-timeout.md`, `router-mode.md` |
+| B3 | `setup/DebugSkill`, template `src/main/resources/claude/agent-debug-recorder/SKILL.md`, `hooks/SkillReminder`, `hooks/HookServer.skillAnswer`, `RecorderService.skillAsked` | `installSkill`, `launchWaitMinutes`, `readyWaitMinutes`, `buildFirst` | U-47…U-49, U-53, U-67 (`DebugSkillTest`) | `docs/design/research/launch-timeout.md`, `router-mode.md` |
 | B4 | `actions/RemoveClaudeCodeSetupAction`, same `setup/*` | | SET-08 | |
 | B5 | `actions/CopyClaudeHookConfigAction`, `hooks/HookConfig` | | via B1's entries | |
 | B6 | `startup/RecorderStartupActivity` (hooks, and since REC-124 an older skill: `ClaudeSetupService.skillState`), `hooks/HookServer` (saved port taken) | | SET-24, SET-26 | `docs/design/research/agent-lifecycle.md` |

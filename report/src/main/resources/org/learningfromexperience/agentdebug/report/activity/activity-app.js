@@ -110,10 +110,11 @@ function skipsOf(s){var out=[];(s.reader||[]).forEach(function(l){if(l.indexOf(S
   out.push({gen:m[1],base:m[1].split('$')[0],lines:m[2].split(',').map(function(x){return x.trim();}).filter(Boolean)});});return out;}
 function skipsSeen(st){var out=[];st.seen.forEach(function(s){if(st.done(s))out=out.concat(skipsOf(s));});return out;}
 function skipNote(k,n){return '<span class="skip">&#8627; Not placed in <span class="m">'+esc(k.gen)+'</span>, a class generated at runtime (it has no line numbers). The real <span class="m">'+esc(k.base)+'</span> has '+(n===1?'the breakpoint':n===2?'both breakpoints':'all '+n+' breakpoints')+'. <span class="tag obs">OBSERVED</span></span>';}
-function md(t){var h='',list=null,code=null,rows=null;
+function md(t){var h='',list=[],code=null,rows=null;
   // Markdown as agents write it (1 Dec 2026, IntelliJ): headings, lists, fenced code and tables, besides inline code and bold.
   function il(x){return esc(x).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\*([^*]+)\*/g,'<i>$1</i>');}
-  function endList(){if(list){h+='</'+list+'>';list=null;}}
+  // REC-269: lists inside lists by their indentation, a number that goes on after other text, a line that belongs to an item
+  function endList(){while(list.length)h+='</li></'+list.pop().t+'>';}
   function cells(l){return l.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(function(c){return c.trim();});}
   function endTable(){if(!rows)return;var head=rows[0],body=rows.slice(1);
     h+='<div class="mdtw"><table class="mdt"><thead><tr>'+head.map(function(c){return '<th>'+il(c)+'</th>';}).join('')+'</tr></thead><tbody>'
@@ -124,9 +125,12 @@ function md(t){var h='',list=null,code=null,rows=null;
     if(/^\s*\|.*\|\s*$/.test(l)){endList();if(/^\s*\|?[\s:|-]+\|?\s*$/.test(l)&&/-/.test(l)){return;}(rows=rows||[]).push(cells(l));return;}
     endTable();
     if(m=l.match(/^#{1,4} (.*)/)){endList();h+='<h4>'+il(m[1])+'</h4>';}
-    else if(m=l.match(/^(\d+)\. (.*)/)){if(list!=='ol'){endList();h+='<ol>';list='ol';}h+='<li>'+il(m[2])+'</li>';}
-    else if(m=l.match(/^[-*] (.*)/)){if(list!=='ul'){endList();h+='<ul>';list='ul';}h+='<li>'+il(m[1])+'</li>';}
-    else if(l.trim()){endList();h+='<p>'+il(l)+'</p>';}});
+    else if(m=l.match(/^(\s*)(?:(\d+)[.)]|[-*])\s+(.*)/)){var ind=m[1].replace(/\t/g,'    ').length,tag=m[2]?'ol':'ul',top=list[list.length-1];
+      while(list.length>1&&top.i>ind+1){h+='</li></'+list.pop().t+'>';top=list[list.length-1];}
+      if(top&&ind<=top.i+1&&top.t!==tag){h+='</li></'+list.pop().t+'>';top=null;}
+      if(top&&ind<=top.i+1)h+='</li>';else{h+='<'+tag+(m[2]&&+m[2]>1?' start="'+m[2]+'"':'')+'>';list.push({t:tag,i:ind});}
+      h+='<li>'+il(m[3]);}
+    else if(l.trim()){if(list.length&&/^\s{2,}\S/.test(l)){h+='<p>'+il(l.trim())+'</p>';return;}endList();h+='<p>'+il(l)+'</p>';}});
   if(code!==null)h+='<pre class="mdc">'+esc(code.join('\n'))+'</pre>';
   endTable();endList();return h;}
 // ---------- state at time T ----------
@@ -365,6 +369,8 @@ function fvWithLines(md0,refs){if(!refs)return md0;var seen={},fence=false,held=
     found=function(l){var add=[];l.replace(new RegExp(FV_REF.source,'g'),function(m,pre,f,n){var k=fvRefKey(f,n);if(refs[k]!=null&&!seen[k]){seen[k]=1;add.push({k:f.split('/').pop()+':'+n,t:String(refs[k]).trim()});}return m;});return add;};
   String(md0||'').split('\n').forEach(function(l){
     var row=!fence&&/^\s*\|/.test(l);
+    // a remark in running text ("I started it from Main.java:23") needs no line of code under it
+    if(!fence&&!row&&!held.length&&l.trim()&&!/^\s*([-*+]|\d+[.)])\s/.test(l)&&!/^.{0,60}?[\w$]\.(java|kt):\d/.test(l)&&!/^\s*(```|~~~)/.test(l)){out.push(l);return;}
     if(!row&&held.length){out.push(box(held.map(function(a){return a.k+'  '+a.t;})));held=[];}   // after a table: one box, each line with its place
     if(/^\s*(```|~~~)/.test(l)){fence=!fence;out.push(l);return;}
     if(row){held=held.concat(found(l));out.push(l);return;}
@@ -391,6 +397,18 @@ function fvFixApplied(t,st){
   // labels that only introduced a block ("Before:", "**After the fix:**") go with it
   prose=prose.split('\n').filter(function(l){return !/^\s*(\*\*|__)?(before|after)(\s+the\s+(fix|change))?\s*:?\s*(\*\*|__)?\s*$/i.test(l);}).join('\n');
   return fvFix(prose.replace(/\n{3,}/g,'\n\n'))+'<details class="fvagcode" data-k="fvagcode"><summary>The '+esc(agT())+'\'s own before and after, as it wrote it · the recorded change is under “Code changed during this investigation”</summary>'+fvFix(blocks.join('\n'))+'</details>';}
+// REC-263: three labelled lines the skill asks for with each change ("**Before**: … **Now**: … **Should be**: …"), side by
+// side. Without both Before and Now the text stays as it is. {text, sets: [[label, text]…]}
+var BN_LINE=/^\s*(?:[-*+]\s+)?(?:\*\*|__)?\s*(before|now|should be|required)\s*:?\s*(?:\*\*|__)?\s*:?\s+(\S.*)$/i;
+function fvSets(t){var L=String(t||'').split('\n'),out=[],sets=[],i=0,fence=false;
+  while(i<L.length){if(/^\s*(```|~~~)/.test(L[i]))fence=!fence;var m=!fence&&BN_LINE.exec(L[i]);if(!m||!/^before$/i.test(m[1])){out.push(L[i++]);continue;}
+    var S=[],j=i,used=i;while(j<L.length){var x=BN_LINE.exec(L[j]);if(x&&!S.some(function(s){return s[0].toLowerCase()===x[1].toLowerCase();})){S.push([x[1],x[2]]);used=++j;}
+        else if(!L[j].trim())j++;else if(S.length&&/^\s{2,}\S/.test(L[j])&&!/^\s*[-*+]\s/.test(L[j])){S[S.length-1][1]+=' '+L[j].trim();used=++j;}else break;}
+    if(S.length<2||!S.some(function(s){return /^now$/i.test(s[0]);})){out.push(L[i++]);continue;}
+    out.push('','BNSET'+sets.length+'X','');sets.push(S);i=used;}
+  return {text:out.join('\n'),sets:sets};}
+function fvSetHtml(S,K){var C={before:'b','now':'n'};return '<div class="fvbn">'+S.map(function(s){var k=s[0].toLowerCase();return '<div class="'+(C[k]||'s')+'"><b>'+(k==='before'?'Before':k==='now'?'Now':'Should be')+'</b><span>'+fvLinks(fvNames(mdInline(s[1]),K||{}))+'</span></div>';}).join('')+'</div>';}
+function fvPutSets(html,sets,K){return html.replace(/<p>\s*BNSET(\d+)X\s*<\/p>|BNSET(\d+)X/g,function(_,a,b){return fvSetHtml(sets[+(a||b)],K);});}
 function fvFix(t){var segs=[],buf=[],code=null,lang='';String(t||'').split('\n').forEach(function(l){var f=l.match(/^\s*(```|~~~)\s*([\w-]*)/);
     if(f){if(code){segs.push({code:code,lang:lang});code=null;}else{segs.push({text:buf.join('\n')});buf=[];code=[];lang=f[2]||'';}return;}
     if(code)code.push(l);else buf.push(l);});
@@ -438,7 +456,7 @@ function fvCmdItem(st,s,cmd){
 function fvRepro(st){var L=[],started=false,ended=false;
   st.seen.forEach(function(s){if(ended)return;if(s.kind==='STOP'&&/^Program ended/.test(s.title)){ended=true;return;}   // after the program ended nothing is reproduced
 
-    if(!started&&s.kind==='LAUNCH'&&/^Debug session started/.test(s.title)){started=true;L.push({start:true,n:s.n,text:'start '+(D.title||'the program')+' in debug mode from IntelliJ IDEA'});return;}
+    if(!started&&s.kind==='LAUNCH'&&/^Debug session started/.test(s.title)){started=true;L.push({start:true,n:s.n,text:'start '+(s.title.replace(/^Debug session started:?\s*/,'')||D.title||'the program')+' in debug mode from IntelliJ IDEA'});return;}
     if(s.kind==='BREAKPOINT'&&/set_breakpoint/.test(s.tool)&&s.status==='OK'){var c=fvArg(s,'condition');L.push({bp:true,n:s.n,text:s.title.replace(/^Set (breakpoint|logpoint)\s*:?\s*/i,'')+(c&&s.title.indexOf(c)<0?' if '+c:'')});return;}   // the title may already name the condition
     if(!isShell(s))return;var cmd=fvArg(s,'command');if(!cmd||!(FV_REQ.test(cmd)||FV_RUN.test(cmd)))return;
     var it=fvCmdItem(st,s,cmd);
@@ -469,6 +487,15 @@ function edEntries(list){var out=[];(list||[]).forEach(function(s){if(akind(s)!=
   else{e.file=s.title;e.other=true;}
   out.push(e);});return out;}
 function edBlock(st){var E=edEntries(st.seen);if(!E.length)return '';
+  // REC-264: the same net change per file as in Changes & Validation, not each edit's old and new text one after the other
+  // (the lines that stay stood there twice); code first, a new test folded. Only when every edit could be added up.
+  var v=cvState(st);if(v&&v.files.length&&v.files.every(function(f){return f.ops;})){
+    var F=v.files.filter(function(f){return !f.test;}).concat(v.files.filter(function(f){return f.test;}));
+    return '<div class="fvp" id="fvcode"><h3>Code changed during this investigation <span class="tag obs">OBSERVED</span></h3>'
+      +'<p class="fvobs">Recorded from the edits of the '+esc(agT())+': each file before the first edit compared with it after the last.</p>'
+      +F.map(function(f){var nw=f.net&&f.net.isNew,l=0;f.ops.some(function(o){if(o[0]!=='=')l=o[2];return l;});
+        var h='<p class="fvcf"><code>'+esc(f.file+(l&&!nw?':'+l:''))+'</code> '+(f.test?'<span class="cvtag">TEST</span> ':'')+'&#183; '+(nw?'new file, '+f.add+' lines':'<span class="cvp">+'+f.add+'</span> <span class="cvm2">\u2212'+f.del+'</span>')+' &#183; '+fvSteps(f.entries.map(function(e){return e.n;}))+'</p>';
+        return nw&&F.length>1?'<details class="more" data-k="ed'+esc(f.file)+'"><summary>'+h.replace(/<\/?p[^>]*>/g,'')+'</summary>'+cvHunks(f.ops)+'</details>':h+cvHunks(f.ops);}).join('')+'</div>';}
   return '<div class="fvp" id="fvcode"><h3>Code changed during this investigation <span class="tag obs">OBSERVED</span></h3>'
     +'<p class="fvobs">Recorded from the edits of the '+esc(agT())+', in order: what it actually changed, not what it suggested.</p><div class="md">'
     +E.map(function(e){var how=e.shell?'by a shell command':e.other?esc(e.tool):esc(e.tool)+' tool';
@@ -536,15 +563,38 @@ function cvPickRequest(cmd){var at=[],m;CV_REQ_START.lastIndex=0;while((m=CV_REQ
   var best=R.filter(function(r){return r.m!=='GET'&&!prep(r);})[0]||R.filter(function(r){return r.m!=='GET';})[0]
     ||R.filter(function(r){return !prep(r);})[0]||R[0];
   return {url:best.url,m:best.m,more:R.length-1};}
+// REC-273: waiting until a port answers, or looking whether it is closed again, is not a check of the problem
+function cvProbe(s,cmd){var pick=cvPickRequest(cmd);if(!pick||pick.m!=='GET')return false;
+  return /^\w+: wait until .+ answers/.test(s.title||'')||/http_code/.test(cmd)&&/^\s*(\D{0,20}\b)?0*000(?=\D|\d{4}\b)/.test(String(edArg(s,'stdout')||''))&&!/\bHTTP\/?[\d.]*\s+\d{3}\b/.test(String(edArg(s,'stdout')||''));}
 function cvWithoutFix(cmd,out){if(CV_STASH.test(cmd)&&(CV_POP.test(cmd)||/Dropped refs\/stash/.test(out)))return true;
   var r=cmd.search(CV_REVERT),t=cmd.search(CV_SHELL_TEST);if(r<0||t<r)return false;
   CV_PUTBACK.lastIndex=0;var m;while((m=CV_PUTBACK.exec(cmd)))if(m.index>t)return true;return false;}
 var CV_STASH=/\bgit\s+stash(\s+(push|save)\b|\s*(&&|;|\|\||\n|$))/,CV_POP=/\bgit\s+stash\s+pop\b/,CV_ONE_TEST=/(-Dtest=|--tests[ =]|-Dit\.test=)/,
-  CV_SHELL_RUN=/(spring-boot:run|\bbootRun\b|\bjava\s+(-\S+\s+)*-jar\s)/;
+  // REC-255: also a class started from the shell: java -cp target/classes org.example.Main
+  CV_MAIN=/\bjava\s+(?:(?:-cp|-classpath|--class-path)\s+(?:"[^"]*"|'[^']*'|\S+)\s+|-[\w:.=\/\\-]+\s+)*((?:[a-z_][\w]*\.)+[A-Z][\w$]*)/,
+  // REC-272: and one Maven runs: exec:java -Dexec.mainClass=org.example.Main
+  CV_EXEC=/\bexec:java\b[^|;&]*-Dexec\.mainClass=["']?((?:[a-z_]\w*\.)*[A-Z][\w$]*)/,
+  CV_SHELL_RUN={test:function(c){return /(spring-boot:run|\bbootRun\b|\bjava\s+(-\S+\s+)*-jar\s)/.test(c)||CV_MAIN.test(c)||CV_EXEC.test(c);}};
+function cvMainOf(c){return ((c.match(CV_MAIN)||c.match(CV_EXEC)||['',''])[1]).split('.').pop();}
+// REC-252 (0.5.16; runs of 26-27 Dec 2026): one name per test, Class.method, whoever ran it. IntelliJ lists a test by its
+// display name, and a run of one class without the class; the run's own name has what is missing.
+function cvTestName(run,raw,total){raw=String(raw).replace(/\(\)$/,'');if(/^[A-Z][\w$]*\.[A-Za-z_$][\w$]*$/.test(raw))return raw;
+  if(total===1&&/^[A-Z][\w$]*\.[A-Za-z_$][\w$]*$/.test(run))return run;
+  return /^[A-Z][\w$]*$/.test(run)&&/^[a-z_$][\w$]*$/.test(raw)?run+'.'+raw:raw;}
 function cvCheck(s,ijTests){var c=cvCheck0(s,ijTests);if(c&&c.k==='test')cvMark(c,s);return c;}
 function cvMark(c,s){c.pn=(s.reader||[]).map(function(l){var x=String(l).match(/^Passed: (.+?)( \(|$)/);return x?x[1]:null;}).filter(function(x){return x;});
+  var ij=(s.title||'').match(CV_TEST_RUN),nm=function(n){return ij?cvTestName(ij[1],n,(c.passed||0)+(c.failed||0)):String(n).replace(/\(\)$/,'');};
+  // why it failed, from its first failed test: "expected: <17> but was: <2>"
+  c.fm=(s.reader||[]).map(function(l){var x=String(l).match(/^Failed: (.+?): (.+)$/);return x?x[2]:null;}).filter(function(x){return x;});
+  c.pn=c.pn.map(nm);if(c.fn)c.fn=c.fn.map(nm);
   if(!isShell(s))return;var cmd=cvShellCmd(s);c.suite=!CV_ONE_TEST.test(cmd);
-  if(cvWithoutFix(cmd,String(edArg(s,'stdout')||'')))cvCtrl(c);}
+  if(cvWithoutFix(cmd,String(edArg(s,'stdout')||'')))cvCtrl(c);
+  // REC-253: tests run in another working tree (git worktree add … HEAD) see the code without the change
+  else{var w=cmd.search(/\bgit\s+worktree\s+add\b/);if(w>=0&&cmd.search(CV_SHELL_TEST)>w&&!D.steps.some(function(x){return x.n<s.n&&isShell(x)&&/\bgit\s+commit\b/.test(cvShellCmd(x));})){
+    c.ctrl=c.clean=true;c.failedClean=(c.fn||[]).slice();c.out='in a clean copy without the change: '+c.out;}}}
+// REC-254: a test that ran into a timeout while the program was held at a breakpoint says nothing about the problem
+function cvHeld(c,L){return c.k==='test'&&!c.ok&&!c.ctrl&&c.fm&&c.fm.length>0&&c.fm.length>=(c.failed||1)&&c.fm.every(function(m){return /time(d )?-?out/i.test(m);})
+  &&L.some(function(p){return p.kind==='STOP'&&/^Paused at/.test(p.title||'')&&p.start>=c.s.start&&(c.s.end==null||p.start<=c.s.end);});}
 function cvCtrl(c){if(c.ctrl)return;var passed=!!c.ok;c.ctrl=true;c.ctrlWarn=passed;c.ok=!passed;
   c.out='without the fix: '+String(c.out||'').replace(/ \u00b7 failed: .*$/,'')+(passed?' \u00b7 it passes without the fix, so it may not catch the problem':' \u00b7 as a regression test should');}
 // REC-233 (run of 22 Dec 00:30): the agent took its fix out with Edit (an edit that undoes an earlier edit exactly), ran
@@ -571,6 +621,7 @@ function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
   if(isShell(s)){var cmd=cvShellCmd(s);
     if(CV_SHELL_TEST.test(cmd)){var tc=String(s.args&&s.args.Tests||''),tf=tc.match(/failed=(\d+)/),tp=tc.match(/passed=(\d+)/),
         tfn=(s.reader||[]).map(function(l){var x=String(l).match(/^Failed: (.+?)(: |$)/);return x?x[1]:null;}).filter(function(x){return x;});
+      if(tf&&tp&&+tf[1]===0&&+tp[1]===0)return {s:s,k:'notest',name:cvCmdName(cmd),cmd:cvCmd(cmd),ok:null,out:'no test ran'};   // REC-280: every test excluded or skipped
       if(tf&&tp)return {s:s,k:'test',name:cvCmdName(cmd),cmd:cvCmd(cmd),ok:+tf[1]===0&&+tp[1]>0,out:tp[1]+' passed, '+tf[1]+' failed'+(tfn.length?' \u00b7 failed: '+tfn.join(', '):''),passed:+tp[1],failed:+tf[1],fn:tfn};
       // no JUnit reports read: Maven's own summary in the output, then the exit code it printed, then the step's status
       // (a command that ends with "; grep …" succeeds even when its tests failed: ShopFlow-fix-v4, 7 Dec 23:05)
@@ -579,17 +630,28 @@ function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
         var v=[+m[1],+m[2]+(+m[3]),+(m[5]||0)];if(/ -- in | in [\w.]+$/.test(l)){any=true;sum=[sum[0]+v[0],sum[1]+v[1],sum[2]+v[2]];}else tot=v;});
       so.replace(/([\w.$]+)\.([\w$]+)(\(\))? -- Time elapsed[^\n]*<<< (FAILURE|ERROR)!/g,function(_,c,m){failNames.push(c.split('.').pop()+'.'+m);return _;});
       var cnt=tot||(any?sum:null);
+      if(cnt&&cnt[1]===0&&cnt[0]-cnt[2]<=0)return {s:s,k:'notest',name:cvCmdName(cmd),cmd:cvCmd(cmd),ok:null,out:'no test ran'};
       if(cnt){var pp=cnt[0]-cnt[1]-cnt[2];return {s:s,k:'test',name:cvCmdName(cmd),cmd:cvCmd(cmd),ok:cnt[1]===0&&pp>0,
         out:pp+' passed, '+cnt[1]+' failed'+(failNames.length?' \u00b7 failed: '+failNames.join(', '):''),passed:pp,failed:cnt[1],fn:failNames};}
+      // REC-274: a failing exit code and nothing else: the build may have stopped before any test (a module it does not know)
+      if(xm&&xm[1]!=='0'&&!/\b(FAIL|FAILED|FAILURE|failed|failures?|expected|AssertionError)\b/i.test(so))return {s:s,k:'notest',name:cvCmdName(cmd),cmd:cvCmd(cmd),ok:null,out:'no test result recorded (exit code '+xm[1]+')'};
       if(xm)return {s:s,k:'test',name:cvCmdName(cmd),cmd:cvCmd(cmd),ok:xm[1]==='0',out:xm[1]==='0'?'passed (exit code 0)':'failed (exit code '+xm[1]+')'};
       if(/BUILD FAILURE/.test(so))return {s:s,k:'test',name:cvCmdName(cmd),cmd:cvCmd(cmd),ok:false,out:'failed (BUILD FAILURE)'};
+      // REC-252: nothing in the recording says how the tests ended. The command's own status is Maven's only when nothing
+      // follows it: after "| grep" or "; tail" it is the last command's (27 Dec 2026: two commands that did not even
+      // compile were shown as passed)
+      var er=so.match(/^.*(COMPILATION ERROR|BUILD FAILED|Could not find|cannot find symbol|does not exist|\[ERROR\]).*$/m),
+          at=cmd.search(CV_SHELL_TEST),rest=at<0?'':cmd.slice(at).replace(/^[\s;&|(]+/,'').replace(/"[^"]*"|'[^']*'/g,'x').replace(/\d?>&\d|&>/g,'');
+      if(s.end&&(er||(s.status==='OK'&&/\||;/.test(rest.replace(/\|\|.*$/,'')))))return {s:s,k:'notest',name:cvCmdName(cmd),cmd:cvCmd(cmd),ok:er?false:null,
+        out:er?'did not run: '+er[0].replace(/^(\s*\[ERROR\]\s*)+/,'').replace(/^\/?\S*[\\\/]([\w$]+\.(java|kt)):\[(\d+),\d+\]/,'$1:$3').trim().slice(0,110):'no test result recorded'};
       return {s:s,k:'test',name:cvCmdName(cmd),cmd:cvCmd(cmd),ok:s.status==='OK',out:s.status==='OK'?'passed':'failed'};}
     // REC-223: a program started from the shell is a start of the program, as a Run is
-    if(CV_SHELL_RUN.test(cmd)&&!CV_REQUEST.test(cmd))return {s:s,k:'launch',name:cvCmd(cmd).split('\n')[0].slice(0,70),ok:s.status==='OK',
+    if(CV_SHELL_RUN.test(cmd)&&!CV_REQUEST.test(cmd))return {s:s,k:'launch',name:cvMainOf(cmd)||cvCmd(cmd).split('\n')[0].slice(0,70),ok:s.status==='OK',
       out:s.status!=='OK'?'failed':edArg(s,'backgroundTaskId')?'started in the background':'started'};
     // REC-231 (0.5.14; run of 21 Dec 22:1x): a command that stops a process is clean-up, not a check of the problem,
     // even when it then asks a port whether it is free
     if(CV_STOPS.test(cmd))return null;
+    if(CV_REQUEST.test(cmd)&&cvProbe(s,cmd))return null;
     if(CV_REQUEST.test(cmd)){var pick=cvPickRequest(cmd),u=pick?[pick.url]:cmd.match(/https?:\/\/[^\s'"`()|;&]+/),
         meth=pick?pick.m:(cmd.match(/(?:-X|--request|-Method)\s+['"]?(\w+)/i)||[0,''])[1];
       if(!meth)meth=/\s(-d|--data|--data-raw|-Body)\b/.test(cmd)?'POST':'GET';
@@ -599,7 +661,7 @@ function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
       var out=s.status!=='OK'?'failed':edArg(s,'backgroundTaskId')?'sent in the background':hs?'HTTP '+hs[1]:first?first.slice(0,60)+(first.length>60?'\u2026':''):'no output';
       return {s:s,k:'req',name:(u?meth.toUpperCase()+' '+u[0].replace(/^https?:\/\/(localhost|127\.0\.0\.1)/,''):cmd.slice(0,80))+(pick&&pick.more?' + '+pick.more+' more':''),ok:s.status==='OK'?null:false,out:out};}
     return null;}
-  if(akind(s)==='ps')return {s:s,k:'dbg',name:'Paused at '+(s.cls?s.cls+'.'+s.method+':'+s.line:t.replace(/^Paused at /,'')),ok:null,out:'paused'};
+  if(akind(s)==='ps')return {s:s,k:'dbg',name:'Paused at '+(s.cls?s.cls+'.'+s.method+':'+s.line:t.replace(/^Paused at /,'')),ok:null,out:'paused',from:cvCaller(s)};
   if(tool==='xdebug_evaluate_expression'){var e=String(edArg(s,'expression')||'').replace(/\s+/g,' '),rd=s.reader||[],ri=rd.findIndex(function(l){return /^Result:/.test(l);}),
       r=ri<0?'':rd[ri].replace(/^Result:\s*/,'')||String(rd[ri+1]||'');
     return {s:s,k:'dbg',name:'Value of '+e.slice(0,70),ok:s.status==='OK'?null:false,out:s.status==='OK'?r.trim().slice(0,100):'refused',expr:e};}
@@ -609,6 +671,9 @@ function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
   if((m=t.match(/^IntelliJ launch: (.*) \(Run\)/))&&!/tests?$/i.test(m[1])&&!cvIsTestTarget({title:m[1],reader:[]}))
     return {s:s,k:'launch',name:m[1],ok:s.status==='OK',out:'started (Run)'};
   return null;}
+// REC-267: a pause inside the JDK (an exception breakpoint stops where it is thrown): the project's line that called it
+function cvCaller(s){var l=(s.reader||[]).filter(function(x){return /^Frames: /.test(x);})[0],F=l?l.slice(8).split(' < '):[];if(F.length<2||!/^\s*(java|javax|jdk|sun|kotlin)\./.test(F[0]))return '';
+  var f=F.slice(1).filter(function(x){return !/^\s*(\(|java\.|javax\.|jdk\.|sun\.|kotlin\.)/.test(x);})[0],m=f&&f.trim().match(/([\w$]+\.[\w$<>]+:\d+)$/);return m?m[1]:'';}
 // Net change of one file: the file before the first edit, every edit applied in order, then compared with it.
 var CV_CUT=/((\.\.\.|\u2026) \(\d+ more characters\)$|^\s*\.\.\. \(\d+ lines not shown\)$)/m;   // a text the recorder shortened
 function cvNet(steps){var text=null,isNew=false;
@@ -627,10 +692,25 @@ function cvDiff(a,b){if(a.length*b.length>4e6)return null;var k=fvLcs(a,b),inA=k
   while(i<a.length||j<b.length){if(i<a.length&&!inA[i]){ops.push(['-',a[i],i+1]);i++;}else if(j<b.length&&!inB[j]){ops.push(['+',b[j],j+1]);j++;}
     else{ops.push(['=',b[j],j+1]);i++;j++;}}
   return ops;}
-function cvHunks(ops){var keep={},C=2;ops.forEach(function(o,i){if(o[0]!=='=')for(var d=-C;d<=C;d++)keep[i+d]=1;});
+// REC-263 (Ayan, 27 Dec 2026 00:24: "what exactly changed in the query?"): in a changed line, the part that changed is
+// marked: findTop40ByCustomerIdOrderByCreatedAt[Desc]. Word by word; inside one replaced word, what its two versions do not
+// share at the start and the end. Long lines, and lines that share little, are not marked. {del, add}: HTML, or null.
+function cvInline(a,b){if(a.length>400||b.length>400)return null;var T=function(l){return l.match(/[\w$]+|\s+|[^\w\s$]/g)||[];},x=T(a),y=T(b);if(!x.length||!y.length||x.length*y.length>40000)return null;
+  var k=fvLcs(x,y),kept=0,h=['',''],i=0,j=0,mk=function(s){return s.trim()?'<mark>'+esc(s)+'</mark>':esc(s);};x.forEach(function(t,n){if(k[0][n]&&t.trim())kept+=t.length;});
+  if(kept<0.35*Math.min(a.trim().length,b.trim().length))return null;
+  while(i<x.length||j<y.length){var d='',e='',di=i,ej=j;while(i<x.length&&!k[0][i])d+=x[i++];while(j<y.length&&!k[1][j])e+=y[j++];
+    if(d||e){var p=0,q=0;if(i-di===1&&j-ej===1&&/^[\w$]+$/.test(d+e)){while(p<d.length&&p<e.length&&d[p]===e[p])p++;while(q<d.length-p&&q<e.length-p&&d[d.length-1-q]===e[e.length-1-q])q++;if(p+q<3)p=q=0;}
+      h[0]+=esc(d.slice(0,p))+mk(d.slice(p,d.length-q))+esc(d.slice(d.length-q));h[1]+=esc(e.slice(0,p))+mk(e.slice(p,e.length-q))+esc(e.slice(e.length-q));}
+    if(i<x.length)h[0]+=esc(x[i++]);if(j<y.length)h[1]+=esc(y[j++]);}
+  return {del:h[0],add:h[1]};}
+// the pairs of a removed and an added line, in runs of the same length or by what they share: op index to its HTML
+function cvMarks(ops){var out={},i=0;while(i<ops.length){if(ops[i][0]!=='-'){i++;continue;}var d=[],a=[];while(i<ops.length&&ops[i][0]==='-')d.push(i++);while(i<ops.length&&ops[i][0]==='+')a.push(i++);
+    var from=0;if(d.length*a.length<=100)d.forEach(function(x){for(var j=from;j<a.length;j++){var m=cvInline(ops[x][1],ops[a[j]][1]);if(m){out[x]=m.del;out[a[j]]=m.add;from=j+1;return;}}});}
+  return out;}
+function cvHunks(ops){var keep={},C=2,mk=cvMarks(ops);ops.forEach(function(o,i){if(o[0]!=='=')for(var d=-C;d<=C;d++)keep[i+d]=1;});
   var h='',gap=false;ops.forEach(function(o,i){if(!keep[i]){gap=true;return;}
     if(gap&&h)h+='<span class="cvgap">⋯</span>';gap=false;
-    h+='<span class="'+(o[0]==='-'?'cvdel':o[0]==='+'?'cvadd':'cvctx')+'"><span class="cvln">'+(o[0]==='-'?'':o[2])+'</span><span class="fvmk">'+(o[0]==='='?' ':o[0]==='-'?'−':'+')+'</span>'+(esc(o[1])||' ')+'</span>';});
+    h+='<span class="'+(o[0]==='-'?'cvdel':o[0]==='+'?'cvadd':'cvctx')+'"><span class="cvln">'+(o[0]==='-'?'':o[2])+'</span><span class="fvmk">'+(o[0]==='='?' ':o[0]==='-'?'−':'+')+'</span>'+(mk[i]||esc(o[1])||' ')+'</span>';});
   return '<pre class="cvdiff">'+h+'</pre>';}
 function cvIsTestFile(p){return /[\\\/]src[\\\/]test[\\\/]/.test(p)||/(Test|Tests|IT)\.(java|kt)$/.test(p);}
 // The whole picture at the page's time: changes, checks, stages and the result.
@@ -645,7 +725,16 @@ function cvState0(st){
     // REC-233: one command that starts the program and then sends requests to it is both
     if(c.k==='req'&&CV_SHELL_RUN.test(cvShellCmd(s)))checks.push({s:s,k:'launch',name:cvCmd(cvShellCmd(s)).split('\n')[0].slice(0,70),
       ok:s.status==='OK',out:s.status!=='OK'?'failed':'started'});
-    checks.push(c);});
+    checks.push(c);
+    // REC-272: one command that runs the tests and then the program is both
+    if((c.k==='test'||c.k==='notest')&&isShell(s)&&cvMainOf(cvShellCmd(s))&&!c.ctrl)checks.push({s:s,k:'launch',name:cvMainOf(cvShellCmd(s)),ok:true,out:'started in the same command'});});
+  // REC-281: a run of the class lists a test by its display name, a run of the test alone says which method that is
+  var also={};checks.forEach(function(c){var m=c.k==='test'&&(c.s.title||'').match(CV_TEST_RUN);if(!m||!/^[A-Z][\w$]*\.[a-z_$][\w$]*$/.test(m[1])||(c.passed||0)+(c.failed||0)!==1)return;
+    var l=(c.s.reader||[]).map(function(x){return String(x).match(/^(?:Failed: (.+?)(?:: .*)?|Passed: (.+?)(?: \([^()]*\))?)$/);}).filter(Boolean)[0];if(l)also[m[1].split('.')[0]+'|'+(l[1]||l[2])]=m[1];});
+  checks.forEach(function(c){var m=c.k==='test'&&(c.s.title||'').match(CV_TEST_RUN);if(!m)return;var f=function(n){return also[m[1]+'|'+n]||n;};c.pn=(c.pn||[]).map(f);c.fn=(c.fn||[]).map(f);});
+  checks.forEach(function(c){if(cvHeld(c,L)){c.k='notest';c.held=true;c.ok=null;c.out='stopped by a timeout while the program was held at a breakpoint: not a result';}});
+  // the start of a test in the debugger is that test run, not a program started before the change
+  var runs={};checks.forEach(function(c){if((c.k==='test'||c.k==='notest')&&CV_TEST_RUN.test(c.s.title||''))runs[c.name]=1;});checks.forEach(function(c){if(c.k==='launch'&&runs[c.name])c.ofTest=true;});
   var U=cvUndo(E);checks.forEach(function(c){if(c.k==='test'&&U.win.some(function(w){return c.s.n>w[0]&&c.s.n<w[1];}))cvCtrl(c);});   // a step still running is the running line
   // The change under validation is the change to the code; a test the agent writes is how it checks, so a test written
   // and run before the code changes reproduces the problem. Only test files changed: once the agent has finished, those
@@ -666,48 +755,107 @@ function cvState0(st){
   var testsAfter=latest(afterT),
     failedBefore=[].concat.apply([],before.filter(function(c){return c.k==='test'&&!c.ok;}).map(function(c){return [c.name].concat((c.fn||[]).map(function(n){return n.replace(/\(\)$/,'');}));})),
     cases=cvCases(afterT),attempts=cvAttemptCount(CE.filter(function(e){return !U.skip[e.n];}),sinceFirst.filter(function(c){return !c.ctrl;})),
-    launchedBefore=before.some(function(c){return c.k==='launch';}),launchedAfter=after.some(function(c){return c.k==='launch';}),
+    launchedBefore=before.some(function(c){return c.k==='launch'&&!c.ofTest;}),launchedAfter=after.some(function(c){return c.k==='launch'&&!c.ofTest;}),
     reqAfter=after.filter(function(c){return c.k==='req';}),dbgAfter=after.filter(function(c){return c.k==='dbg';}),
     res=null;
   if(CE.length){
-    if(!sinceFirst.some(function(c){return c.k!=='build';}))res=['NOT VALIDATED','bad','nothing was run or checked after the change'];
-    else if(!after.some(function(c){return c.k!=='build';}))res=['CHANGED AGAIN AFTER THE LAST CHECK','warn','the code changed after the last check, so nothing checked the final code'];
+    var isCk=function(c){return c.k!=='build'&&c.k!=='notest';},asked=cvAsked(cases),askedBad=asked.filter(function(c){return !c.ok;});
+    if(!sinceFirst.some(isCk))res=['NOT VALIDATED','bad','nothing was run or checked after the change'];
+    else if(!after.some(isCk))res=['CHANGED AGAIN AFTER THE LAST CHECK','warn','the code changed after the last check, so nothing checked the final code'];
     else if(cases.length){var pass=cases.filter(function(c){return c.ok;}),fail=cases.filter(function(c){return !c.ok;}),still=fail.filter(function(c){return failedBefore.indexOf(c.name)>=0;}),
         warnCtrl=ctrlAfter.some(function(c){return c.ctrlWarn;}),nf=warnCtrl?'; a test also passed without the fix, so it may not catch the problem':'';
-      res=still.length||!pass.length?['FAILED','bad',still.length?still.map(function(c){return c.name;}).join(', ')+' still fails after the change':'every test run after the change failed']
+      // REC-253: the tests the prompt names decide; another test that fails is named after them, with what is known about it
+      var known=function(c){return failedBefore.indexOf(c.name)>=0?'before the change':sinceFirst.filter(function(x){return x.ctrl&&(x.clean?x.failedClean:x.fn||[]).indexOf(c.name)>=0;}).length?'without the change':'';},
+          kn=fail.filter(known),un=fail.filter(function(c){return !known(c);}),nms=function(l){return l.map(function(c){return c.name;}).join(', ');};
+      res=asked.length&&!askedBad.length&&fail.length?['REPORTED',un.length?'warn':'ok',nms(asked)+(asked.length>1?' passed in their latest run':' passed in its latest run')
+          +(kn.length?'. Not part of this problem: '+nms(kn)+' '+(kn.length>1?'fail':'fails')+' '+known(kn[0])+' too':'')
+          +(un.length?'. Also failed: '+nms(un)+'; the recording does not show whether '+(un.length>1?'they':'it')+' failed before the change':'')]
+        :askedBad.length&&!still.length?['FAILED','bad',nms(askedBad)+(askedBad.length>1?' fail':' fails')+' after the change']
+        :still.length||!pass.length?['FAILED','bad',still.length?still.map(function(c){return c.name;}).join(', ')+' still fails after the change':'every test run after the change failed']
         :!fail.length?['PASSED',warnCtrl?'warn':'ok',(attempts>1?'every test passed in its latest run after the last change, after '+attempts+' attempts at a fix':'every test run after the last change passed')+nf]
         :['MIXED','warn',pass.length+' of '+cases.length+' tests passed in their latest run after the change; failed: '+fail.map(function(c){return c.name;}).join(', ')];}
     else if(launchedBefore&&!launchedAfter&&reqAfter.length)res=['CHECKED THE OLD PROGRAM','warn','requests went to the program started before the change; it was not started again'];
-    else res=['CHECKED WITH NO TEST RESULT','info','checked with '+(reqAfter.length?'requests':'')+(reqAfter.length&&dbgAfter.length?' and ':'')+(dbgAfter.length?'the debugger':'')+', no test was run'];}
+    else res=['CHECKED WITH NO TEST RESULT','info','checked with '+([reqAfter.length?'requests':'',launchedAfter?'the program started again':'',dbgAfter.length?'the debugger':''].filter(Boolean).join(' and ')||'a command without a test result')+', no test was run'];}
+  // REC-274: a test that fails without the change and with it says nothing about the fix
+  var red=cases.filter(function(c){return !c.ok;}).map(function(c){return c.name;});
+  ctrlAfter.forEach(function(c){if(!c.clean&&!c.ctrlWarn&&(c.fn||[]).length&&c.fn.every(function(n){return red.indexOf(n)>=0;}))c.out=c.out.replace(' \u00b7 as a regression test should',' \u00b7 it fails with the change too, so the change did not cause it');});
   // The first pause in the debugger: a regression test written and run after it, before the change, prepares the fix
   // (stage 3), so the stages never go backwards (Ayan, 7 Dec 22:53: "Find the cause green before Reproduce")
   var fp=Infinity;checks.forEach(function(c){if(c.k==='dbg'&&/^Paused/.test(c.name)&&c.s.n<fp)fp=c.s.n;});
   // The stage going on (live only): the newest step that belongs to one
   var cur=null;if(!st.fin){for(var i=L.length-1;i>=0&&!cur;i--){var s=L[i];
     if(akind(s)==='ed')cur=s.n<first&&cvIsTestFile(String(edArg(s,'file_path')||''))?(s.n>fp?'change':'repro'):'change';else{var c=cvCheck(Object.assign({},s,{end:s.end==null?0:s.end}),ijTests);
-      if(c)cur=s.n>first?'validate':c.k==='dbg'?'cause':c.k==='test'&&s.n>fp?'change':c.k==='req'&&s.n>fp?'cause':'repro';else if(/^xdebug_|breakpoint/.test(s.tool||''))cur=s.n>first?'validate':'cause';}}}
+      if(c)cur=s.n>first?'validate':c.k==='dbg'?'cause':(c.k==='test'||c.k==='notest')&&s.n>fp?'change':c.k==='req'&&s.n>fp?'cause':'repro';else if(/^xdebug_|breakpoint/.test(s.tool||''))cur=s.n>first?'validate':'cause';}}}
   // a test written before the first code change is the check being prepared: before the first pause it reproduces the
   // problem (Reproduce), after it it is the regression test for the fix (Change the code); either way not the change
   files.forEach(function(f){var before=f.test&&f.entries.every(function(e){return e.n<first;});f.late=before&&f.entries[0].n>fp;f.prep=before&&!f.late;});
   return {E:E,CE:CE,files:files,checks:checks,before:before,after:after,sinceFirst:sinceFirst,first:first,last:last,res:res,cur:cur,
+    outB:cvOutputs(L.filter(function(s){return s.n<first;}),st),outA:cvOutputs(L.filter(function(s){return s.n>last;}),st),
     fp:fp,testsAfter:testsAfter,failedBefore:failedBefore,cases:cases,ctrlAfter:ctrlAfter,attempts:attempts,launchedBefore:launchedBefore,launchedAfter:launchedAfter,reqAfter:reqAfter,dbgAfter:dbgAfter,
     running:(function(){var open=L.filter(function(s){return !st.done(s);}).pop();if(!open)return null;
     return L.some(function(s){return st.done(s)&&s.start>open.start;})?null:open;})()};}
+// REC-253: the tests the prompt names by their method, among those that ran after the change
+function cvAsked(cases){var q=String(D&&D.request||'');return cases.filter(function(c){var m=c.name.match(/^[\w$]+\.([A-Za-z_$][\w$]*)$/);
+  return m&&m[1].length>5&&new RegExp('(^|[^\\w$])'+m[1].replace(/\$/g,'\\$')+'(?![\\w$])').test(q);});}
+// REC-256: what the program itself printed, before the change and after it: the output the agent read of a run in IntelliJ
+// (its tool, or the log file ij_run__Name_n.log) or of a start from the shell. [{n, prog, lines}]
+function cvOutputs(L,st){var out=[],prog='';
+  L.forEach(function(s){var m;if((m=(s.title||'').match(/^(?:Debug session started|IntelliJ launch): (.+?)(?: \((?:Run|Debug)\))?$/)))prog=m[1];
+    if(!st.done(s)||s.status!=='OK')return;var tool=s.tool||'',t=null,p=prog;
+    if(tool==='xdebug_get_process_output')t=edArg(s,'output');
+    else if(tool==='execute_run_configuration'){t=edArg(s,'output');p=String(edArg(s,'configurationName')||edArg(s,'filePath')||prog).split(/[\\\/]/).pop().replace(/\.(java|kt)$/,'');}
+    else if(tool==='Read'&&(m=(s.title||'').match(/^Read ij_run__(.+)_\d+\.log/))){p=m[1];t=String(edArg(s,'content')||'');
+      if(!t){t=(String(edArg(s,'file')||'').match(/"content":"((?:[^"\\]|\\.)*)/)||['',''])[1].replace(/\\r/g,'').replace(/\\n/g,'\n').replace(/\\t/g,'\t').replace(/\\(["\\])/g,'$1');}}
+    else if(isShell(s)){var c=cvShellCmd(s);if(cvMainOf(c)){p=cvMainOf(c);t=edArg(s,'stdout');
+        // REC-272: beside the tests in one command: without the build tool's own lines
+        if(t!=null&&CV_SHELL_TEST.test(c))t=String(t).split('\n').filter(function(l){return !/^\s*(\[(INFO|ERROR|WARNING|DEBUG)\]|---.*:\s*$|[\w ]*exit=\d+\s*$|Tests run:|BUILD )/.test(l);}).join('\n');}
+      else if((m=c.match(/ij_run__([\w$.-]+?)_\d+\.log/))){p=m[1];t=edArg(s,'stdout');}}
+    if(t==null||!p||/tests?$/i.test(p.split('.')[0])||/Test\b/.test(p))return;
+    var lines=String(t).split('\n').map(function(l){return l.replace(/\r/g,'').replace(/\s+$/,'');}).filter(function(l){
+      return l.trim()&&!/^\s*(at |\.\.\. \d+ more|Caused by:)/.test(l)&&!/^\s*(\d{4}-\d\d-\d\d[T ]\d|[A-Z][a-z]{2} \d\d?, \d{4})/.test(l)&&!/^\s*[-=_*]{4,}\s*$/.test(l)&&!/^\d+:?##teamcity|^##teamcity/.test(l);});
+    if(lines.length)out.push({n:s.n,prog:p.split('.').pop(),lines:lines});});return out;}
+// The lines of the two outputs that say the same thing with another number: "Rejected: 0" and "Rejected: 1"
+function cvOutDiff(a,b){// REC-284: a shell and IntelliJ's log can write one character differently (a no-break space, a currency sign): not a difference
+  var plain=function(l){return l.replace(/[^\x21-\x7e]+|\?/g,' ').trim();},key=function(l){l=plain(l);return l.split(/\s+/)[0]+'|'+l.replace(/[-+]?\d[\d.,:]*%?/g,'#').replace(/\s+/g,' ').trim();},
+    bag=function(x,y){var m={},Y=y.map(plain);x.forEach(function(l){if(Y.indexOf(plain(l))>=0)return;var k=key(l);(m[k]=m[k]||[]).push(l.trim());});return m;},A=bag(a,b),B=bag(b,a);
+  return Object.keys(A).filter(function(k){return /#/.test(k)&&B[k]&&A[k].length===1&&B[k].length===1;}).map(function(k){return [A[k][0].replace(/[\s\ufffd]+/g,' '),B[k][0].replace(/[\s\ufffd]+/g,' ')];});}
 // REC-223: each test's latest result after the last change, by the test's own name when the run listed it (JUnit
 // reports), else by the run; a whole-suite run that passed counts for every test before it
 // reports), else by the run; a run without names counts for the tests an earlier run of the same name listed
 function cvCases(tests){var m={},o=[],byRun={};
   var put=function(k,ok,c){if(!(k in m))o.push(k);m[k]={name:k,ok:ok,c:c};(byRun[c.name]=byRun[c.name]||{})[k]=1;};
   tests.forEach(function(c){if(c.suite&&c.ok&&!(c.fn&&c.fn.length))o.forEach(function(k){m[k]={name:k,ok:true,c:c};});
-    var named=(c.pn||[]).map(function(n){return [n,true];}).concat((c.fn||[]).map(function(n){return [n.replace(/\(\)$/,''),false];}));
+    var named=(c.pn||[]).map(function(n){return [String(n).replace(/\(\)$/,''),true];}).concat((c.fn||[]).map(function(n){return [n.replace(/\(\)$/,''),false];}));
     if(named.length)named.forEach(function(x){put(x[0],x[1],c);});else{Object.keys(byRun[c.name]||{}).forEach(function(k){m[k]={name:k,ok:!!c.ok,c:c};});put(c.name,!!c.ok,c);}});
   return o.map(function(k){return m[k];});}
 // how many times the code was changed and then checked: a new attempt starts with a change after a check
 function cvAttemptCount(CE,since){var n=0,last=-1,checks=since.filter(function(c){return c.k!=='build';});
-  CE.forEach(function(e){if(n===0||checks.some(function(c){return c.s.n>last&&c.s.n<e.n;}))n++;last=e.n;});return n;}
+  checks=checks.filter(function(c){return c.k!=='notest';});CE.forEach(function(e){if(n===0||checks.some(function(c){return c.s.n>last&&c.s.n<e.n;}))n++;last=e.n;});return n;}
 var CV_COL={ok:'#15803d',bad:'#b91c1c',warn:'#b45309',info:'#475569'};   // white text on each, light and dark
 function cvLinks(list){return fvSteps(list.map(function(c){return c.s?c.s.n:c.n;}));}
-function cvLine(c){return esc(c.name)+' &#183; <b>'+esc(c.out||'')+'</b> '+fvStepLink(c.s.n)+(CV_OV&&c.cmd?'<code class="cvcmd">'+esc(c.cmd)+'</code>':'');}
+// why it failed, when one test failed and the recorded reason is short enough to read
+function cvWhy(c){var m=c.k==='test'&&!c.ctrl&&c.fm&&c.fm.length===1&&!c.ok?c.fm[0].replace(/^(?:[\w$]+\.)+([A-Z][\w$]*(?:Error|Exception))/,'$1').replace(/\s+/g,' '):'';if(/^(\w+Error: )?Expecting\b/.test(m)&&/\[[^\]]{60,}/.test(m))return '';return m.length>130?m.slice(0,130).replace(/\s+\S*$/,'')+'\u2026':m;}
+function cvLine(c){return esc(c.name)+' &#183; <b>'+esc(c.out||'')+'</b> '+fvStepLink(c.s.n)+(cvWhy(c)?' <span class="cvwhy">'+esc(cvWhy(c))+'</span>':'')+(CV_OV&&c.cmd?'<code class="cvcmd">'+esc(c.cmd)+'</code>':'');}
+// REC-265: the tests that failed before the change and passed in their latest run after it: {name, b, a} (steps)
+function cvFlips(v){var ask=cvAsked(v.cases).map(function(c){return c.name;}),bad=cvCases(v.before.filter(function(c){return c.k==='test'&&!c.ctrl;})).filter(function(c){return !c.ok;}),out=[];
+  bad.forEach(function(c){var a=v.cases.filter(function(x){return x.name===c.name;})[0];if(a&&a.ok)out.push({name:c.name,b:c.c.s.n,a:a.c.s.n,ask:ask.indexOf(c.name)>=0});});
+  return out.sort(function(x,y){return y.ask-x.ask;});}
+// REC-256: the same thing before the change and after the last one, what was reported first: the program's own output, then
+// each test by name whoever ran it, then the other checks. {pairs: [[check, check]…], quiet: tests that passed both times}
+function cvOutFirst(L){var ids=String(D.request||'').match(/\b[A-Za-z]+[-_#]?\d[\w-]*/g)||[],w=function(d){return ids.some(function(i){return d[0].indexOf(i)>=0;})?1:0;};   // the line of the one the prompt names first
+  return L.filter(w).concat(L.filter(function(d){return !w(d);}));}
+function cvPairs(v){var pairs=[],bm={},am={},rowsX=[],quiet=0,skipC=function(c){return /^(build|launch|notest)$/.test(c.k)||c.ctrl||/^Paused at /.test(c.name);},
+    outA=v.outA.length?v.outA[v.outA.length-1]:null,outB=v.outB.length?v.outB[v.outB.length-1]:null;
+  v.before.forEach(function(c){if(!skipC(c))bm[c.k+'|'+c.name]=c;});v.after.forEach(function(c){if(!skipC(c))am[c.k+'|'+c.name]=c;});
+  var one=function(what,b,bn,a,an){rowsX.push([{name:what,out:b,s:{n:bn}},{name:what,out:a,s:{n:an}}]);};
+  if(outB&&outA&&outA.prog===outB.prog)cvOutFirst(cvOutDiff(outB.lines,outA.lines)).slice(0,8).forEach(function(d){one('Output of '+outB.prog,d[0],outB.n,d[1],outA.n);});
+  var tb=cvCases(v.before.filter(function(c){return c.k==='test'&&!c.ctrl;})),ta={},ask=cvAsked(v.cases).map(function(c){return c.name;});v.cases.forEach(function(c){ta[c.name]=c;});
+  tb=tb.filter(function(c){return /^[\w$]+\.[\w$]+$/.test(c.name)&&ta[c.name];}).sort(function(x,y){var w=function(c){return (ask.indexOf(c.name)>=0?1:0)+(c.ok?0:2);};return w(y)-w(x);});   // what failed first
+  tb.forEach(function(c){var a=ta[c.name];if(c.ok&&a.ok&&ask.indexOf(c.name)<0){quiet++;return;}one(c.name,c.ok?'passed':'failed',c.c.s.n,a.ok?'passed':'failed',a.c.s.n);});
+  var named=function(c){return c.k==='test'&&(c.pn||[]).concat(c.fn||[]).some(function(n){return tb.some(function(x){return x.name===n;});});};
+  var bare=function(c){return c.expr&&c.out.indexOf(c.expr+' = ')===0?Object.assign({},c,{out:c.out.slice(c.expr.length+3)}):c;};   // the value alone
+  Object.keys(bm).forEach(function(k){if(am[k]&&!(named(bm[k])&&named(am[k])))pairs.push([bare(bm[k]),bare(am[k])]);});
+  return {pairs:rowsX.concat(pairs),quiet:quiet};}
 // The agent's own verdict: the first lines under its "How to check" heading, marked AGENT
 function cvAgent(){var t=String(D&&D.conclusion||''),m=t.match(/^#{1,3}\s*(how to (check|verify)|verif)[^\n]*\n([\s\S]*?)(?=\n#{1,3}\s|(?![\s\S]))/im);
   if(!m)return '';var x=m[3].replace(/```[\s\S]*?```/g,' ').split('\n').filter(function(l){return !/^\s*\|/.test(l);}).join(' ')
@@ -722,9 +870,10 @@ function cvSoFar(v){var n=function(k){return v.sinceFirst.filter(function(c){ret
   return p.length?p.join(' &#183; '):'nothing checked yet';}
 // REC-192 (Ayan, 8 Dec 23:27-23:31): PASSED / FAILED / MIXED are about the agent's own tests, not a verdict on the fix
 function resWords(r,upper){var w={PASSED:'The agent\u2019s tests passed after its last change',FAILED:'The agent\u2019s tests failed after its last change',
+    REPORTED:'The reported tests passed after the last change',
     MIXED:'Some of the agent\u2019s tests failed after its last change'}[r[0]];
   if(!w)return upper?r[0]:r[0].charAt(0)+r[0].slice(1).toLowerCase();
-  if(upper)return {PASSED:'AGENT\u2019S TESTS PASSED',FAILED:'AGENT\u2019S TESTS FAILED',MIXED:'SOME AGENT\u2019S TESTS FAILED'}[r[0]];return w;}
+  if(upper)return {PASSED:'AGENT\u2019S TESTS PASSED',FAILED:'AGENT\u2019S TESTS FAILED',MIXED:'SOME AGENT\u2019S TESTS FAILED',REPORTED:'REPORTED TESTS PASSED'}[r[0]];return w;}
 // REC-223: the other checks after the last change, when tests decided the result (only what was recorded)
 function cvAlso(v,st){if(!st.fin||!v.testsAfter.length)return '';var q=v.reqAfter.filter(function(c){return c.ok!==false;});if(!q.length)return '';
   return ' &#183; also checked with '+q.length+' request'+(q.length>1?'s':'')+' to the program after the change '+cvLinks(q);}
@@ -803,11 +952,12 @@ function cvGroups(checks,v,st,live){
     if(c.k==='build')build.push(cvItem(c.ok?'ok':'bad','Built after the change',c.ok?'done':esc(c.out||'failed'),L,'','','',c.s.n));
     else if(c.k==='test'){var alone=c.ok&&suiteFailed.some(function(n){return n===c.name||n.indexOf(c.name)===0||c.name.indexOf(n)===0;})&&!(c.fn&&c.fn.length),
         sub=alone?'passes alone, fails only in the whole suite':!c.ok&&c.fn&&c.fn.length?'failed: '+esc(c.fn.join(', ')):prep.indexOf(c.name)>=0?'the regression test':'';
-      tests.push(cvItem(alone||c.ctrlWarn?'warn':c.ok?'ok':'bad',esc(c.name),esc(String(c.out||'').replace(/ · failed: .*$/,'').replace(/, 0 failed$/,'')),L,sub,'',c.cmd,c.s.n)+cvTestList(c.s));}
+      tests.push(cvItem(c.clean?'info':alone||c.ctrlWarn?'warn':c.ok?'ok':'bad',esc(c.name),esc(String(c.out||'').replace(/ · failed: .*$/,'').replace(/, 0 failed$/,'')),L,sub,'',c.cmd,c.s.n)+cvTestList(c.s));}
+    else if(c.k==='notest')tests.push(cvItem('info',esc(c.name),esc(c.out),L,'','',c.cmd,c.s.n));
     else if(c.k==='req')prog.push(cvItem(c.ok===false?'bad':/background/.test(c.out||'')?'info':'ok',esc(c.name),esc(c.out||''),L,'','','',c.s.n));
     else if(c.k==='launch')prog.push(cvItem('info',esc(c.name),esc(c.out||''),L,'','','',c.s.n));
     else if(c.k==='dbg'){if(/^Paused/.test(c.name))pz.push(c);else vals++;}});
-  if(pz.length){var by={},order=[];pz.forEach(function(c){var w=c.name.replace(/^Paused at /,'');if(!(w in by)){by[w]=0;order.push(w);}by[w]++;});
+  if(pz.length){var by={},order=[];pz.forEach(function(c){var w=c.name.replace(/^Paused at /,'')+(c.from?', called from '+c.from:'');if(!(w in by)){by[w]=0;order.push(w);}by[w]++;});
     dbg.push(cvItem('pause',pz.length+' pause'+(pz.length>1?'s':''),esc(order.map(function(w){return w+(by[w]>1?' ×'+by[w]:'');}).join(', ')),cvLinks(pz),'','','',pz[0].s.n));}
   if(vals)dbg.push(cvItem('info',vals+' value'+(vals>1?'s':'')+' read in the debugger','',''));
   var run=live&&!st.fin?v.running:null;
@@ -820,7 +970,7 @@ function cvGroups(checks,v,st,live){
   return cvGroup('Build',build)+cvGroup('Tests',tests,w?'no test run yet after the change':'')+cvGroup('Program and requests',prog,w?'the program has not been started again, and no request sent, since the change':'')
     +cvGroup('Debugger',dbg,w?'the agent has not paused in the debugger since the change':'');}
 // REC-170: the fix in attempts: a new attempt starts with an edit made after something checked the one before it
-function cvAttempts(v){var A=[],cur=null,checks=v.sinceFirst.filter(function(c){return c.k!=='build';});
+function cvAttempts(v){var A=[],cur=null,checks=v.sinceFirst.filter(function(c){return c.k!=='build'&&c.k!=='notest';});
   v.CE.forEach(function(e){var checkedSince=cur&&checks.some(function(c){return c.s.n>cur.lastEdit&&c.s.n<e.n;});
     if(!cur||checkedSince){cur={edits:[],lastEdit:e.n};A.push(cur);}cur.edits.push(e);cur.lastEdit=e.n;});
   A.forEach(function(a,i){var from=a.edits[0].n,to=i+1<A.length?A[i+1].edits[0].n:Infinity;
@@ -841,13 +991,19 @@ function ovHTML0(st){var v=cvState(st);if(!v)return '';var A=esc(agT()),run=v.ru
     repMark=!rep.length?'todo':rep.some(function(c){return c.k==='req'||!c.ok;})?'ok':'warn';
   var repSeen=[];   // reproduced without a request or test of its own: by the regression test, or by reaching the pause
   var cause=v.before.filter(function(c){return c.k==='dbg';}),pauses=cause.filter(function(c){return /^Paused/.test(c.name);}),vals=cause.length-pauses.length;
-  if(!rep.length&&late.some(function(c){return !c.ok;})){repMark='ok';repSeen.push('Seen failing in the regression test, before the change (under Change the code)');}
-  else if(!rep.length&&pauses.length){repMark='ok';repSeen.push('Reached in the debugger (under Find the cause)');}
-  var causeLines=[];if(pauses.length){var pby={},pord=[];pauses.forEach(function(c){var w=c.name.replace(/^Paused at /,'');if(!(w in pby)){pby[w]=0;pord.push(w);}pby[w]++;});
+  // REC-257: the program's own output before the change shows the problem as you reported it
+  var outB=v.outB.length?v.outB[v.outB.length-1]:null;
+  if(outB){repMark='ok';repSeen.push('<b>'+esc(outB.prog)+'</b> ran before the change and its output was read '+fvStepLink(outB.n));}
+  if(!rep.length&&late.some(function(c){return !c.ok;})){repMark='ok';
+    // a test the agent did not write is the reported one
+    var own=v.files.filter(function(f){return f.test;}).map(function(f){return String(f.file).replace(/\.(java|kt)$/,'');}),rp=late.some(function(c){return !c.ok&&(c.fn||[]).some(function(n){return /\./.test(n)&&own.indexOf(n.split('.')[0])<0;});});
+    repSeen.push(rp?'Seen failing before the change (under Change the code)':'Seen failing in the regression test, before the change (under Change the code)');}
+  else if(!rep.length&&!outB&&pauses.length){repMark='ok';repSeen.push('Reached in the debugger (under Find the cause)');}
+  var causeLines=[];if(pauses.length){var pby={},pord=[];pauses.forEach(function(c){var w=c.name.replace(/^Paused at /,'')+(c.from?', called from '+c.from:'');if(!(w in pby)){pby[w]=0;pord.push(w);}pby[w]++;});
     causeLines.push(pauses.length+' pause'+(pauses.length>1?'s':'')+' &#183; '+esc(pord.map(function(w){return w+(pby[w]>1?' \u00d7'+pby[w]:'');}).join(', '))+' '+cvLinks(pauses));}if(vals)causeLines.push(vals+' value'+(vals>1?'s':'')+' read in the debugger');
   if(!cause.length&&v.CE.length)causeLines.push('No debugger use in this recording before the change');
   var prepLines=v.files.filter(function(f){return f.prep;}).map(function(f){return 'Wrote the test <b>'+esc(f.file)+'</b> first, to see the problem fail '+cvLinks(f.entries);});
-  var lateLines=v.files.filter(function(f){return f.late;}).map(function(f){return 'Wrote the regression test <b>'+esc(f.file)+'</b> first, to see it fail before the change '+cvLinks(f.entries);})
+  var lateLines=v.files.filter(function(f){return f.late;}).map(function(f){return (/\.(java|kt)$/.test(f.file)?'Wrote the regression test <b>'+esc(f.file)+'</b> first, to see it fail before the change ':'Wrote test data: <b>'+esc(f.file)+'</b> ')+cvLinks(f.entries);})
     .concat(late.map(function(c){return '<span class="cvold">before the change:</span> '+cvLine(c);}));
   var chLines=v.files.filter(function(f){return !f.prep&&!f.late;}).map(function(f){return '<b>'+esc(f.file)+'</b> '+(f.test?'TEST':'CODE')+' &#183; '+(f.net&&f.net.isNew?'new file':f.entries.length+' edit'+(f.entries.length>1?'s':''))
     +(f.ops?' &#183; +'+f.add+' −'+f.del:'')+' '+cvLinks(f.entries);});
@@ -873,7 +1029,37 @@ function ovHTML0(st){var v=cvState(st);if(!v)return '';var A=esc(agT()),run=v.ru
   if(ovFolded){var mk={ok:'&#10003;',cur:'&#9679;',todo:'&#9675;',warn:'!',bad:'&#10007;'},marks=[];stages.replace(/class="cvstg (\w+)"/g,function(_,c){marks.push('<span class="ovm '+c+'">'+(mk[c]||'&#9675;')+'</span>');return _;});
     var where=!v.CE.length?(st.fin?'No code changed':'No code changed yet'):!st.fin&&v.cur==='validate'?'Validating\u2026':esc(resWords(r));
     return head+'<span class="p1sum ovsum">'+marks.join(' ')+' &#183; '+where+'</span></div>';}
-  return head+'</div><div class="cvbody">'+ovTop(st)+box+lrBar(st)+stages+'</div>';}
+  return head+'</div><div class="cvbody">'+ovStory(v,st)+preBreakpoints()+box+lrBar(st)+stages+'<h3 class="cvh">Run details</h3>'+ovTop(st)+'</div>';}
+// REC-266 (Ayan, 27 Dec 2026 00:26: does each tab explain itself?): the Overview begins with what a newcomer asks first:
+// the problem in your words, the cause and the change as the agent says them, and what the recording shows of the same
+// check before and after. Only what the recording and the answer hold already; the run's details and cost come last.
+function ovFirst(t,max){t=String(t||'').replace(/\s*\n\s*/g,' ').trim();if(t.length<=max)return t;var c=t.slice(0,max),e=Math.max(c.lastIndexOf('. '),c.lastIndexOf('? '),c.lastIndexOf('! '));
+  return e>max*0.4?c.slice(0,e+1):c.replace(/\s+\S*$/,'')+'\u2026';}
+// REC-275: the problem alone: a sentence that only tells the agent what to do is left out (the whole prompt is in its tooltip
+// and in the Prompt tab), what is expected of the program stays. Too little left: the prompt as it is.
+function ovProblem(q){var S=q.replace(/\s*\n\s*/g,' ').match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?]+(?=\S)[^.!?]*)*[.!?]*\s*/g)||[q],
+    k=S.filter(function(x){return !/^\s*(?:(?:so|now|and|then|please|also|finally)[\s,]+)*(?:(?:can|could|would|will) you\b|debug\b|use (?:an? |the )|fix (?:it|this|the)\b|find (?:out|the)\b|show me\b|don'?t (?:change|modify|touch|fix)\b|do not (?:change|modify|touch|fix)\b|explain\b|verify\b|make sure\b)/i.test(x);}).join('').trim();
+  return k.length>=40?k:q;}
+function ovCause(t){var p=fvParts(t),x=p?p.cause:String(t||''),m=x.match(/(?:\*\*|__)?in short(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?\s*:?\s*([\s\S]*?)(?=\n\s*\n|\n\s*(?:\d+[.)]\s*|[-*]\s+)?(?:\*\*|__)?\s*(?:starts at|deciding value|what happened)\b|(?![\s\S]))/i);
+  if(m&&m[1].trim())return ovFirst(m[1],520);
+  var q=x.split(/\n\s*\n/).map(function(s){return s.trim();}).filter(function(s){return s&&!/^(#|\||```|[-*]\s)/.test(s);})[0]||'';return ovFirst(q,520);}
+function ovStory(v,st){var A=esc(agT()),OB='<span class="tag obs">OBSERVED</span>',AG='<span class="tag agent">AGENT</span>',ans=!!D.conclusion&&(st.fin||st.seen.some(function(s){var m=msgOf(s);return m&&m.claude&&!m.permission&&!m.interim&&!m.failed;})),
+    row=function(k,label,tag,body){return '<div class="ovs '+k+'"><div class="ovsl">'+label+'</div><div class="ovsb">'+body+(tag?' '+tag:'')+'</div></div>';},wait='<span class="ovsw">'+(st.fin?'not in this recording':'not known yet')+'</span>',h='';
+  var q=String(D.request||'').trim(),q1=ovFirst(ovProblem(q),420);
+  if(q)h+=row('q','Problem','','<span'+(q1.length<q.length?' title="'+esc(q)+'"':'')+'>'+esc(q1)+'</span> <span class="tag you">YOU</span>');
+  var c=ans?ovCause(D.conclusion):'';h+=row('c','Cause',c?AG:'',c?mdInline(c):wait);
+  if(v.CE.length){var p=ans?fvParts(D.conclusion):null,S=p?fvSets(p.fix).sets:[],at=p?new RegExp(FV_REF.source).exec((String(p.cause).match(PV_AT)||[''])[0]):null,cand=v.files.filter(function(x){return !x.test&&x.ops;}),
+      // the file where it starts, if the agent changed that one; the lines that only import something are left out here
+      f=cand.filter(function(x){return at&&x.file===at[2].split('/').pop();})[0]||cand[0]||v.files.filter(function(x){return x.ops;})[0],
+      ops=f?f.ops.map(function(o){return o[0]!=='='&&/^\s*import /.test(o[1])?['=',o[1],o[2]]:o;}):[],
+      n=f?ops.filter(function(o){return o[0]!=='=';}).length:0,
+      small=f&&n&&n<=8?'<div class="ovsd"><code>'+esc(f.file)+'</code> '+OB+cvHunks(ops)+(v.files.length>1?'<div class="cvnote">'+v.files.length+' files changed: <a href="#" onclick="return avSet(null,\'cv\')">Changes &amp; Validation &#8250;</a></div>':'')+'</div>'
+        :'<div class="ovsd">'+v.files.map(function(x){return '<code>'+esc(x.file)+'</code>'+(x.ops?' +'+x.add+' \u2212'+x.del:'');}).join(', ')+' '+OB+' <a href="#" onclick="return avSet(null,\'cv\')">Changes &amp; Validation &#8250;</a></div>';
+    h+=row('f','Change','',(S.length?fvSetHtml(S[0],{})+AG:'')+small);
+    var R=cvPairs(v).pairs.filter(function(x){return x[0].out!==x[1].out;}).slice(0,4);
+    h+=row('p','Before and after',R.length?OB:'',R.length?'<table class="ovst">'+R.map(function(x){return '<tr><td>'+esc(x[0].name.replace(/([a-z0-9])(?=[A-Z])/g,'$1\u200b'))+'</td><td class="b">'+esc(x[0].out)+'</td><td class="ar">&#8594;</td><td class="a">'+esc(x[1].out)+'</td></tr>';}).join('')+'</table>'
+      :'<span class="ovsw">'+(st.fin?'no check was made both before the change and after it':'not checked yet')+'</span>');}
+  return '<div class="ovstory">'+h+'</div>';}
 // REC-189 (Ayan, 8 Dec 23:10-23:31): the agent's and the run's details at the top of the Overview, kept apart: Agent (as
 // the agent reported it) and Run (observed), then the notes that explain what follows (REC-188 router mode with refused
 // calls, REC-190 breakpoints already set), then the tokens and cost tiles (REC-191 label; only with Show Tokens and Cost)
@@ -884,9 +1070,9 @@ function ovTop(st){if(!isIJ()||!D)return '';var a=agentName(),u=M&&M.usage,model
   var run=[models?'model '+esc(models):'',sk?'skill '+sk:'',u&&u.calls?u.calls+' model call'+(u.calls===1?'':'s'):'',
     M&&M.refusedCount?M.refusedCount+' refused call'+(M.refusedCount===1?'':'s'):''].filter(Boolean).join(' &#183; ');
   var ag=[a.name?esc(a.name+(a.ver?' '+a.ver:'')):'',D.agent.effort?'effort '+esc(D.agent.effort):''].filter(Boolean).join(' &#183; ');
-  var notes=preBreakpoints();   // REC-190: a callout of its own (Ayan 9 Dec 01:31-01:34, option A, blue)
+  // REC-190's callout about breakpoints that were already set stands under the story (Ayan 9 Dec 01:31-01:34, option A, blue)
   return '<div class="ovtop">'+(ag?'<div class="ovln"><span class="ovlab">Agent</span>'+ag+' <span class="ovtg">AS REPORTED</span></div>':'')
-    +(run?'<div class="ovln"><span class="ovlab">Run</span>'+run+' <span class="ovtg">OBSERVED</span></div>':'')+notes
+    +(run?'<div class="ovln"><span class="ovlab">Run</span>'+run+' <span class="ovtg">OBSERVED</span></div>':'')
     +(u&&u.calls?cvTiles(u,st||{fin:D.finish!=null})+cvPrompts(u):'')+'</div>';}
 // The tokens per prompt when there was more than one prompt (as in cvUsage)
 function cvPrompts(u){var ps=(u.prompts||[]).filter(function(p){return p.calls;});
@@ -913,36 +1099,35 @@ function preBreakpoints(){if(!isIJ())return '';var s0=preStart();if(!s0)return '
 function preTag(s){return isIJ()&&preStart()===s?' <span class="r4t" title="Set before the prompt: they can steer what the agent finds">ALREADY SET &#183; not by the agent</span>':'';}
 function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,A=esc(agT());
   var chk=function(m,text){return '<li class="cvk '+m+'"><span class="cvkm">'+{ok:'✓',warn:'!',todo:'○'}[m]+'</span>'+text+'</li>';};
-  var testsB=v.before.filter(function(c){return c.k==='test';}),reqB=v.before.filter(function(c){return c.k==='req';}),
+  var testsB=v.before.filter(function(c){return c.k==='test'&&!c.ctrl;}),failB=testsB.filter(function(c){return !c.ok;}),heldB=v.before.filter(function(c){return c.k==='notest'&&c.held;}),outB=v.outB.length?v.outB[v.outB.length-1]:null,reqB=v.before.filter(function(c){return c.k==='req';}),
     pausesB=v.before.filter(function(c){return c.k==='dbg';}),builds=v.after.filter(function(c){return c.k==='build';}),
     // REC-231: the same request, whatever else its command sent (" + N more")
     keys={};var rk=function(c){return String(c.name).replace(/ \+ \d+ more$/,'');};reqB.forEach(function(c){keys[rk(c)]=1;});var again=v.reqAfter.filter(function(c){return keys[rk(c)];});
   var list='<ul class="cvlist">'
-    +chk(testsB.some(function(c){return !c.ok;})||reqB.length?'ok':'todo','Problem reproduced before the change'+(testsB.length||reqB.length?': '+testsB.concat(reqB).slice(0,4).map(cvLine).join(' &#183; '):''))
-    +chk(pausesB.length?'ok':'todo','Cause seen in the debugger'+(pausesB.length?' '+cvLinks(pausesB.slice(0,6)):': not in this recording'))
+    +chk(failB.length||reqB.length||outB||pausesB.length?'ok':'todo','Problem reproduced before the change'+([].concat(outB?['<b>'+esc(outB.prog)+'</b> ran, output read '+fvStepLink(outB.n)]:[],failB.concat(reqB).slice(0,4).map(cvLine)).join(' &#183; ')||(pausesB.length?'reached in the debugger '+cvLinks(pausesB):'')).replace(/^(?=.)/,': '))
+    +(heldB.length?chk('todo','Not counted: '+heldB.map(cvLine).join(' &#183; ')):'')
+    +chk(pausesB.length?'ok':'todo','Cause seen in the debugger'+(pausesB.length?' '+cvLinks(pausesB):': not in this recording'))
     +chk(testsB.some(function(c){return !c.ok;})?'ok':'todo','A test failed before the change'+(testsB.filter(function(c){return !c.ok;}).length?': '+testsB.filter(function(c){return !c.ok;}).map(cvLine).join(' &#183; '):''))
     +chk('ok','Code changed: '+v.files.map(function(f){return esc(f.file);}).join(', ')+' '+cvLinks(v.E))
     +chk(builds.length?'ok':'todo','Built after the last change'+(builds.length?' '+cvLinks(builds):''))
-    +chk(v.launchedAfter?'ok':v.launchedBefore?'warn':'todo',v.launchedAfter?'Program started again after the change '+cvLinks(v.after.filter(function(c){return c.k==='launch';}))
-      :v.launchedBefore?'The program started before the change was not started again':'No program started (none needed for tests)')
-    +chk(v.testsAfter.length?(r&&r[0]==='PASSED'?'ok':'warn'):'todo','Tests after the last change'+(v.testsAfter.length?': '+v.testsAfter.map(cvLine).join(' &#183; '):': none'))
+    +chk(v.launchedAfter?'ok':v.launchedBefore&&!v.testsAfter.length?'warn':'todo',v.launchedAfter?'Program started again after the change '+cvLinks(v.after.filter(function(c){return c.k==='launch';}))
+      :v.launchedBefore?'The program started before the change was not started again'+(v.testsAfter.length?'; the tests ran the changed code':''):'No program started apart from the tests')
+    +chk(v.testsAfter.length?(r&&(r[0]==='PASSED'||r[0]==='REPORTED'&&r[1]==='ok')?'ok':'warn'):'todo','Tests after the last change'+(v.testsAfter.length?': '+v.testsAfter.map(cvLine).join(' &#183; '):': none'))
     +(v.ctrlAfter.length?chk(v.ctrlAfter.some(function(c){return c.ctrlWarn;})?'warn':'ok','Ran without the fix: '+v.ctrlAfter.map(cvLine).join(' &#183; ')):'')
     +chk(again.length?'ok':v.reqAfter.length?'ok':'todo',again.length?'The reported problem checked again: '+again.map(cvLine).join(' &#183; '):v.reqAfter.length?'Requests after the change: '+v.reqAfter.slice(0,4).map(cvLine).join(' &#183; '):'No request sent after the change')
-    +chk(v.dbgAfter.length?'ok':'todo','Debugger after the change'+(v.dbgAfter.length?' '+cvLinks(v.dbgAfter.slice(0,6)):': not used'))+'</ul>';
-  var files=v.files.map(function(f){var h='<div class="cvf"><div class="cvfh"><code>'+esc(f.file)+'</code> <span class="cvtag">'+(f.test?'TEST':'CODE')+'</span> by the '+A
+    +chk(v.dbgAfter.length?'ok':'todo','Debugger after the change'+(v.dbgAfter.length?' '+cvLinks(v.dbgAfter):': not used'))+'</ul>';
+  var files=v.files.filter(function(f){return !f.test;}).concat(v.files.filter(function(f){return f.test;})).map(function(f){var h='<div class="cvf"><div class="cvfh"><code>'+esc(f.file)+'</code> <span class="cvtag">'+(f.test?'TEST':'CODE')+'</span> by the '+A
       +' &#183; '+(f.net&&f.net.isNew?'new file':f.entries.length+' edit'+(f.entries.length>1?'s':''))+(f.ops?' &#183; <span class="cvp">+'+f.add+'</span> <span class="cvm2">−'+f.del+'</span>':'')+' '+cvLinks(f.entries)+'</div>';
     if(f.ops)return h+'<div class="cvnote">One net change: the file before the first edit compared with it after the last</div>'+cvHunks(f.ops)+'</div>';
     return h+'<div class="fvmiss">The net change could not be worked out from the recording (an edit was cut or made another way); each change is in the Conclusion.</div></div>';}).join('');
   // the same check before the change and after the last one, side by side, not judged
-  var pairs=[],bm={},am={};v.before.forEach(function(c){if(c.k!=='build'&&c.k!=='launch')bm[c.k+'|'+c.name]=c;});
-  v.after.forEach(function(c){if(c.k!=='build'&&c.k!=='launch')am[c.k+'|'+c.name]=c;});
-  Object.keys(bm).forEach(function(k){if(am[k])pairs.push([bm[k],am[k]]);});
+  var PR=cvPairs(v),pairs=PR.pairs,quiet=PR.quiet;
   var ba=pairs.length?'<table class="cvtab"><tr><th>Check</th><th>Before the change</th><th>After the last change</th><th></th></tr>'+pairs.map(function(p){var same=p[0].out===p[1].out;
-      return '<tr><td>'+esc(p[0].name)+'</td><td>'+esc(p[0].out)+' '+fvStepLink(p[0].s.n)+'</td><td>'+esc(p[1].out)+' '+fvStepLink(p[1].s.n)+'</td><td class="'+(same?'cvsame':'cvdiffers')+'">'+(same?'same':'differs')+'</td></tr>';}).join('')+'</table>'
+      return '<tr><td>'+esc(p[0].name)+'</td><td>'+esc(p[0].out)+' '+fvStepLink(p[0].s.n)+'</td><td>'+esc(p[1].out)+' '+fvStepLink(p[1].s.n)+'</td><td class="'+(same?'cvsame':'cvdiffers')+'">'+(same?'same':'differs')+'</td></tr>';}).join('')+'</table>'+(quiet?'<div class="cvnote">'+quiet+' more test'+(quiet>1?'s':'')+' passed before the change and after it.</div>':'')
     :'<div class="fvmiss">No check was made both before the change and after it in this recording.</div>';
   var every=v.sinceFirst.length?'<table class="cvtab"><tr><th>Step</th><th>Time</th><th>Kind</th><th>Check</th><th>Outcome</th></tr>'+v.sinceFirst.map(function(c){
-      return '<tr'+(c.s.n<v.last?' class="cvoldr"':'')+'><td>'+fvStepLink(c.s.n)+'</td><td>'+clk(c.s.start)+'</td><td>'+{test:'TEST',req:'REQUEST',dbg:'DEBUGGER',build:'BUILD',launch:'START'}[c.k]
-        +'</td><td>'+esc(c.name)+(c.s.n<v.last?' <span class="cvold">before the last change</span>':'')+(c.cmd?'<code class="cvcmd">'+esc(c.cmd)+'</code>':'')+'</td><td>'+esc(c.out)+'</td></tr>';}).join('')+'</table>'
+      return '<tr'+(c.s.n<v.last?' class="cvoldr"':'')+'><td>'+fvStepLink(c.s.n)+'</td><td>'+clk(c.s.start)+'</td><td>'+{test:'TEST',notest:'TEST',req:'REQUEST',dbg:'DEBUGGER',build:'BUILD',launch:'START'}[c.k]
+        +'</td><td>'+esc(c.name)+(c.s.n<v.last?' <span class="cvold">before the last change</span>':'')+(c.cmd?'<code class="cvcmd">'+esc(c.cmd)+'</code>':'')+'</td><td>'+esc(c.out)+(cvWhy(c)?'<div class="cvwhy">'+esc(cvWhy(c))+'</div>':'')+'</td></tr>';}).join('')+'</table>'
     :'<div class="fvmiss">Nothing was checked after the change.</div>';
   if(cvFolded&&!avOn)return '<div class="phd" onclick="cvFolded=false;draw(window.__T)" title="Click to open"><span class="fold">&#9662;</span><b>Changes &amp; Validation</b><span class="secsub">the recorded change per file, line by line, and the same check before and after</span><span class="p1sum">'+esc(r[0])+'</span></div>';
   return '<div class="phd"'+(avOn?'':' onclick="cvFolded=true;draw(window.__T)" title="Click to fold"')+'>'+(avOn?'':'<span class="fold">&#9662;</span>')+'<b>Changes &amp; Validation</b><span class="secsub">what the '+A+' changed and how the change was checked, from the recording</span></div><div class="cvbody">'
@@ -957,36 +1142,46 @@ function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,
 var PV_STEP={id:null,n:0};
 function pvPlain(x){return String(x||'').replace(/[`*]/g,'').trim();}
 function pvCells(l){return l.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(function(c){return c.trim();});}
-var PV_NAME=/^[A-Za-z_$][\w$]*(\([^()]*\))?(\.[A-Za-z_$][\w$]*(\([^()]*\))?)*$/,
-  PV_GOOD=/^(passes|passed|pass|correct|right|ok|works)\b[\s:,;.\u2013\u2014-]*/i,PV_BAD=/^(fails|failed|fail|wrong|incorrect|error|broken)\b[\s:,;.\u2013\u2014-]*/i;
+// (REC-270: an argument may itself be a call: tierPercent(customer.tier()); three levels)
+var PV_ARGS='(\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?',PV_NAME=new RegExp('^[A-Za-z_$][\\w$]*'+PV_ARGS+'(\\.[A-Za-z_$][\\w$]*'+PV_ARGS+')*$'),
+  // REC-258: also "both pass", "all 4 tests pass", "now passes"; never "not all pass", "0 pass" or "2 of 4 pass"
+  PV_GOOD=/^(?:(?:both|all|each|every|the|now|still|also|it|they|two|three|four|[1-9]\d*|tests?|cases?)\s+){0,4}(passes|passed|pass|correct|right|ok|works?)\b[\s:,;.\u2013\u2014-]*/i,
+  PV_BAD=/^(?:(?:both|all|each|every|the|now|still|also|it|they|two|three|four|[1-9]\d*|tests?|cases?)\s+){0,4}(fails|failed|fail|wrong|incorrect|error|broken)\b[\s:,;.\u2013\u2014-]*/i;
 // One cell: `Name` = `value`, and the words around them. A cell without a name is its words alone.
 function pvCell(c){var o={ok:null,name:'',value:null,text:''},t=String(c||'').replace(/^\*\*(.*?)\*\*/,'$1').trim();
   if(/^[^\w`*-]+\s*[A-Za-z]/.test(t))t=t.replace(/^[^\w`*-]+\s*/,'');   // a tick or a cross before the word
-  t=t.replace(/^((?:\w+\s*:\s*)?)`([^`=]+?)\s*=\s*([^`=]+)`/,'$1`$2` = `$3`').replace(/^((?:\w+\s*:\s*)?`[^`]+`\s*=\s*)([^\s`,;]+)/,'$1`$2`');   // `name = value` in one, or a bare value
+  t=t.replace(/^((?:\w+\s*:\s*)?)`([^`=]+?)\s*=\s*([^`=]+)`/,'$1`$2` = `$3`').replace(/^((?:\w+\s*:\s*)?`[^`]+`\s*=\s*)([^\s`,;]*[\dA-Z"'\[{][^\s`,;]*|[^\s`,;]+(?=\s*(?:$|[,;.(])))/,'$1`$2`');   // `name = value` in one, or a bare value
   if(!t||/^[-\u2013\u2014]+$/.test(t)){o.none=true;return o;}
   if(PV_GOOD.test(t)){o.ok=true;t=t.replace(PV_GOOD,'');}else if(PV_BAD.test(t)){o.ok=false;t=t.replace(PV_BAD,'');}
+  // REC-282: "correct: passes `ShopTest.order`": the verdict said twice
+  if(o.ok!==null&&(o.ok?PV_GOOD:PV_BAD).test(t))t=t.replace(o.ok?PV_GOOD:PV_BAD,'');
   var m=t.match(/^`([^`]+)`\s*/);
   if(m&&PV_NAME.test(m[1])&&/[A-Za-z]{2}/.test(m[1])){o.name=m[1];t=t.slice(m[0].length);
     var v=t.match(/^(?:=|is|was|returns?|gives?|got)\s*`([^`]*)`\s*/i);if(v){o.value=v[1];t=t.slice(v[0].length);}}
+  // REC-270: any other expression written as `expression` = `value`: (int) tier.charAt(4), a + b
+  else if((m=t.match(/^`([^`]*[A-Za-z]{2}[^`]*)`\s*=\s*`([^`]*)`\s*/))&&!/[=;]/.test(m[1])){o.name=m[1].trim();o.value=m[2];o.expr=true;t=t.slice(m[0].length);}
   else if((m=t.match(/^`([^`]+)`\s*(?=$|[,;.])/))&&o.ok!==null){o.value=m[1];t=t.slice(m[0].length);}
-  o.word=/^[^\w`]*(pass|fail)/i.test(String(c))?(o.ok?'passes':'fails'):o.ok?'correct':'wrong';
-  o.text=t.replace(/^[\s,;:.\u2013\u2014]+/,'').trim();return o;}
+  o.word=/^[^\w`]*(?:\w+\s+){0,4}(pass|fail)/i.test(String(c))?(o.ok?'passes':'fails'):o.ok?'correct':'wrong';
+  o.text=t.replace(/^[\s,;:.=\u2013\u2014]+/,'').trim();return o;}
 // The table, or null when it is not one the picture can show: the four columns (or three without "Before it"), 2 to 4
 // rows of that many cells, every result starting with a word that says right or wrong.
 function pvCompare(lines){var R=lines.map(pvCells),h=R[0].map(function(c){return pvPlain(c).toLowerCase();}),n=h.length;
   if(n<3||n>4||!/^(case|situation|run|when)\b/.test(h[0])||!/\bvalue\b/.test(h[n-2])||!/^(result|outcome)\b/.test(h[n-1]))return null;
   if(R.length<3||!R[1].every(function(c){return /^:?-+:?$/.test(c);}))return null;
   var B=R.slice(2);if(B.length<2||B.length>4||B.some(function(r){return r.length!==n||!pvPlain(r[0]);}))return null;
-  var rows=B.map(function(r){return {name:pvPlain(r[0]).replace(/^\d+[.)]\s*/,''),before:n===4?pvCell(r[1]):null,value:pvCell(r[n-2]),result:pvCell(r[n-1])};});
+  var rows=B.map(function(r){return {name:pvPlain(r[0]).replace(/^\d+[.)]\s*/,'').replace(/^(passes|passed|fails|failed|correct|wrong)\s*[:\u2013\u2014-]\s*(?=\S)/i,'').replace(/(\S)\s*(?:\((?:passes|fails)\)|\b(?:passes|fails))$/i,'$1').trim(),before:n===4?pvCell(r[1]):null,value:pvCell(r[n-2]),result:pvCell(r[n-1])};});
   // REC-243: a case without a value is honest ("Not read"); only a table with no value at all is no picture
-  if(rows.some(function(r){return r.result.ok===null;})||rows.every(function(r){return r.value.none;}))return null;
+  // REC-258: a result that does not say right or wrong costs that case its mark, not the whole picture
+  if(rows.every(function(r){return r.result.ok===null;})||rows.every(function(r){return r.value.none;}))return null;
   return {kind:'compare',cols:n,head:R[0].map(pvPlain),rows:rows};}
 // The table of steps, or null: Step | Place | What happens, and Value read when there is one; 2 to 6 rows.
 function pvSteps(lines){var R=lines.map(pvCells),h=R[0].map(function(c){return pvPlain(c).toLowerCase();}),n=h.length;
   if(n<3||n>4||!/^(step|#|no)\b|^#$/.test(h[0])||!/^(place|where|line)\b/.test(h[1])||!/^what\b/.test(h[2])||(n===4&&!/\bvalue\b/.test(h[3])))return null;
   if(R.length<4||!R[1].every(function(c){return /^:?-+:?$/.test(c);}))return null;
   var B=R.slice(2);if(B.length>6||B.some(function(r){return r.length!==n||!pvPlain(r[2]);}))return null;
-  var S=B.map(function(r){var m=new RegExp(FV_REF.source).exec(r[1]),v=n===4?pvCell(r[3]):null;return {ref:m?[m[2],m[3]]:null,text:r[2],value:v&&!v.none?v:null};});
+  var S=B.map(function(r){var m=new RegExp(FV_REF.source).exec(r[1]),v=n===4?pvCell(r[3]):null;// REC-270: a place of several lines, File.java:40-42
+    if(v&&v.name&&v.value==null){v.text='`'+v.name+'` '+v.text;v.name='';}   // a name without a value is part of the words
+    var to=m&&(r[1].slice(m.index+m[0].length).match(/^\s*[-\u2013]\s*(\d{1,6})\b/)||[])[1];return {ref:m?[m[2],m[3]]:null,to:to&&+to>+m[3]?+to:null,text:r[2],value:v&&!v.none?v:null};});
   return S.filter(function(s){return s.ref;}).length*2<S.length?null:{kind:'path',steps:S};}
 // The numbered list (an answer without a table), or null: 2 to 6 short steps, most of them naming their File.java:line.
 function pvPath(items){if(items.length<2||items.length>6)return null;
@@ -1013,11 +1208,24 @@ function pvSplit(cause){var L=String(cause||'').split('\n'),i,j,p=null,a=0,b=0,f
 // ---- what the recording holds for a box
 function pvNorm(e){return String(e||'').replace(/\s+/g,'').replace(/\.(toString|toPlainString|name)\(\)$/,'').replace(/\(\)/g,'').replace(/^this\./,'');}
 // (IntelliJ writes the object after a value it shows as text: "0.20" {BigDecimal@2681})
-function pvVal(v){return String(v==null?'':v).trim().replace(/^("[\s\S]*")\s*\{[\w$.\[\]]+@\d+\}$/,'$1').replace(/^"([\s\S]*)"$/,'$1').replace(/\s+/g,'');}
+// (a time without its fraction of a second is the same time: an answer writes 19:02:54Z for 19:02:54.092343Z)
+function pvVal(v){return String(v==null?'':v).trim().replace(/(T\d\d:\d\d:\d\d)\.\d+(?=Z|[+-]\d)/g,'$1').replace(/^(\S[\s\S]*?)\s+\{[\w$.\[\]]+@\d+\}$/,'$1').replace(/^"([\s\S]*)"$/,'$1').replace(/\s+/g,'');}
+// REC-270: the value in the recording is the one the answer gives; one the answer shortened with three dots: its parts, in order
+function pvEq(rec,said){var a=pvVal(rec),b=pvVal(said);if(a===b)return true;if(!/\.\.\.|\u2026/.test(b))return false;
+  var P=b.split(/\.\.\.|\u2026/).filter(Boolean),at=0;return P.join('').length>=12&&P.every(function(x){var i=a.indexOf(x,at);at=i+x.length;return i>=0;});}
 // two names for the same thing: equal, or one is the other's end (ACTIVE and PromotionRegistry.ACTIVE)
 // (this.region is never that.region)
 function pvSame(a,b){var own=function(x){return /^\s*this\./.test(String(x||''));},far=function(x){return !own(x)&&pvNorm(x).indexOf('.')>0;};
-  if((own(a)&&far(b))||(own(b)&&far(a)))return false;a=pvNorm(a);b=pvNorm(b);return !!a&&!!b&&(a===b||a.slice(-b.length-1)==='.'+b||b.slice(-a.length-1)==='.'+a);}
+  if((own(a)&&far(b))||(own(b)&&far(a)))return false;
+  // REC-259: tierPercent (or tierPercent()) is the call this.tierPercent(customer.tier()): the answer leaves the arguments out
+  // REC-270: `repository.find(...).size()`: the answer writes three dots for the arguments
+  var dots=/\((?:\.\.\.|\u2026)\)/;if(dots.test(a)!==dots.test(b)){var d=dots.test(a)?a:b,f=d===a?b:a;
+    return new RegExp('(^|\\.)'+pvNorm(d).split(/\((?:\.\.\.|\u2026)\)/).map(function(x){return x.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&');}).join('\\([\\s\\S]*?\\)')+'$').test(String(f).replace(/\s+/g,'').replace(/\.(toString|toPlainString|name)\(\)$/,'').replace(/\(\)/g,''));}
+  var x=pvCall(a),y=pvCall(b);if(x.args&&!y.args)a=x.base;else if(y.args&&!x.args)b=y.base;
+  a=pvNorm(a);b=pvNorm(b);return !!a&&!!b&&(a===b||a.slice(-b.length-1)==='.'+b||b.slice(-a.length-1)==='.'+a);}
+function pvCall(e){e=String(e||'').trim();var o={base:e,args:''},d=0,i=e.length-1;if(e.charAt(i)!==')')return o;
+  for(;i>=0;i--){var c=e.charAt(i);if(c===')')d++;else if(c==='('&&--d===0)break;}
+  if(i>0&&/[\w$]/.test(e.charAt(i-1))){o.args=e.slice(i+1,-1).trim();o.base=e.slice(0,i);}return o;}
 // REC-245: the values inside one read that joins them with text ("region=" + this.region + "  id=" + id gives
 // "region=WEST  id=7"): the texts in the expression are found in the result, what stands between them are the values.
 // Null when it is not such a read, or when a value cannot be told from the text beside it.
@@ -1032,13 +1240,14 @@ function pvParts1(e,v){var P=[],cur='',d=0,q=false,i,c;e=String(e);
   var m=new RegExp('^'+re+'$').exec(String(v).trim().replace(/\s*\{[\w$.\[\]]+@\d+\}$/,'').replace(/^"([\s\S]*)"$/,'$1'));
   return m?names.map(function(n,x){return {e:n,v:m[x+1]};}):null;}
 // The read gives this value of this name: the expression is the name, or one of the parts it joins
-function pvGives(r,name,value){if(pvSame(r.e,name))return pvVal(r.v)===pvVal(value);if(pvVal(value)==='')return false;
+function pvGives(r,name,value){if(pvSame(r.e,name))return pvEq(r.v,value);if(pvVal(value)==='')return false;
   if(r.parts===undefined)r.parts=pvParts1(r.e,r.v);
   // two parts the name could mean, with different values: not told apart, so not found
-  var L=(r.parts||[]).filter(function(p){return pvSame(p.e,name);});return L.length>0&&L.every(function(p){return pvVal(p.v)===pvVal(value);});}
+  var L=(r.parts||[]).filter(function(p){return pvSame(p.e,name);});return L.length>0&&L.every(function(p){return pvEq(p.v,value);});}
 function pvFrames(s){var l=(s.reader||[]).filter(function(x){return /^Frames: /.test(x);})[0];
   return l?l.slice(8).split(' < ').map(function(f){var m=f.trim().match(/([\w$]+)\.([\w$<>]+):(\d+)$/);return m?{c:m[1],m:m[2],line:+m[3]}:null;}).filter(Boolean):s.cls?[{c:String(s.cls).split('.').pop(),m:s.method,line:s.line}]:[];}
-function pvOwner(n){var m=String(n||'').replace(/\([^()]*\)/g,'').split('.');return m.length>1?{c:m[m.length-2],m:m[m.length-1]}:{c:m[0],m:''};}
+function pvBare(n,by){n=String(n||'');for(var p=null;p!==n;){p=n;n=n.replace(/\([^()]*\)/g,by||'');}return n;}   // without the arguments, also nested ones
+function pvOwner(n){var m=pvBare(n).split('.');return m.length>1?{c:m[m.length-2],m:m[m.length-1]}:{c:m[0],m:''};}
 // before the change to the code, or after it: the same first and last change as the Changes & Validation tab
 var PV_FIXED=/\b(after|with)\b.*\b(fix|change)/i;
 // ("PriceTest after SaleTest (before the fix)" is a case before it)
@@ -1050,7 +1259,17 @@ function pvPhase(row,st){var fixed=pvAfterFix(row),v=cvState(st),any=!!v&&v.CE.l
 // of that run the agent's experiment, not the program's own behaviour. add() is left out: BigDecimal.add changes nothing.
 var PV_CHANGES=/(^|[^=!<>])=(?![=])|\.(start|stop|end|put\w*|remove\w*|clear\w*|set[A-Z]\w*|set|delete\w*|save\w*|update\w*|insert\w*|register\w*|activate\w*|deactivate\w*|enable\w*|disable\w*|reset\w*|addAll)\(/;
 function pvChanges(e){return PV_CHANGES.test(String(e).replace(/"([^"\\]|\\.)*"/g,'""'));}
+// REC-259: also the variables a pause shows, and those of a frame the agent read (shown: not asked for by name)
+function pvShown(s){var L=(s.reader||[]).join('\n').split('\n'),h=-1,ti=0,vi=0,out=[];
+  if(s.kind==='STOP'){L.forEach(function(l,i){if(h<0){if(/^Variable\s+Type\s+Value\s*$/.test(l)){h=i;ti=l.indexOf('Type');vi=l.indexOf('Value');}return;}
+      var n=l.slice(0,ti).trim(),v=l.slice(vi).trim();if(/^[A-Za-z_$][\w$]*$/.test(n)&&n!=='this'&&v&&!/\u2026$/.test(v)&&l.charAt(vi-1)===' ')out.push([n,v]);});}
+  else L.forEach(function(l){var m=l.replace(/^Result: /,'').match(/^[\s\u2500-\u257f]*\+?\s*([A-Za-z_$][\w$]*(?:\[\d+\])?) = (.+)$/);if(m&&m[1]!=='this')out.push([m[1],m[2]]);});
+  return out;}
 function pvReads(st){var P=null,R=[],by=0;st.seen.forEach(function(s){if(!st.done(s))return;if(s.kind==='STOP'&&s.cls)P=s;
+    // REC-270: what the answer to a resume or a step shows is of the pause it ended at, recorded just after it
+    if(s.tool==='xdebug_control_session'&&s.status==='OK'){var q=st.seen.filter(function(x){return x.n>s.n&&x.n<=s.n+3&&x.kind==='STOP'&&x.cls&&st.done(x);})[0];
+      if(q)pvShown(s).forEach(function(x){R.push({n:q.n,e:x[0],v:x[1],p:q,by:by,shown:true});});}
+    if(P&&(s===P||s.tool==='xdebug_get_frame_values'&&s.status==='OK'))pvShown(s).forEach(function(x){R.push({n:s.n,e:x[0],v:x[1],p:P,by:by,shown:true,deep:+(edArg(s,'frameIndex')||0)>0});});
     if(/^(Program ended|Debug session started)/.test(s.title||''))by=0;
     if(s.tool==='xdebug_evaluate_expression'&&!by&&pvChanges(edArg(s,'expression')||''))by=s.n;
     if(s.tool!=='xdebug_evaluate_expression'||s.status!=='OK'||!P)return;
@@ -1065,22 +1284,27 @@ function pvEnded(k,c,m){var is=function(n){var a=n.replace(/\(.*$/,'').split('.'
   return (k.fn||[]).some(is)?false:(k.pn||[]).some(is)?true:null;}
 // The test a pause was in and how it ended, in the run of that pause: the last one before it that lists the test (IntelliJ's
 // run is recorded where it starts), else the next. null: no test the recording knows.
-function pvTestAt(p,st){var v=cvState(st),r=null;if(!v)return null;var T=v.checks.filter(function(k){return k.k==='test'&&!k.ctrl;});
+// REC-260: a web request is served by a thread of its own, so its stack does not name the test; the debug session does.
+function pvTestAt(p,st){var v=cvState(st),r=null;if(!v)return null;var se=(p.reader||[]).map(function(l){return (String(l).match(/^Session: ([A-Z][\w$]*)\.([a-z_$][\w$]*)$/)||[]);}).filter(function(m){return m[0];})[0],T=v.checks.filter(function(k){return k.k==='test'&&!k.ctrl;});
   pvFrames(p).some(function(f){var L=T.map(function(k){return {n:k.s.n,ok:pvEnded(k,f.c,f.m)};}).filter(function(x){return x.ok!==null;});
-    if(!L.length)return false;var b=L.filter(function(x){return x.n<p.n;});r={c:f.c,m:f.m,ok:(b.length?b[b.length-1]:L[0]).ok};return true;});return r;}
+    if(!L.length)return false;var b=L.filter(function(x){return x.n<p.n;});r={c:f.c,m:f.m,ok:(b.length?b[b.length-1]:L[0]).ok};return true;});
+  if(!r&&se&&D.steps.some(function(s){var m=(s.title||'').match(CV_TEST_RUN);return m&&m[1]===se[1]+'.'+se[2];})){var k=T.filter(function(k){return k.s.n<p.n;}).map(function(k){return pvEnded(k,se[1],se[2]);}).filter(function(x){return x!==null;});
+    r={c:se[1],m:se[2],ok:k.length?k[k.length-1]:null};}
+  return r;}
 // A value: read at a pause in the same phase (before the change, or after it). Read inside the result's own method: its
 // steps. Read only elsewhere: says where. Not in the recording: the agent's words. Read only in a test that ended the other
 // way than this case (it passed, the case is the failing one): the value was seen, but not in this case, so it stays the
 // agent's conclusion, and the box says where it was seen.
 function pvValueTag(c,row,st){if(c.value==null||!c.name)return null;var ph=pvPhase(row,st),o=pvRowTest(row,st),
     H=pvReads(st).filter(function(r){return ph(r.n)&&pvGives(r,c.name,c.value);});if(!H.length)return null;
+  if(H.some(function(r){return !r.shown;}))H=H.filter(function(r){return !r.shown;});   // a value the agent asked for by name says more
   var own=H.filter(function(r){return r.by;});H=H.filter(function(r){return !r.by;});
   if(!H.length)return {not:pvTag('a','read after the agent itself changed the program '+fvSteps([own[0].by]))};
   // REC-242: the agent itself says that it did not read this value in this case (put in by hand, or concluded)
   if(/\b(not (been )?(read|observed|seen)|recreated|re-created|replayed|simulated|by hand|inferred|assumed|concluded|follows from)\b/i.test(c.text))
     return {not:pvTag('a','its own words say it was not read in this case')};
-  if(row.result.ok!=null){var no=[],yes=H.filter(function(r){var t=pvTestAt(r.p,st);if(!t||t.ok===row.result.ok)return true;no.push([r,t]);return false;});
-    if(!yes.length)return {not:pvTag('a','read in '+esc(no[0][1].c+'.'+no[0][1].m+'()')+', which '+(no[0][1].ok?'passed':'failed')+' '
+  if(row.result.ok!=null){var no=[],yes=H.filter(function(r){var t=pvTestAt(r.p,st);if(!t||t.ok===row.result.ok||(t.ok===null&&(!o.m||t.c===o.c&&t.m===o.m)))return true;no.push([r,t]);return false;});
+    if(!yes.length)return {not:pvTag('a','read in '+esc(no[0][1].c+'.'+no[0][1].m+'()')+(no[0][1].ok===null?', not in this case':', which '+(no[0][1].ok?'passed':'failed'))+' '
       +fvSteps(no.filter(function(x){return x[1].c===no[0][1].c&&x[1].m===no[0][1].m;}).map(function(x){return x[0].n;})))};
     H=yes;}
   var I=o.m?H.filter(function(r){return pvFrames(r.p).some(function(f){return f.c===o.c&&f.m===o.m;});}):[],
@@ -1089,14 +1313,16 @@ function pvValueTag(c,row,st){if(c.value==null||!c.name)return null;var ph=pvPha
   // region of the class the program was in)
   var top=pvFrames(out[0].p)[0]||null,full=pvSame(out[0].e,c.name)?out[0].e:((out[0].parts||[]).filter(function(q){return pvSame(q.e,c.name);})[0]||{e:c.name}).e;
   full=full.trim().replace(/\.(toString|toPlainString|name)\(\)$/,'');   // how it was printed is not part of the name
-  c.at=top;if(/^\s*this\./.test(full)&&top)c.name=top.c+'.'+full.trim().slice(5);
+  if(pvCall(full).args&&!pvCall(c.name).args)full=pvCall(full).base+'()';   // the answer left the arguments out
+  c.at=out[0].deep?null:top;if(/^\s*this\./.test(full)&&top)c.name=top.c+'.'+full.trim().slice(5);
   else if(PV_NAME.test(full)&&pvOwner(full).m&&!pvOwner(c.name).m)c.name=full;
   // the tag is about the value shown large; other values named beside it are looked up too, else they are the agent's
   var rest=[];String(c.text||'').replace(/`([^`=]+?)\s*=\s*([^`=]+)`|`([^`=]+)`\s*=\s*`([^`]+)`/g,function(_,a,b,x,y){rest.push([(a||x).trim(),(b||y).trim()]);return _;});
-  var open=rest.some(function(p){return !out.some(function(r){return pvGives(r,p[0],p[1]);});});
+  // (beside it, a variable shown at the same pause counts too)
+  var same=pvReads(st).filter(function(r){return ph(r.n)&&!r.by&&out.some(function(q){return q.p===r.p;});}),open=rest.some(function(p){return !same.some(function(r){return pvGives(r,p[0],p[1]);});});
   // REC-251: the case names one test, the value was read while another one ran (both in the failing run): say which
   var w=o.m&&!I.length?pvTestAt(out[0].p,st):null,dur=w&&(w.c!==o.c||w.m!==o.m)?', during '+esc(w.c+'.'+w.m+'()'):'';
-  return pvTag('o','read in the debugger'+dur+' '+fvSteps(out.map(function(r){return r.n;})))+(open?' '+pvTag('a','the other values'):'');}
+  return pvTag('o',(out[0].shown?'shown at the pause':'read in the debugger')+dur+' '+fvSteps(out.map(function(r){return r.n;})))+(open?' '+pvTag('a','the other values'):'');}
 // The test a result names. A method alone counts when the recorded test runs know it in one class only.
 function pvTestOf(name,st){var o=pvOwner(name),v,C={};if(o.m||!o.c||!(v=cvState(st)))return o;
   v.checks.forEach(function(k){if(k.k==='test')(k.fn||[]).concat(k.pn||[]).forEach(function(n){var a=n.replace(/\(.*$/,'').split('.');if(a.length>1&&a[a.length-1]===o.c)C[a[a.length-2]]=1;});});
@@ -1108,6 +1334,26 @@ function pvRowTest(row,st){if(row.result.name)return pvTestOf(row.result.name,st
   // REC-250: "Full run, before fix: customersPayTheListPrice": the method alone, when the recorded runs know it in one class only
   if(!r)(String(row.name||'').match(/(^|[^.\w$])[a-z_$][\w$]*(?![\w$.])/g)||[]).some(function(n){var o=pvTestOf(n.replace(/^[^\w$]/,''),st);if(!o.m)return false;r=o;return true;});
   return r||{c:'',m:''};}
+// REC-261: "After the fix: both pass" names no test of its own: the tests of the other cases, all of them passed after it
+function pvPeersTag(row,rows,st){var v=cvState(st);if(!v||!pvAfterFix(row)||row.result.ok!==true)return null;
+  var N={},hit=[];rows.forEach(function(r){if(r===row)return;var o=pvRowTest(r,st);if(o.m)N[o.c+'.'+o.m]=1;});N=Object.keys(N);
+  if(!N.length||!N.every(function(n){var c=v.cases.filter(function(x){return x.name===n;})[0];if(c&&c.ok)hit.push(c.c.s.n);return c&&c.ok;}))return null;
+  return pvTag('o',(N.length>1?'tests':'test')+' passed '+fvSteps(hit));}
+// REC-259: the numbers of a result as the program printed them ("imported 199, rejected 0"): each with the word before it,
+// a number long enough to be unmistakable alone
+function pvOutTag(c,row,st,named){var v=cvState(st),O=v&&(pvAfterFix(row)?v.outA:v.outB),t=(c.was!=null?c.was:[named&&/^[A-Za-z]+$/.test(c.name||'')?c.name:'',c.value||'',c.text||''].join(' ')).replace(/[`*]/g,''),N=[],r=null;if(!O||!O.length)return null;
+  // REC-271: or all of them in one printed line that also has the id the case names ("CUST-0427 ... 2% INR 249.60")
+  var ids=String(row.name||'').match(/\b[A-Za-z]+[-_#]?\d[\w-]*/g)||[];
+  t.replace(/([A-Za-z]+)?([\s:=]*)(-?\d[\d.,]*%?)/g,function(_,w,g,n){n=n.replace(/[.,]$/,'');N.push([w||'',n]);return _;});if(!N.length)return null;
+  O.some(function(o){var L=o.lines.join('\n'),q=function(x){return x.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&');};
+    var tok=function(l,n){return new RegExp('(^|[^\\d.,])'+q(n)+'(?![\\d%]|[.,]\\d)').test(l);};
+    if(ids.length&&o.lines.some(function(l){return ids.some(function(i){return l.indexOf(i)>=0;})&&N.every(function(x){return tok(l,x[1]);});})){r=o;return true;}
+    if(N.every(function(x){return x[1].length>=6?L.indexOf(x[1])>=0:!!x[0]&&new RegExp('\\b'+q(x[0])+'\\b\\W+'+q(x[1])+'(?![\\d.,]*\\d)','i').test(L);}))r=o;return !!r;});
+  return r?pvTag('o','printed by the program '+fvStepLink(r.n)):null;}
+// REC-259: "throws DateTimeException": the debugger paused on it, or showed it at a pause
+function pvThrownTag(c,row,st){var m=((c.name||'')+' '+(c.value||'')+' '+(c.text||'')).match(/\b([A-Z][\w$]*(?:Exception|Error))\b/),ph=pvPhase(row,st),P=null,hit=null;if(!m)return null;
+  st.seen.forEach(function(s){if(hit||!st.done(s))return;if(s.kind==='STOP'&&s.cls)P=s;if(P&&ph(P.n)&&(s===P||s.tool==='xdebug_get_frame_values')&&new RegExp('(^|[^\\w$])'+m[1]+'(?![\\w$])').test((s.reader||[]).join(' ')))hit=P;});
+  return hit?pvTag('o','the program was paused on it '+fvStepLink(hit.n)):null;}
 function pvTestTag(c,row,st){var o=pvRowTest(row,st);if(!o.m||c.ok===null)return null;var ph=pvPhase(row,st),v=cvState(st);if(!v)return null;
   var hit=v.checks.filter(function(k){return k.k==='test'&&!k.ctrl&&ph(k.s.n)&&pvEnded(k,o.c,o.m)===c.ok;});
   return hit.length?pvTag('o','test '+(c.ok?'passed':'failed')+' '+fvSteps(hit.map(function(k){return k.s.n;}))):null;}
@@ -1135,15 +1381,23 @@ function fvNames(html,K){for(var k in K)return html.replace(/<code>([^<]*)<\/cod
 // value that can be read: the cell as it is.
 function pvExpect(c){if(c.ok!==false||c.exp!=null)return;var V='(?:`([^`]+)`|"([^"]+)"|(-?\\d+(?:[.,]\\d+)*))',t=String(c.text||''),
     m=new RegExp('\\b(?:instead of|(?:but )?expected(?: value)?(?: is| was|:| =)?)\\s*'+V,'i').exec(t);if(!m)return;
+  // "discount 2%, INR 249.60, expected 17%": the value of the same unit is the actual one
+  if(m[3]&&t.charAt(m.index+m[0].length)==='%'){var u=t.slice(0,m.index).match(/(-?\d+(?:[.,]\d+)*)%/);if(c.value!=null&&!/%$/.test(c.value)||!u&&c.value==null)return;
+    c.value=c.value||u[1]+'%';c.exp=m[3]+'%';
+    // REC-271: "2%, INR 249.60, expected 17%, INR 2,121.60": what follows the expected value is expected too
+    var bf=t.slice(0,m.index).replace(/[\s,;:]+$/,''),af=t.slice(m.index+m[0].length+1),fo=(af.match(/^(?:\s*,\s*(?:[A-Z]{3}|[$\u20ac\u00a3\u20b9])?\s?-?\d[\d.,]*%?)+/)||[''])[0].replace(/[.,]$/,'');
+    c.was=[c.value,bf].join(' ');if(u&&bf.indexOf(u[1]+'%')===0)bf=bf.slice(u[1].length+1).replace(/^[\s,;:]+/,'');
+    c.text=(bf+(fo?(bf?', ':'')+'expected '+fo.replace(/^[\s,]+/,''):'')+af.slice(fo.length)).replace(/[\s,;:]+$/,'').trim();return;}
   var val=function(x){return x[1]||x[2]||x[3];},rest=t.slice(0,m.index)+' '+t.slice(m.index+m[0].length),act=c.value,a;
   if(act==null){a=new RegExp('\\b(?:but )?(?:was|got|actual(?:ly)?(?: value)?|gives|returns)\\b[: =]*'+V,'i').exec(rest)||new RegExp('^\\s*'+V).exec(rest);
     if(!a)return;act=val(a);rest=rest.slice(0,a.index)+' '+rest.slice(a.index+a[0].length);}
   c.value=act;c.exp=val(m);c.text=rest.replace(/^(\s|[,;:.\u2013\u2014-]|\b(?:fails?|failed|but|and|with)\b)+/i,'').replace(/[\s,;:\u2013\u2014-]+$/,'').replace(/\s+([,;.])/g,'$1').trim();if(/^[.()\s]*$/.test(c.text))c.text='';}
-function pvBox(c,o){var w=pvOwner(c.name),cls=c.name?(w.m?w.c:w.c):'',arg=(String(c.name).match(/(\([^()]+\))$/)||[])[1]||'',me=c.name&&w.m?w.m+(arg||(/\)$/.test(c.name)||o.method?'()':'')):'';
+// (tier.replace('x', ' ').trim() is one expression, not the class "replace" with a method "trim")
+function pvBox(c,o){var chain=!!c.expr||/\u0001\s*\.\s*[\w$]/.test(pvBare(c.name,'\u0001')),w=chain?{c:'',m:''}:pvOwner(c.name),call=!chain&&!w.m&&/\)$/.test(c.name||''),cls=chain||call?'':c.name?(w.m?w.c:w.c):'',arg=pvCall(c.name).args,me=chain||call?c.name:c.name&&w.m?w.m+(arg?'('+arg+')':(/\)$/.test(c.name)||o.method?'()':'')):'';
   return '<div class="pvb'+(o.k?' '+o.k:'')+(o.dash?' dash':'')+(o.off?' pvoff':'')+'"'+(o.at||'')+'>'+(o.here?'<span class="pvhere">Starts here</span>':'')
     +(cls?'<span class="pvc">'+pvLink(esc(cls),c.name.indexOf('.')<0?cls:w.c+(o.member===false?'':'.'+w.m),o.K)+'</span>':'')+(me?'<span class="pvm">'+esc(me)+'</span>':'')
     +(c.exp!=null?'<span class="pvx"><span><small>actual</small><b class="pvv">'+esc(c.value)+'</b></span><span><small>expected</small><b class="pvv want">'+esc(c.exp)+'</b></span></span>'
-      :c.value!=null?'<span class="pvv">'+(esc(c.value)||'&#8220;&#8221;')+'</span>':'')
+      :c.value!=null?'<span class="pvv'+(String(c.value).length>18?' long':'')+'">'+(esc(c.value)||'&#8220;&#8221;')+'</span>':'')
     +(c.none?'<span class="pvt">'+(o.none||'Nothing')+'</span>':c.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(c.text),o.K))+'</span>':'')
     +(o.code||'')+(o.tag?'<span class="pvf">'+o.tag+'</span>':'')+'</div>';}
 // REC-247 (Ayan, 26 Dec 12:00: which class, which method, which variable): the line of code behind a box, with its class,
@@ -1158,13 +1412,13 @@ function pvStart(c,src,st){if(!src||!src.lines||!src.lines.length||c.none)return
     n=+src.highlightFrom,i=n-(src.from||1),l=src.lines[i],m='',x;if(!l||!l.trim())return null;
   for(;i>=0&&!m;i--){x=/^\s*(?:(?:public|protected|private|static|final|synchronized|abstract|fun|override|<[^>]+>)\s+)*[\w$<>\[\], .?]*?([a-zA-Z_$][\w$]*)\s*\([^;]*\)\s*(?:throws [\w$., ]+)?(?::\s*[\w$<>?]+\s*)?\{\s*$/.exec(src.lines[i]);
     if(x&&!/^(if|for|while|switch|catch|synchronized|try|return|new|do|else)$/.test(x[1]))m=x[1];}
-  var words=(c.name+' '+(c.text.match(/`[^`]+`/g)||[]).join(' ')).match(/[A-Za-z_$][\w$]{2,}/g)||[];
+  var words=((c.name+' '+(c.text.match(/`[^`]+`/g)||[]).join(' ')).match(/[A-Za-z_$][\w$]{2,}/g)||[]).filter(function(w){return !/^(get|set|size|add|put|remove|value|toString|equals|trim|new|return|this|String|true|false|null)$/.test(w);});
   return words.some(function(w){return w===cl||w===m||new RegExp('\\b'+w.replace(/\$/g,'\\$')+'\\b').test(l);})?{c:cl,m:m,line:n,code:l}:null;}
 // The failing line of the case's test: where the test stood when it called the code the program paused in
 function pvCheckAt(row,st){var o=pvRowTest(row,st),r=null;if(!o.m||row.result.ok!==false)return null;
   st.seen.some(function(s){if(!st.done(s)||s.kind!=='STOP'||!s.cls)return false;r=pvFrames(s).filter(function(f){return f.c===o.c&&f.m===o.m;})[0]||null;return !!r;});return r;}
 // "ends NEWYEAR20 in @AfterEach": the change that holds the code the box names
-function pvAdded(c,row,E){if(!pvAfterFix(row)||c.none)return [];var w=(c.text.match(/`[^`]+`|\b[A-Z][A-Z0-9_]*[0-9_][A-Z0-9_]*\b/g)||[]).concat(c.name?['`'+c.name+'`']:[]).map(function(x){return x.replace(/[`@()"]/g,'').trim();}).filter(function(x){return x.length>2;});
+function pvAdded(c,row,E){if(!pvAfterFix(row)||c.none)return [];var w=(c.text.match(/`[^`]+`|\b[A-Z][A-Z0-9_]*[0-9_][A-Z0-9_]*\b/g)||[]).concat(c.name?['`'+c.name+'`']:[]).map(function(x){return x.replace(/[`@()"]/g,'').trim();}).concat(c.name?[c.name]:[]).filter(function(x){return x.length>2;});
   var out=[];E.forEach(function(e){var b=(e.before||[]).slice(),L=(e.after||[]).filter(function(l){var i=b.indexOf(l);if(i>=0){b.splice(i,1);return false;}return !/^\s*import /.test(l)&&w.some(function(x){return l.indexOf(x)>=0;});});
     if(L.length)out.push({n:e.n,file:e.file,lines:L});});return out;}
 function pvArrow(k,at,off){return '<div class="pva '+k+(off?' pvoff':'')+'"'+at+' aria-hidden="true"><svg viewBox="0 0 46 20"><path d="M4 10H35" stroke="currentColor" stroke-width="2.5" fill="none"/><path d="M33 4l9 6-9 6z" fill="currentColor"/></svg></div>';}
@@ -1174,27 +1428,30 @@ function pvDraw(p,st,where,K,src,refs){var id=(M&&M.id)||'',mx=p.kind==='compare
     h='<div class="pvg'+(c4?'':' c3')+'">'
       +(c4?'<div class="pvh" style="grid-row:1;grid-column:2">'+esc(p.head[1])+'</div>':'')
       +'<div class="pvh key" style="grid-row:1;grid-column:'+(c4?4:2)+'"><span>'+esc(p.head[p.cols-2])+'</span></div><div class="pvh" style="grid-row:1;grid-column:'+(c4?6:4)+'">'+esc(p.head[p.cols-1])+'</div>';
-    p.rows.forEach(function(r,i){var bad=!r.result.ok,k=bad?'bad':'good',at=function(col){return ' style="grid-row:'+(i+2)+';grid-column:'+col+'"';},x=off(i),
-        vt=pvValueTag(r.value,r,st),rv=pvValueTag(r.result,r,st),rt=(rv&&!rv.not?rv:null)||pvTestTag(r.result,r,st),bt=r.before&&r.before.name?pvChangeTag(r.before,r,E):null,ad=r.before?pvAdded(r.before,r,E):[],
-        sa=r.before&&bad&&i===firstBad?pvStart(r.before,src,st):null,ck=pvCheckAt(r,st),rn=pvRowTest(r,st);
+    p.rows.forEach(function(r,i){var bad=r.result.ok===false,k=bad?'bad':r.result.ok?'good':'info',at=function(col){return ' style="grid-row:'+(i+2)+';grid-column:'+col+'"';},x=off(i),
+        vt=pvValueTag(r.value,r,st),rv=pvValueTag(r.result,r,st),rt=(rv&&!rv.not?rv:null)||pvTestTag(r.result,r,st)||pvPeersTag(r,p.rows,st),bt=r.before&&r.before.name?pvChangeTag(r.before,r,E):null,ad=r.before?pvAdded(r.before,r,E):[],
+        // REC-262: "Starts here" only on the box that speaks of the very place under "Where it starts", else on none
+        sa=r.before&&bad&&i===firstBad?pvStart(r.before,src,st):null,sv=!sa&&bad&&i===firstBad?pvStart(r.value,src,st):null,ck=pvCheckAt(r,st),rn=pvRowTest(r,st);
       if(ad.length&&!bt)bt=pvTag('o','code change recorded '+fvSteps(ad.map(function(e){return e.n;})));
-      if(rn.m&&!pvOwner(r.result.name).m)r.result.name=rn.c+'.'+rn.m;pvExpect(r.result);
-      h+='<div class="pvlane '+k+(x?' pvoff':'')+'" style="grid-row:'+(i+2)+'" aria-hidden="true"></div><div class="pvn'+(x?' pvoff':'')+'"'+at(1)+'><b>'+(i+1)+'. '+esc(r.name).replace(/([a-z0-9])(?=[A-Z])/g,'$1<wbr>').replace(/\.(?=[A-Za-z])/g,'.<wbr>')+'</b><span class="pvr '+k+'">'+(bad?'&#10005; ':'&#10003; ')+r.result.word+'</span></div>';
-      if(c4)h+=pvBox(r.before,{k:r.before.name||sa||ad.length?(bad?'bad':bt?'good':''):'',at:at(2),K:K,off:x,here:bad&&i===firstBad&&(!!r.before.name||!!sa),code:sa?pvCode(sa,K,refs,sa.code):ad.length?'<span class="pvw"><code>'+ad.map(function(e){return e.lines.map(function(l){return pvInk(l.trim());}).join('<br>');}).join('<br>').split('<br>').slice(0,3).join('<br>')+'</code><span><code>'+esc(ad[0].file)+'</code></span></span>':'',tag:r.before.none?'':bt||AG,method:!!pvOwner(r.before.name).m})+pvArrow(k,at(3),x);
-      h+=pvBox(r.value,{k:bad?'bad':'',at:at(c4?4:2),K:K,off:x,none:'Not read',code:vt&&!vt.not&&r.value.at?pvCode(r.value.at,K,refs):'',dash:!vt||!!vt.not,tag:r.value.none?'':vt?vt.not||vt:AG})+pvArrow(k,at(c4?5:3),x)
+      if(r.before&&!bt)bt=pvThrownTag(r.before,r,st);if(!vt&&r.value.value==null&&!r.value.none)vt=pvChangeTag(r.value,r,E)||pvThrownTag(r.value,r,st);
+      if(rn.m&&!pvOwner(r.result.name).m)r.result.name=rn.c+'.'+rn.m;pvExpect(r.result);if(!rt)rt=pvOutTag(r.result,r,st);
+      h+='<div class="pvlane '+k+(x?' pvoff':'')+'" style="grid-row:'+(i+2)+'" aria-hidden="true"></div><div class="pvn'+(x?' pvoff':'')+'"'+at(1)+'><b>'+(i+1)+'. '+esc(r.name).replace(/([a-z0-9])(?=[A-Z])/g,'$1<wbr>').replace(/\.(?=[A-Za-z])/g,'.<wbr>')+'</b>'+(k==='info'?'':'<span class="pvr '+k+'">'+(bad?'&#10005; ':'&#10003; ')+r.result.word+'</span>')+'</div>';
+      if(c4)h+=pvBox(r.before,{k:r.before.name||sa||ad.length?(bad?'bad':bt?'good':''):'',at:at(2),K:K,off:x,here:!!sa,code:sa?pvCode(sa,K,refs,sa.code):ad.length?'<span class="pvw"><code>'+ad.map(function(e){return e.lines.map(function(l){return pvInk(l.trim());}).join('<br>');}).join('<br>').split('<br>').slice(0,3).join('<br>')+'</code><span><code>'+esc(ad[0].file)+'</code></span></span>':'',tag:r.before.none?'':bt||AG,method:!!pvOwner(r.before.name).m})+pvArrow(k,at(3),x);
+      h+=pvBox(r.value,{k:bad?'bad':'',at:at(c4?4:2),K:K,off:x,none:'Not read',here:!!sv,code:sv?pvCode(sv,K,refs,sv.code):vt&&!vt.not&&r.value.at?pvCode(r.value.at,K,refs):'',dash:!vt||!!vt.not,tag:r.value.none?'':vt?vt.not||vt:AG})+pvArrow(k,at(c4?5:3),x)
         +pvBox(r.result,{k:k,at:at(c4?6:4),K:K,off:x,code:pvCode(ck,K,refs,null,r.result.name.replace(/\(.*$/,'')),tag:rt||AG,method:true});});
     h+='</div>';}
-  else{var hi=p.steps.findIndex(function(s){return s.ref&&s.ref[0].split('/').pop()+':'+s.ref[1]===where;}),last=0,
+  else{var W=String(where||'').split(':'),hi=p.steps.findIndex(function(s){return s.ref&&s.ref[0].split('/').pop()===W[0]&&+W[1]>=+s.ref[1]&&+W[1]<=(s.to||+s.ref[1]);}),last=0,
       wide=Math.floor((1150/mx-54)/7.4),long=mx>5||p.steps.some(function(s){return s.text.length>130||(s.text.match(/`[^`]+`/g)||[]).some(function(c){return c.split(/\s/).some(function(w){return w.length>wide;});});});
     h='<div class="pvp'+(long?' col':'')+'" style="--n:'+mx+'">'+p.steps.map(function(s,i){var f=s.ref?s.ref[0].split('/').pop():'',c=f.replace(/\.(java|kt)$/,''),
-        seen=s.ref?st.seen.filter(function(x){return x.kind==='STOP'&&x.cls&&st.done(x)&&pvFrames(x).some(function(q){return q.c===c&&q.line===+s.ref[1];})&&(!E.length||x.n<E[0].n)&&x.n>=last;}).map(function(x){return x.n;}):[];
+        seen=s.ref?st.seen.filter(function(x){return x.kind==='STOP'&&x.cls&&st.done(x)&&pvFrames(x).some(function(q){return q.c===c&&q.line>=+s.ref[1]&&q.line<=(s.to||+s.ref[1]);})&&(!E.length||x.n<E[0].n)&&x.n>=last;}).map(function(x){return x.n;}):[];
       // the steps are in the order they ran, so a pause before the previous step's is another visit; a place the program did
       // not reach is never "paused here"
       if(/\b(never|not|n't|without)\b[^.]{0,30}\b(reach|run|call|hit|enter|execut)/i.test(s.text))seen=[];if(seen.length)last=seen[0];
-      var vt=s.value?pvValueTag(s.value,{name:'',result:{name:''}},st):null;
+      var row={name:'',result:{name:''}},vt=s.value?pvValueTag(s.value,row,st):null,ln=i===hi&&s.to&&src&&src.lines?src.lines[+W[1]-(src.from||1)]:refs&&s.ref?refs[f+':'+s.ref[1]]:null;
+      if(s.value&&(!vt||vt.not))vt=pvOutTag(s.value,row,st,true)||(vt?vt.not:null);
       return '<div class="pvb'+(i===hi||i===mx-1?' bad':'')+(off(i)?' pvoff':'')+'">'+(i===hi?'<span class="pvhere">Starts here</span>':'')
-        +'<span class="pvc"><span class="pvno">'+(i+1)+'</span>'+(c?pvLink(esc(c),c,K)+'<span class="pvm"> :'+esc(s.ref[1])+'</span>':'')+'</span><span class="pvt">'+fvLinks(fvNames(mdInline(s.text),K))+'</span>'+(s.value&&s.value.value!=null?'<span class="pvm">'+esc(s.value.name)+'</span><span class="pvv">'+esc(s.value.value)+'</span>':'')+(s.value&&s.value.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(s.value.text),K))+'</span>':'')
-        +(s.ref&&refs&&refs[f+':'+s.ref[1]]&&refs[f+':'+s.ref[1]].trim()?'<span class="pvw"><code>'+pvInk(refs[f+':'+s.ref[1]].trim())+'</code></span>':'')
+        +'<span class="pvc"><span class="pvno">'+(i+1)+'</span>'+(c?pvLink(esc(c),c,K)+'<span class="pvm"> :'+esc(s.ref[1])+(s.to?'\u2013'+s.to:'')+'</span>':'')+'</span><span class="pvt">'+fvLinks(fvNames(mdInline(s.text),K))+'</span>'+(s.value&&s.value.value!=null?'<span class="pvm">'+esc(s.value.name)+'</span><span class="pvv'+(String(s.value.value).length>18?' long':'')+'">'+esc(s.value.value)+'</span>':'')+(s.value&&s.value.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(s.value.text),K))+'</span>':'')
+        +(ln&&ln.trim()?'<span class="pvw"><code>'+pvInk(ln.trim())+'</code></span>':'')
         +'<span class="pvf">'+(vt||(seen.length?pvTag('o','paused here '+fvSteps(seen))+(s.value&&s.value.value!=null?' '+pvTag('a','the value'):''):AG))+'</span></div>';}).join('')+'</div>';}
   return '<div class="fvp pv" id="pv"><h3>What happened<span class="pvbtn"><button class="xbtn" onclick="return pvNext('+mx+')">'+(cur?'Next ('+cur+' of '+mx+')':'Step by step')+'</button></span></h3>'+h
     +'<p class="pvleg">Drawn from the answer of the '+esc(agT())+'. OBSERVED: found in the recording. AGENT: its own words'+(p.kind==='compare'?'; a dashed value is not confirmed for that case':'')+'.</p></div>';}
@@ -1234,6 +1491,17 @@ function pvParts(a,p,t,ref,st){var m=PV_MEMO,k=[st.seen.length,st.seen.filter(fu
   r.where=r.src&&r.src.lines&&r.src.lines.length?String(r.src.path||'').split('/').pop()+':'+r.src.highlightFrom:(ref?ref[0].split('/').pop()+':'+ref[1]:'');
   if(a.picture!==false&&String(p.cause).length<=20000)try{var K=pvKnown(st),pic=pvPicture(p),h=pic?pvDraw(pic,st,r.where,K,r.src,r.refs):'';r.K=K;r.pic=pic;r.html=h;}catch(x){}
   PV_MEMO={d:D,t:t,k:k,r:r};return r;}
+var PV_DEC=/^\s*(?:\d+[.)]\s*)?(?:\*\*|__)?\s*deciding value/im;   // REC-276: no Evidence section: the value under Root cause, else folded away
+// REC-277: the line about the regression test speaks of the test the agent wrote and names, when it wrote one: seen
+// failing before the change or without it, or only passing after it
+function fvNewTests(cv,t){if(!cv)return '';var add={};cv.files.forEach(function(f){if(f.test&&f.ops)f.ops.forEach(function(o){var m=o[0]==='+'&&/\b(?:void|fun)\s+([a-z_$][\w$]*)\s*\(/.exec(o[1]);if(m)add[String(f.file).replace(/\.(java|kt)$/,'')+'.'+m[1]]=1;});});
+  var N=cv.cases.filter(function(c){return add[c.name]&&new RegExp('(^|[^\\w$])'+c.name.split('.').pop().replace(/\$/g,'\\$')+'(?![\\w$])').test(t);});if(!N.length)return '';
+  var fl=cvFlips(cv),good=[],rest=[];N.forEach(function(c){var f=fl.filter(function(x){return x.name===c.name;})[0],w=cv.ctrlAfter.filter(function(x){return (x.fn||[]).indexOf(c.name)>=0;})[0],
+      p=cv.before.filter(function(x){return x.k==='test'&&!x.ctrl&&(x.pn||[]).indexOf(c.name)>=0;})[0],n='<code>'+esc(c.name)+'</code> ',at=fvStepLink(c.c.s.n);
+    if(f)good.push(n+'failed before the change '+fvStepLink(f.b)+', passed after it '+fvStepLink(f.a));
+    else if(w&&c.ok)good.push(n+'failed without the change '+fvStepLink(w.s.n)+', passed with it '+at);
+    else rest.push(n+(c.ok?(p?'passed before the change '+fvStepLink(p.s.n)+' and after it ':'passed after the change '):'failed after the change ')+at+(c.ok&&!p?'; no run without the change in this recording':''));});
+  var L=good.concat(rest);return '<div class="fvlbl'+(good.length?' ok':'')+'">OBSERVED &#183; '+L.slice(0,3).join('; ')+(L.length>3?'; and '+(L.length-3)+' more':'')+'</div>';}
 function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
     ref=(function(){var at=String(p.cause).match(PV_AT),x=(at&&new RegExp(FV_REF.source).exec(at[0]))||new RegExp(FV_REF.source).exec(p.cause)||new RegExp(FV_REF.source).exec(t);return x?[x[2],x[3]]:null;})(),V=pvParts(a,p,t,ref,st),K=V.K,
     miss='<div class="fvmiss">The '+A+' didn&#39;t give one.</div>',has=function(x){return x!=null&&x.trim()!=='';},
@@ -1254,9 +1522,13 @@ function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
             +'<details class="more pvall" data-k="pvall"><summary>The root cause as the '+A+' wrote it</summary><div class="fvp">'+(has(p.lead)?mdx(p.lead):'')+mdx(p.cause)+(has(p.happened)?mdx('#### What happened\n'+p.happened):'')+'</div></details>'
           :(has(p.lead)?'<div class="fvlead">'+mdx(p.lead)+'</div>':'')+blk('Root cause',AG,has(p.cause)?mdx(p.cause):miss)+(has(p.happened)?blk('What happened',AG,mdx(p.happened)):''))
        +blk('Where it starts'+(where?': <span class="fvw">'+fvLinks(esc(where))+'</span>':''),OB,code)
-       +blk('How the '+A+' knows',AG,has(p.evidence)?fvLinks(fvNames('<div class="md">'+md(fvWithLines(p.evidence,refs))+'</div>',K)):miss);
+       +blk('How the '+A+' knows',AG,!has(p.evidence)&&pic&&pic.kind!=='path'&&PV_DEC.test(p.cause)?mdx(String(p.cause).slice(String(p.cause).search(PV_DEC)).replace(/^\s*\d+[.)]\s*/,'')):has(p.evidence)?fvLinks(fvNames('<div class="md">'+md(fvWithLines(p.evidence,refs))+'</div>',K)):miss);
   // 2 · Fix
-  var f=blk('Suggested fix',AG,'<div class="fvlbl">AGENT &#183; not verified by this report</div>'+(has(p.fix)?fvLinks('<div class="md">'+fvFixApplied(p.fix,st)+'</div>'):miss))+edBlock(st);
+  // REC-265: a fix that was applied is not a suggestion, and what the recording knows about its tests is said with it
+  var cv=cvState(st),done=!!(cv&&cv.CE.length),flips=done?cvFlips(cv):[],B=fvSets(p.fix),
+      seen=flips.length?'<div class="fvlbl ok">OBSERVED &#183; '+flips.slice(0,3).map(function(x){return '<code>'+esc(x.name)+'</code> failed before the change '+fvStepLink(x.b)+', passed after it '+fvStepLink(x.a);}).join('; ')+(flips.length>3?'; and '+(flips.length-3)+' more':'')+'</div>':'',
+      wt=done&&cv.files.some(function(x){return x.test;});
+  var f=blk(done?'Fix applied':'Suggested fix',AG,(done?seen:'<div class="fvlbl">AGENT &#183; not verified by this report</div>')+(has(p.fix)?fvPutSets(fvLinks('<div class="md">'+fvFixApplied(B.text,st)+'</div>'),B.sets,K):miss))+edBlock(st);
   // 3 · Verify
   var R=fvRepro(st),copy=[],items=R.map(function(r){
       if(r.start){copy.push('# '+r.text);return '<li class="fvst">'+esc(r.text)+' '+fvStepLink(r.n)+'</li>';}
@@ -1274,9 +1546,9 @@ function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
       :(items.length?'<ol class="fvrep">'+items.join('')+'</ol>':'')+'<div class="fvmiss">No request or build command was recorded.</div>';   // launch and breakpoints still listed
   var nrec=R.filter(function(r){return !r.start&&!r.bp;}).length;
   var v=blk('How to check',AG,has(p.check)?mdx(p.check)+fvLinks(fvChecked(p.check,R.filter(function(r){return r.reqs;}))):miss)
-       +blk('Suggested regression test',AG,has(p.test)?'<div class="fvlbl">AGENT &#183; execution not verified by this report</div>'+mdx(p.test):miss)
+       +blk(wt||flips.length?'Regression test':'Suggested regression test',AG,has(p.test)?(fvNewTests(cv,p.test)||seen||'<div class="fvlbl">AGENT &#183; execution not verified by this report</div>')+mdx(p.test):miss)
        +blk('Reproduce the problem: as recorded',OB,R.length?'<details class="more fvrd" data-k="fvrep"><summary>Show the '+R.length+' recorded step'+(R.length>1?'s':'')+(nrec?' ('+nrec+' command'+(nrec>1?'s':'')+')':'')+', in order</summary>'+rep+'</details>':rep);
-  return '<div class="fv"><div class="fvnote"><b>Review before applying:</b> the proposed fix and regression test come from the '+A+'. This report does not check whether they are correct.</div>'
+  return '<div class="fv"><div class="fvnote">'+(done?'<b>Review the change:</b> the fix and its tests come from the '+A+'. This report shows what was recorded; it does not judge whether the fix is right.':'<b>Review before applying:</b> the proposed fix and regression test come from the '+A+'. This report does not check whether they are correct.')+'</div>'
     +q(1,'Understand','Why did the problem happen?',u)+q(2,'Fix','What should I change?',f)+q(3,'Verify','How can I check that the change works?',v)+'</div>';}
 function dtitle(s){var t=s.title||'',k=akind(s),tool=s.tool||'',A=AgT();if(!k)return t;
   if(k==='ed'){var ch=s.args&&s.args.Changed;return ch?A+' changed '+ch+' with a command: '+t.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,''):A+' changed code: '+t;}

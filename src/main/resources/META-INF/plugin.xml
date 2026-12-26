@@ -70,6 +70,8 @@
                      description="Agent Debug Recorder: nothing in the live view blinks or pulses; highlights keep their colours. Off: they blink and pulse as before. Applies to a view opened afterwards."/>
         <registryKey key="agent.debug.recorder.perf.pause.hidden" defaultValue="true" restartRequired="false"
                      description="Agent Debug Recorder: the live view stops its clock and animations while it is not showing, and catches up when shown. Applies to a view opened afterwards."/>
+        <registryKey key="agent.debug.recorder.skill.reminder" defaultValue="true" restartRequired="false"
+                     description="Agent Debug Recorder: when the agent starts to use the debugger without the debugging skill this project has, tell it once, and send one later debugger call back if it still goes on without. Off: nothing is said."/>
         <registryKey key="agent.debug.recorder.refresh.edited.files" defaultValue="true" restartRequired="false"
                      description="Agent Debug Recorder: after the agent edits a project file, make IntelliJ see the change (up to 1 s) before its next call, so builds and test runs use the new code. Off: IntelliJ notices the change at its next refresh, as before."/>
     </extensions>

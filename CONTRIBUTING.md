@@ -79,7 +79,7 @@ Tests do not depend on line endings (a Windows checkout may have CRLF).
 6. Update the documents in the same change: features, the map, testing.md, CHANGELOG `[Unreleased]`, STATUS, the
    handoff; `report/ORIGIN.md` for any change to a copied report file.
 
-The plugin only listens: no stepping, evaluating or changing anything in the debugger, no edits to IntelliJ's
+The plugin only listens (its one word to the agent: that the debugging skill was not loaded, REC-268): no stepping, evaluating or changing anything in the debugger, no edits to IntelliJ's
 settings; recording never disturbs debugging. The agent is always named "the agent (Claude)", never "Claude" alone.
 Java only, except the planned IDE UI tests (Kotlin). The full working rules: [working-agreement.md](docs/developer/working-agreement.md).
 

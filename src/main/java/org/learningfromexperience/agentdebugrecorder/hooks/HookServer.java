@@ -17,6 +17,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.learningfromexperience.agentdebugrecorder.recording.RecorderService;
 import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupService;
+import org.learningfromexperience.agentdebugrecorder.setup.ClaudeSetupState;
+import org.learningfromexperience.agentdebugrecorder.setup.DebugSkill;
+import org.learningfromexperience.agentdebugrecorder.setup.LeanContext;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -24,6 +27,8 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -38,7 +43,8 @@ import java.util.concurrent.Executors;
  * settings written by Set Up Agent Recording (Claude Code) keep working after a restart. If the saved port is taken by another program,
  * another port is used and {@link #portChanged()} tells the startup activity to offer an update of the setup.
  *
- * <p>Never in the agent's way: every request is answered at once with 204 before the event is recorded, and the
+ * <p>Never in the agent's way: a request is answered at once with 204 before the event is recorded (one exception since
+ * 0.5.16, {@link SkillReminder}: a debugger call in a session without the debugging skill gets a sentence with its answer), and the
  * agent's hook gives up after a short timeout if the IDE does not answer. Requests without the token are refused.
  * HTTP itself is the JDK's built-in server ({@code jdk.httpserver}, decision D10, checked by {@code RuntimeCheckTest}).
  */
@@ -62,6 +68,9 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
         public String token;
     }
 
+    /** REC-268: off: the agent is never told that the debugging skill was not loaded. */
+    static final String SKILL_REMINDER_KEY = "agent.debug.recorder.skill.reminder";
+    private final SkillReminder reminder = new SkillReminder(DebugSkill.NAME);
     private Settings settings = new Settings();
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "Agent Debug Recorder hook receiver");
@@ -182,10 +191,21 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
                     status = 413;
                 }
             }
-            if (status == 204 && body != null) refreshEdited(new String(body, StandardCharsets.UTF_8));
+            String text = status == 204 && body != null ? new String(body, StandardCharsets.UTF_8) : null;
+            if (text != null) refreshEdited(text);
+            SkillReminder.Answer answer = text == null ? SkillReminder.Answer.NONE : skillAnswer(text);
+            String json = reminder.json(answer);
             exchange.getResponseHeaders().set("Connection", "close");
-            exchange.sendResponseHeaders(status, -1);
-            if (status == 204 && body != null) dispatch(new String(body, StandardCharsets.UTF_8));
+            if (json == null) {
+                exchange.sendResponseHeaders(status, -1);
+            } else {
+                byte[] out = json.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, out.length);
+                exchange.getResponseBody().write(out);
+                exchange.getResponseBody().flush();
+            }
+            if (text != null) dispatch(text, answer);
         } catch (RuntimeException e) {
             LOG.warn("Agent Debug Recorder: hook request failed", e);
         }
@@ -284,8 +304,49 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
         }
     }
 
+    /**
+     * REC-268: what the answer to this request says about the debugging skill; nearly always nothing. Only for a debugger
+     * call in a session that has not loaded it, in a project with recording on and the skill set up and not turned off.
+     * Anything that goes wrong here: nothing is said, as before 0.5.16.
+     */
+    private SkillReminder.Answer skillAnswer(String body) {
+        if (!SkillReminder.mayNeedAnswer(body)) return SkillReminder.Answer.NONE;
+        try {
+            HookEvent event = HookEvents.parse(body);
+            if (!reminder.undecided(event) || !Registry.is(SKILL_REMINDER_KEY, true)) return SkillReminder.Answer.NONE;
+            Project project = projectOf(event);
+            if (project == null || !ClaudeSetupState.getInstance(project).recording() || !skillReady(project))
+                return SkillReminder.Answer.NONE;
+            return reminder.before(event, System.currentTimeMillis());
+        } catch (RuntimeException e) {
+            LOG.info("Agent Debug Recorder: nothing said about the debugging skill: " + e);
+            return SkillReminder.Answer.NONE;
+        }
+    }
+
+    /** The debugging skill is in the project and its settings do not turn it off. */
+    private static boolean skillReady(Project project) {
+        Path root = ClaudeSetupService.getInstance(project).root();
+        if (root == null || !Files.isRegularFile(DebugSkill.file(root))) return false;
+        try {
+            Path local = ClaudeSetupService.settingsFile(root);
+            return !Files.isRegularFile(local) || !LeanContext.turnsOursOff(Files.readString(local));
+        } catch (IOException unreadable) {
+            return false;
+        }
+    }
+
+    /** The open project the agent works in, or null. */
+    private static @Nullable Project projectOf(HookEvent event) {
+        Project[] open = ProjectManager.getInstance().getOpenProjects();
+        List<String> bases = new ArrayList<>(open.length);
+        for (Project p : open) bases.add(p.getBasePath());
+        int index = HookEvents.projectIndex(event.cwd(), bases);
+        return index < 0 || open[index].isDisposed() ? null : open[index];
+    }
+
     /** Hands the event to the recorder of the agent's project; events for no open project are dropped. */
-    private static void dispatch(String body) {
+    private void dispatch(String body, SkillReminder.Answer answer) {
         HookEvent event;
         try {
             event = HookEvents.parse(body);
@@ -293,18 +354,17 @@ public final class HookServer implements PersistentStateComponent<HookServer.Set
             LOG.info("Agent Debug Recorder: hook payload is not JSON, ignored");
             return;
         }
-        Project[] open = ProjectManager.getInstance().getOpenProjects();
-        List<String> bases = new ArrayList<>(open.length);
-        for (Project p : open) bases.add(p.getBasePath());
-        int index = HookEvents.projectIndex(event.cwd(), bases);
-        if (index < 0) {
+        // a refused call did not run, so it is neither an open call nor a step
+        if (answer != SkillReminder.Answer.REFUSE) reminder.seen(event, System.currentTimeMillis());
+        Project project = projectOf(event);
+        if (project == null) {
             LOG.info("Agent Debug Recorder: no open project for hook event from " + event.cwd());
             return;
         }
-        Project project = open[index];
-        if (project.isDisposed()) return;
         ClaudeSetupService.getInstance(project).hookReceived();
-        RecorderService.getInstance(project).hook(body, event);
+        RecorderService recorder = RecorderService.getInstance(project);
+        if (answer != SkillReminder.Answer.NONE) recorder.skillAsked(answer == SkillReminder.Answer.REFUSE, DebugSkill.NAME);
+        if (answer != SkillReminder.Answer.REFUSE) recorder.hook(body, event);
     }
 
     private static String newToken() {
