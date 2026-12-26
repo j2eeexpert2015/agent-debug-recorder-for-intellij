@@ -1094,7 +1094,9 @@ function pvValueTag(c,row,st){if(c.value==null||!c.name)return null;var ph=pvPha
   // the tag is about the value shown large; other values named beside it are looked up too, else they are the agent's
   var rest=[];String(c.text||'').replace(/`([^`=]+?)\s*=\s*([^`=]+)`|`([^`=]+)`\s*=\s*`([^`]+)`/g,function(_,a,b,x,y){rest.push([(a||x).trim(),(b||y).trim()]);return _;});
   var open=rest.some(function(p){return !out.some(function(r){return pvGives(r,p[0],p[1]);});});
-  return pvTag('o','read in the debugger '+fvSteps(out.map(function(r){return r.n;})))+(open?' '+pvTag('a','the other values'):'');}
+  // REC-251: the case names one test, the value was read while another one ran (both in the failing run): say which
+  var w=o.m&&!I.length?pvTestAt(out[0].p,st):null,dur=w&&(w.c!==o.c||w.m!==o.m)?', during '+esc(w.c+'.'+w.m+'()'):'';
+  return pvTag('o','read in the debugger'+dur+' '+fvSteps(out.map(function(r){return r.n;})))+(open?' '+pvTag('a','the other values'):'');}
 // The test a result names. A method alone counts when the recorded test runs know it in one class only.
 function pvTestOf(name,st){var o=pvOwner(name),v,C={};if(o.m||!o.c||!(v=cvState(st)))return o;
   v.checks.forEach(function(k){if(k.k==='test')(k.fn||[]).concat(k.pn||[]).forEach(function(n){var a=n.replace(/\(.*$/,'').split('.');if(a.length>1&&a[a.length-1]===o.c)C[a[a.length-2]]=1;});});
