@@ -2945,4 +2945,78 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
+
+    @Test
+    @DisplayName("BR-67 (REC-240): a value read only in a test that passed is not OBSERVED for the failing case; the box says where it was read, and is dashed; "
+            + "a run of one class lists its tests without the class")
+    void valueReadInAnotherTestThanTheCase() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> steps = new ArrayList<>();
+        for (ActivityStore.Step s : saleSteps()) {
+            boolean run = s.title().equals("IntelliJ test run: all (1 passed, 1 failed)");
+            steps.add(run ? new ActivityStore.Step("OTHER", "IntelliJ test run: SaleTest (1 passed, 0 failed)", "OK", List.of("1 passed, 0 failed. Took 1.0 s.",
+                    "Passed: start() (0.1 s)",
+                    ReportFormat.TECHNICAL_DETAILS,
+                    "Tests: passed=1 failed=0 skipped=0 stopped=false",
+                    "Source: IntelliJ IDEA test results (its Run window's test tree), observed by Agent Debug Recorder"),
+                    100, "2026-11-30T17:25:14Z", "2026-11-30T17:25:14Z") : s);
+        }
+        String answer = COMPARE_ANSWER.replace("| `Registry.bestRate()` = `0.20` |", "| `ACTIVE` = `{NEWYEAR20=0.20}` |");
+        Page page = conclusion(problems, answered("RECORDED", steps, answer, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("AGENT read in SaleTest.start(), which passed"), sources);
+            assertFalse(sources.contains("OBSERVED read in the debugger"), sources);
+            assertEquals(Boolean.TRUE, page.evaluate("() => [...document.querySelectorAll('#pv .pvb')].some(e => e.classList.contains('dash') && e.innerText.includes('which passed'))"));
+        } finally {
+            page.close();
+        }
+        // REC-242: the agent says itself that it put the value in by hand
+        page = conclusion(problems, answered("RECORDED", saleSteps(),
+                COMPARE_ANSWER.replace("| `Registry.bestRate()` = `0.20` |", "| `Registry.bestRate()` = `0.20` (recreated, not read in the real run) |"), CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("AGENT its own words say it was not read in this case"), sources);
+            assertFalse(sources.contains("OBSERVED read in the debugger"), sources);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-68 (REC-243, REC-244): a case whose value was not read says so and the picture is drawn; a test named by its method alone is found; "
+            + "a case named \"after X (before the fix)\" is before it; a value read after the agent changed the program itself is not OBSERVED")
+    void valueNotReadMethodAloneAndOwnChange() {
+        List<String> problems = new ArrayList<>();
+        String answer = COMPARE_ANSWER.replace("| no sale is on |", "| - |").replace("| Full run |", "| PriceTest after SaleTest (before the fix) |")
+                .replace("fails: `PriceTest.total`", "fails: `total`");
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), answer, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertEquals(1, page.locator("#pv").count());
+            assertTrue(((String) page.evaluate("() => document.querySelector('#pv').innerText")).contains("Not read"));
+            assertTrue(sources.contains("OBSERVED read in the debugger") && sources.contains("OBSERVED test failed"), sources);
+            assertEquals("[true,true,false,false,false]", page.evaluate("() => JSON.stringify(['new PromotionService().start(\"A\", x)', 'total = 5',"
+                    + " 'a == b', 'ACTIVE.keySet().toString() + \" = \"', 'calculator.priceOf(new BigDecimal(\"1200.00\"))'].map(pvChanges))"));
+        } finally {
+            page.close();
+        }
+        List<ActivityStore.Step> steps = new ArrayList<>(saleSteps());
+        steps.add(3, new ActivityStore.Step("INSPECT", "Evaluate sales.start()", "OK", List.of("Arguments:",
+                "  expression: sales.start()",
+                "Result: sales.start() = undefined",
+                ReportFormat.TECHNICAL_DETAILS,
+                "Tool: xdebug_evaluate_expression"),
+                100, "2026-11-30T17:25:12Z", "2026-11-30T17:25:12Z"));
+        page = conclusion(problems, answered("RECORDED", steps, COMPARE_ANSWER, CHANGED_SOURCE));
+        try {
+            String sources = String.valueOf(page.evaluate(SOURCES));
+            assertTrue(sources.contains("AGENT read after the agent itself changed the program"), sources);
+            assertFalse(sources.contains("OBSERVED read in the debugger"), sources);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }

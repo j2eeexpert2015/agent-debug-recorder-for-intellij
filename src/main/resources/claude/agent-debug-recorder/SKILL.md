@@ -43,6 +43,37 @@ it, or take the right name from the list in it; do not guess another name.
   program. A timeout does not mean the launch failed: IntelliJ carries on.
 - Start either with the exact name of a run configuration that exists (list them first), or with the file and line of
   what to run: the program's main class, or the test class or method.
+- A folder or package is not a file to start. To run several test classes together, use a run configuration that covers
+  them: list the configurations with the root folder of the project open in IntelliJ IDEA as `projectPath`, not a module's
+  folder, and without `filePath`.
+
+If a problem shows only when tests run together, debug that joint run. Separate sessions do not share state, so do not
+debug the classes one by one instead, and do not put the missing state in by hand with an evaluate call. If no
+configuration covers the tests and they are JUnit tests, make a temporary one yourself:
+
+1. Take the module's name from `get_project_modules`.
+2. With your own file-writing tool, not a shell command, write `agent-debug-tests.run.xml` directly in that root folder,
+   not in a folder below it, with the module's name and the full path of the test folder, with forward slashes:
+
+   ```xml
+   <component name="ProjectRunConfigurationManager">
+     <configuration name="agent-debug-tests" type="JUnit" factoryName="JUnit">
+       <module name="orders" />
+       <dir value="C:/work/shop/orders/src/test/java" />
+       <option name="TEST_OBJECT" value="directory" />
+       <method v="2">
+         <option name="Make" enabled="true" />
+       </method>
+     </configuration>
+   </component>
+   ```
+3. List the configurations again, as above; IntelliJ IDEA needs a moment, so if it is not there yet, wait 3 seconds and
+   list them once more. Then start `agent-debug-tests` by its name.
+4. If it still is not listed, ask the user to run that folder once in IntelliJ IDEA (right-click it, then Run), which
+   makes a configuration. If nobody can answer, say under `## Root cause` that the joint run itself was not debugged.
+
+After a fix, run the same configuration again with `execute_run_configuration`: it is the whole test run to check, in
+place of the build tool's. When you are done, delete the file you wrote.
 
 ## After a timeout, or a result without a running session
 
@@ -114,7 +145,8 @@ If the cause was already found earlier in this conversation, do not debug it aga
 once to see that it still fails (the code may have changed since), then fix and verify. Under `## Root cause` you may
 refer to your earlier answer instead of repeating it.
 
-Change the code under test, not the failing test, unless the user asks you to change the test.
+Change the code under test, not the failing test, unless the user asks you to change the test. When the cause is in a
+test (for example one that leaves shared state behind), fix it there, without weakening any assertion.
 
 If the project has tests, add a regression test for this bug next to them. The test must fail without your fix and
 pass with it. Write this test even if you also check the fix by sending requests to the running program: the requests
@@ -226,7 +258,8 @@ it.
 
   Start every result with `correct`, `wrong`, `passes` or `fails`, then the test or method as `Class.method`. Give a
   deciding value only if you read it while that case ran, best inside the method that gives the result, by evaluating
-  that name on its own; otherwise say in a few words what follows from the code.
+  that name on its own; otherwise say in a few words what follows from the code. Use the same value in every row, the one
+  the wrong result is computed from. Only the cases that explain the reported problem, not one row per failing test.
   In every other case, one row per step of the failing run, in the order it ran, two to six rows:
 
   | Step | Place | What happens | Value read |

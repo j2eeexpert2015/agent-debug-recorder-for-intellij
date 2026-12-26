@@ -482,4 +482,20 @@ class DebugSkillTest {
             assertEquals(DebugSkill.Found.OURS, DebugSkill.found(skill), "still ours, so a changed setting can update it");
         }
     }
+
+    @Test
+    @DisplayName("U-117 (REC-241): tests that fail only together are debugged in one run: the agent makes a temporary run configuration for the folder when none covers it, deletes it, and asks only when that fails; with the picture on or off")
+    void testsThatFailOnlyTogether() {
+        for (boolean picture : new boolean[] {true, false}) {
+            String skill = DebugSkill.render(5, 5, 3, false, picture, "idea");
+            int start = skill.indexOf("## Starting a debug session"), rule = skill.indexOf("A folder or package is not a file to start."),
+                    file = skill.indexOf("write `agent-debug-tests.run.xml` directly in that root folder"), ask = skill.indexOf("ask the user to run that folder once");
+            assertTrue(start > 0 && start < rule && rule < file && file < ask && ask < skill.indexOf("## After a timeout"), "make it first, ask only then");
+            assertTrue(skill.contains("<configuration name=\"agent-debug-tests\" type=\"JUnit\" factoryName=\"JUnit\">")
+                    && skill.contains("<option name=\"TEST_OBJECT\" value=\"directory\" />"));
+            assertTrue(skill.contains("delete the file you wrote"));
+            assertTrue(skill.contains("When the cause is in a\ntest (for example one that leaves shared state behind), fix it there"), "REC-243");
+            assertTrue(skill.contains("If nobody can answer, say under `## Root cause`"), "a run without a user still ends with an answer");
+        }
+    }
 }

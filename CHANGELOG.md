@@ -20,6 +20,8 @@
   the step where the program paused there.
 - The debugging skill asks the agent to begin with two to four plain sentences ("In short") and to write what happened as
   one small table in a section of its own, by case or by step. Run Set Up Agent Recording again to update the skill.
+- The debugging skill covers tests that fail only when they run together: the agent debugs them in one run. When no run
+  configuration covers them, it writes a temporary one (`agent-debug-tests.run.xml`) and deletes it when it is done.
 
 ### Changed
 

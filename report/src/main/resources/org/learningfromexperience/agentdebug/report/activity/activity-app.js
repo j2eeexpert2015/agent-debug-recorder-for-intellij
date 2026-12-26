@@ -195,6 +195,8 @@ function isLocal(s){return !!s&&(isShell(s)||OWN_TOOLS.test(s.tool||''));}
 // REC-111: the agent's editing tools (Claude Code's and IntelliJ MCP's), as ActivityKinds.EDITING
 var AK_EDIT=/^(Edit|Write|MultiEdit|NotebookEdit|replace_text_in_file|create_new_file|apply_patch|rename_refactoring|reformat_file)$/;
 var AK_READ=/^(Read|Grep|Glob|LSP|read_file|search_text|search_file|search_in_files_by_text|find_files_by_name_keyword|get_file_text_by_path|list_directory_tree|get_file_problems)$/;
+// REC-241: the run configuration the agent writes for itself, and deletes again, is a tool of its debugging, not a change to the code
+var AK_OWN_RUN=/(^|[\s\\\/])agent-debug-tests\.run\.xml$/;
 function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.tool||'',src=String(s.args&&s.args.Source||'');
   if(/^When the agent/.test(t))return '';
   if(s.kind==='STOP'&&s.cls)return 'ps';
@@ -202,6 +204,7 @@ function akind(s){if(!isIJ()||!s||msgOf(s))return '';var t=s.title||'',tool=s.to
     var mx=bpMix(s);if(mx)return mx.lp&&!mx.bp?'lp':'bp';
     return (s.reader||[]).some(function(l){return /^\s*(suspendPolicy: NONE|logExpression: )/.test(l);})?'lp':'bp';}
   if(s.kind==='BREAKPOINT'&&/^Breakpoint /.test(t))return /^Breakpoint removed/.test(t)?'bpx':/\(doesn't pause\)/.test(t)?'lp':'bp';
+  if(AK_OWN_RUN.test(String((s.args&&s.args.Changed)||t).trim())&&(AK_EDIT.test(tool)||(s.args&&s.args.Changed)))return isShell(s)?'cmd':'dbg';
   if(AK_EDIT.test(tool)||(s.args&&s.args.Changed))return 'ed';
   if(isShell(s))return 'cmd';
   if(AK_READ.test(tool))return 'rd';
@@ -975,7 +978,8 @@ function pvCompare(lines){var R=lines.map(pvCells),h=R[0].map(function(c){return
   if(R.length<3||!R[1].every(function(c){return /^:?-+:?$/.test(c);}))return null;
   var B=R.slice(2);if(B.length<2||B.length>4||B.some(function(r){return r.length!==n||!pvPlain(r[0]);}))return null;
   var rows=B.map(function(r){return {name:pvPlain(r[0]).replace(/^\d+[.)]\s*/,''),before:n===4?pvCell(r[1]):null,value:pvCell(r[n-2]),result:pvCell(r[n-1])};});
-  if(rows.some(function(r){return r.result.ok===null||(r.value.none&&!r.value.text);}))return null;
+  // REC-243: a case without a value is honest ("Not read"); only a table with no value at all is no picture
+  if(rows.some(function(r){return r.result.ok===null;})||rows.every(function(r){return r.value.none;}))return null;
   return {kind:'compare',cols:n,head:R[0].map(pvPlain),rows:rows};}
 // The table of steps, or null: Step | Place | What happens, and Value read when there is one; 2 to 6 rows.
 function pvSteps(lines){var R=lines.map(pvCells),h=R[0].map(function(c){return pvPlain(c).toLowerCase();}),n=h.length;
@@ -1021,26 +1025,60 @@ function pvFrames(s){var l=(s.reader||[]).filter(function(x){return /^Frames: /.
 function pvOwner(n){var m=String(n||'').replace(/\([^()]*\)/g,'').split('.');return m.length>1?{c:m[m.length-2],m:m[m.length-1]}:{c:m[0],m:''};}
 // before the change to the code, or after it: the same first and last change as the Changes & Validation tab
 var PV_FIXED=/\b(after|with)\b.*\b(fix|change)/i;
-function pvPhase(row,st){var fixed=PV_FIXED.test(row.name),v=cvState(st),any=!!v&&v.CE.length>0;
+// ("PriceTest after SaleTest (before the fix)" is a case before it)
+var PV_UNFIXED=/\b(before|without)\b[^,;]{0,12}\b(fix|change)/i;
+function pvAfterFix(row){return PV_FIXED.test(row.name)&&!PV_UNFIXED.test(row.name);}
+function pvPhase(row,st){var fixed=pvAfterFix(row),v=cvState(st),any=!!v&&v.CE.length>0;
   return function(n){return fixed?any&&n>v.last:!any||n<v.first;};}
-function pvReads(st){var P=null,R=[];st.seen.forEach(function(s){if(!st.done(s))return;if(s.kind==='STOP'&&s.cls)P=s;
+// REC-244: an evaluate call that changes the program (an assignment, or a call whose name says so) makes every later read
+// of that run the agent's experiment, not the program's own behaviour. add() is left out: BigDecimal.add changes nothing.
+var PV_CHANGES=/(^|[^=!<>])=(?![=])|\.(start|stop|end|put\w*|remove\w*|clear\w*|set[A-Z]\w*|set|delete\w*|save\w*|update\w*|insert\w*|register\w*|activate\w*|deactivate\w*|enable\w*|disable\w*|reset\w*|addAll)\(/;
+function pvChanges(e){return PV_CHANGES.test(String(e).replace(/"([^"\\]|\\.)*"/g,'""'));}
+function pvReads(st){var P=null,R=[],by=0;st.seen.forEach(function(s){if(!st.done(s))return;if(s.kind==='STOP'&&s.cls)P=s;
+    if(/^(Program ended|Debug session started)/.test(s.title||''))by=0;
+    if(s.tool==='xdebug_evaluate_expression'&&!by&&pvChanges(edArg(s,'expression')||''))by=s.n;
     if(s.tool!=='xdebug_evaluate_expression'||s.status!=='OK'||!P)return;
     var e=edArg(s,'expression'),l=(s.reader||[]).filter(function(x){return /^Result:/.test(x);})[0];if(!e||!l)return;
     var v=l.replace(/^Result:\s*/,''),k=v.indexOf(' = ');k=v.indexOf(e+' = ')===0?e.length:k;if(k<0)return;
-    R.push({n:s.n,e:e,v:v.slice(k+3),p:P});});return R;}
+    R.push({n:s.n,e:e,v:v.slice(k+3),p:P,by:by});});return R;}
 function pvTag(kind,what){return '<span class="tag '+(kind==='o'?'obs':'agent')+'">'+(kind==='o'?'OBSERVED':'AGENT')+'</span>'+(what?' <span class="pvsrc">'+what+'</span>':'');}
+// REC-240: did this test run list the test, and how did it end? true, false, or null when it is not listed. A run of one
+// class or method lists its tests without the class, which is then in the run's own name.
+function pvEnded(k,c,m){var is=function(n){var a=n.replace(/\(.*$/,'').split('.');
+    return a[a.length-1]===m&&(a.length>1?a[a.length-2]===c:String(k.name).split('.').indexOf(c)>=0);};
+  return (k.fn||[]).some(is)?false:(k.pn||[]).some(is)?true:null;}
+// The test a pause was in and how it ended, in the run of that pause: the last one before it that lists the test (IntelliJ's
+// run is recorded where it starts), else the next. null: no test the recording knows.
+function pvTestAt(p,st){var v=cvState(st),r=null;if(!v)return null;var T=v.checks.filter(function(k){return k.k==='test'&&!k.ctrl;});
+  pvFrames(p).some(function(f){var L=T.map(function(k){return {n:k.s.n,ok:pvEnded(k,f.c,f.m)};}).filter(function(x){return x.ok!==null;});
+    if(!L.length)return false;var b=L.filter(function(x){return x.n<p.n;});r={c:f.c,m:f.m,ok:(b.length?b[b.length-1]:L[0]).ok};return true;});return r;}
 // A value: read at a pause in the same phase (before the change, or after it). Read inside the result's own method: its
-// steps. Read only elsewhere: says where. Not in the recording: the agent's words.
-function pvValueTag(c,row,st){if(c.value==null||!c.name)return null;var ph=pvPhase(row,st),o=pvOwner(row.result.name),
+// steps. Read only elsewhere: says where. Not in the recording: the agent's words. Read only in a test that ended the other
+// way than this case (it passed, the case is the failing one): the value was seen, but not in this case, so it stays the
+// agent's conclusion, and the box says where it was seen.
+function pvValueTag(c,row,st){if(c.value==null||!c.name)return null;var ph=pvPhase(row,st),o=pvTestOf(row.result.name,st),
     H=pvReads(st).filter(function(r){return ph(r.n)&&pvGives(r,c.name,c.value);});if(!H.length)return null;
+  var own=H.filter(function(r){return r.by;});H=H.filter(function(r){return !r.by;});
+  if(!H.length)return {not:pvTag('a','read after the agent itself changed the program '+fvSteps([own[0].by]))};
+  // REC-242: the agent itself says that it did not read this value in this case (put in by hand, or concluded)
+  if(/\b(not (been )?(read|observed|seen)|recreated|re-created|replayed|simulated|by hand|inferred|assumed|concluded|follows from)\b/i.test(c.text))
+    return {not:pvTag('a','its own words say it was not read in this case')};
+  if(row.result.ok!=null){var no=[],yes=H.filter(function(r){var t=pvTestAt(r.p,st);if(!t||t.ok===row.result.ok)return true;no.push([r,t]);return false;});
+    if(!yes.length)return {not:pvTag('a','read in '+esc(no[0][1].c+'.'+no[0][1].m+'()')+', which '+(no[0][1].ok?'passed':'failed')+' '
+      +fvSteps(no.filter(function(x){return x[1].c===no[0][1].c&&x[1].m===no[0][1].m;}).map(function(x){return x[0].n;})))};
+    H=yes;}
   var I=o.m?H.filter(function(r){return pvFrames(r.p).some(function(f){return f.c===o.c&&f.m===o.m;});}):[],
     out=I.length?I:H,far='';
   if(!I.length&&row.name){var f=pvFrames(out[0].p),g=f.filter(function(x){return !/^(JUnit|Idea|TestsRepeater|Repeater|IdeaTestRunner)/.test(x.c)&&x.c!==String(pvOwner(c.name).c);})[0]||f[0];if(g)far=', in '+esc(g.c+'.'+g.m+'()');}
   return pvTag('o','read in the debugger'+far+' '+fvSteps(out.map(function(r){return r.n;})));}
-function pvTestTag(c,row,st){var o=pvOwner(c.name);if(!o.m||c.ok===null)return null;var ph=pvPhase(row,st),v=cvState(st);if(!v)return null;
-  var hit=v.checks.filter(function(k){return k.k==='test'&&!k.ctrl&&ph(k.s.n)&&((c.ok?k.pn:k.fn)||[]).some(function(n){return n.replace(/\(\)$/,'').split('.').slice(-2).join('.')===o.c+'.'+o.m;});});
+// The test a result names. A method alone counts when the recorded test runs know it in one class only.
+function pvTestOf(name,st){var o=pvOwner(name),v,C={};if(o.m||!o.c||!(v=cvState(st)))return o;
+  v.checks.forEach(function(k){if(k.k==='test')(k.fn||[]).concat(k.pn||[]).forEach(function(n){var a=n.replace(/\(.*$/,'').split('.');if(a.length>1&&a[a.length-1]===o.c)C[a[a.length-2]]=1;});});
+  var L=Object.keys(C);return L.length===1?{c:L[0],m:o.c}:o;}
+function pvTestTag(c,row,st){var o=pvTestOf(c.name,st);if(!o.m||c.ok===null)return null;var ph=pvPhase(row,st),v=cvState(st);if(!v)return null;
+  var hit=v.checks.filter(function(k){return k.k==='test'&&!k.ctrl&&ph(k.s.n)&&pvEnded(k,o.c,o.m)===c.ok;});
   return hit.length?pvTag('o','test '+(c.ok?'passed':'failed')+' '+fvSteps(hit.map(function(k){return k.s.n;}))):null;}
-function pvChangeTag(c,row,E){if(!PV_FIXED.test(row.name))return null;
+function pvChangeTag(c,row,E){if(!pvAfterFix(row))return null;
   var o=pvOwner(c.name),h=E.filter(function(e){var f=String(e.file).replace(/\.(java|kt)$/,'');return f===o.c||f===o.m;});
   return h.length?pvTag('o','code change recorded '+fvSteps(h.map(function(e){return e.n;}))):null;}
 
@@ -1063,7 +1101,7 @@ function pvBox(c,o){var w=pvOwner(c.name),cls=c.name?(w.m?w.c:w.c):'',me=c.name&
   return '<div class="pvb'+(o.k?' '+o.k:'')+(o.dash?' dash':'')+(o.off?' pvoff':'')+'"'+(o.at||'')+'>'+(o.here?'<span class="pvhere">Starts here</span>':'')
     +(cls?'<span class="pvc">'+pvLink(esc(cls),c.name.indexOf('.')<0?cls:w.c+(o.member===false?'':'.'+w.m),o.K)+'</span>':'')+(me?'<span class="pvm">'+esc(me)+'</span>':'')
     +(c.value!=null?'<span class="pvv">'+(esc(c.value)||'&#8220;&#8221;')+'</span>':'')
-    +(c.none?'<span class="pvt">Nothing</span>':c.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(c.text),o.K))+'</span>':'')
+    +(c.none?'<span class="pvt">'+(o.none||'Nothing')+'</span>':c.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(c.text),o.K))+'</span>':'')
     +(o.tag?'<span class="pvf">'+o.tag+'</span>':'')+'</div>';}
 function pvArrow(k,at,off){return '<div class="pva '+k+(off?' pvoff':'')+'"'+at+' aria-hidden="true"><svg viewBox="0 0 46 20"><path d="M4 10H35" stroke="currentColor" stroke-width="2.5" fill="none"/><path d="M33 4l9 6-9 6z" fill="currentColor"/></svg></div>';}
 function pvDraw(p,st,where,K){var id=(M&&M.id)||'',mx=p.kind==='compare'?p.rows.length:p.steps.length;
@@ -1073,10 +1111,10 @@ function pvDraw(p,st,where,K){var id=(M&&M.id)||'',mx=p.kind==='compare'?p.rows.
       +(c4?'<div class="pvh" style="grid-row:1;grid-column:2">'+esc(p.head[1])+'</div>':'')
       +'<div class="pvh" style="grid-row:1;grid-column:'+(c4?4:2)+'">'+esc(p.head[p.cols-2])+'</div><div class="pvh" style="grid-row:1;grid-column:'+(c4?6:4)+'">'+esc(p.head[p.cols-1])+'</div>';
     p.rows.forEach(function(r,i){var bad=!r.result.ok,k=bad?'bad':'good',at=function(col){return ' style="grid-row:'+(i+2)+';grid-column:'+col+'"';},x=off(i),
-        vt=pvValueTag(r.value,r,st),rt=pvValueTag(r.result,r,st)||pvTestTag(r.result,r,st),bt=r.before&&r.before.name?pvChangeTag(r.before,r,E):null;
+        vt=pvValueTag(r.value,r,st),rv=pvValueTag(r.result,r,st),rt=(rv&&!rv.not?rv:null)||pvTestTag(r.result,r,st),bt=r.before&&r.before.name?pvChangeTag(r.before,r,E):null;
       h+='<div class="pvn'+(x?' pvoff':'')+'"'+at(1)+'><b>'+(i+1)+'. '+esc(r.name)+'</b><span class="pvr '+k+'">'+(bad?'&#10005; ':'&#10003; ')+r.result.word+'</span></div>';
       if(c4)h+=pvBox(r.before,{k:r.before.name?(bad?'bad':bt?'good':''):'',at:at(2),K:K,off:x,here:bad&&i===firstBad&&!!r.before.name,tag:r.before.none?'':bt||AG,method:!!pvOwner(r.before.name).m})+pvArrow(k,at(3),x);
-      h+=pvBox(r.value,{k:bad?'bad':'',at:at(c4?4:2),K:K,off:x,dash:!vt,tag:vt||AG})+pvArrow(k,at(c4?5:3),x)
+      h+=pvBox(r.value,{k:bad?'bad':'',at:at(c4?4:2),K:K,off:x,none:'Not read',dash:!vt||!!vt.not,tag:r.value.none?'':vt?vt.not||vt:AG})+pvArrow(k,at(c4?5:3),x)
         +pvBox(r.result,{k:k,at:at(c4?6:4),K:K,off:x,tag:rt||AG,method:true});});
     h+='</div>';}
   else{var hi=p.steps.findIndex(function(s){return s.ref&&s.ref[0].split('/').pop()+':'+s.ref[1]===where;}),last=0,
@@ -1091,7 +1129,7 @@ function pvDraw(p,st,where,K){var id=(M&&M.id)||'',mx=p.kind==='compare'?p.rows.
         +'<span class="pvc"><span class="pvno">'+(i+1)+'</span>'+(c?pvLink(esc(c),c,K)+'<span class="pvm"> :'+esc(s.ref[1])+'</span>':'')+'</span><span class="pvt">'+fvLinks(fvNames(mdInline(s.text),K))+'</span>'+(s.value&&s.value.value!=null?'<span class="pvm">'+esc(s.value.name)+'</span><span class="pvv">'+esc(s.value.value)+'</span>':'')+(s.value&&s.value.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(s.value.text),K))+'</span>':'')
         +'<span class="pvf">'+(vt||(seen.length?pvTag('o','paused here '+fvSteps(seen))+(s.value&&s.value.value!=null?' '+pvTag('a','the value'):''):AG))+'</span></div>';}).join('')+'</div>';}
   return '<div class="fvp pv" id="pv"><h3>What happened<span class="pvbtn"><button class="xbtn" onclick="return pvNext('+mx+')">'+(cur?'Next ('+cur+' of '+mx+')':'Step by step')+'</button></span></h3>'+h
-    +'<p class="pvleg">Drawn from the answer of the '+esc(agT())+'. OBSERVED: found in the recording. AGENT: its own words'+(p.kind==='compare'?'; a dashed value was not read in the debugger':'')+'.</p></div>';}
+    +'<p class="pvleg">Drawn from the answer of the '+esc(agT())+'. OBSERVED: found in the recording. AGENT: its own words'+(p.kind==='compare'?'; a dashed value is not confirmed for that case':'')+'.</p></div>';}
 function pvNext(mx){var id=(M&&M.id)||'';if(PV_STEP.id!==id)PV_STEP={id:id,n:0};PV_STEP.n=PV_STEP.n+1>=mx?0:PV_STEP.n+1;draw(window.__T);return false;}
 
 // ---- REC-235: the code as it was before the agent changed it. The lines at a place the agent names are read when it
