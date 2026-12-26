@@ -463,8 +463,9 @@ class DebugSkillTest {
         assertTrue(section > 0 && section < opening && opening < value && value < happened && happened < fix, "a section of its own (REC-238)");
         assertTrue(skill.contains("Use these six headings, in this order.") && skill.contains("| Step | Place | What happens | Value read |"));
         assertTrue(skill.contains("| Case | Before it | Deciding value | Result |"), "the columns the page draws");
-        assertTrue(skill.contains("Start every result with `correct`, `wrong`, `passes` or `fails`."));
-        assertTrue(skill.contains("Give a deciding value only if you read it while that"));
+        assertTrue(skill.contains("Start every result with `correct`, `wrong`, `passes` or `fails`, then the test or method as `Class.method`."));
+        assertTrue(skill.contains("**Starts at**: the `File.java:line` of the one line where it begins, as the file was before your fix."), "REC-239");
+        assertTrue(skill.contains("deciding value only if you read it while that case ran"));
     }
 
     @Test

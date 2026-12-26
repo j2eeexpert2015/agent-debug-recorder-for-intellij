@@ -1008,7 +1008,8 @@ function pvSplit(cause){var L=String(cause||'').split('\n'),i,j,p=null,a=0,b=0,f
 
 // ---- what the recording holds for a box
 function pvNorm(e){return String(e||'').replace(/\s+/g,'').replace(/\.(toString|toPlainString|name)\(\)$/,'').replace(/\(\)/g,'').replace(/^this\./,'');}
-function pvVal(v){return String(v==null?'':v).trim().replace(/^"([\s\S]*)"$/,'$1').replace(/\s+/g,'');}
+// (IntelliJ writes the object after a value it shows as text: "0.20" {BigDecimal@2681})
+function pvVal(v){return String(v==null?'':v).trim().replace(/^("[\s\S]*")\s*\{[\w$.\[\]]+@\d+\}$/,'$1').replace(/^"([\s\S]*)"$/,'$1').replace(/\s+/g,'');}
 // two names for the same thing: equal, or one is the other's end (ACTIVE and PromotionRegistry.ACTIVE)
 function pvSame(a,b){a=pvNorm(a);b=pvNorm(b);return !!a&&!!b&&(a===b||a.slice(-b.length-1)==='.'+b||b.slice(-a.length-1)==='.'+a);}
 // The read gives this value of this name: the expression is the name, or begins with it (name + " text" + ...: the result
@@ -1034,7 +1035,7 @@ function pvValueTag(c,row,st){if(c.value==null||!c.name)return null;var ph=pvPha
     H=pvReads(st).filter(function(r){return ph(r.n)&&pvGives(r,c.name,c.value);});if(!H.length)return null;
   var I=o.m?H.filter(function(r){return pvFrames(r.p).some(function(f){return f.c===o.c&&f.m===o.m;});}):[],
     out=I.length?I:H,far='';
-  if(!I.length&&o.m){var f=pvFrames(out[0].p),g=f.filter(function(x){return !/^(JUnit|Idea|TestsRepeater|Repeater|IdeaTestRunner)/.test(x.c)&&x.c!==String(pvOwner(c.name).c);})[0]||f[0];if(g)far=', in '+esc(g.c+'.'+g.m+'()');}
+  if(!I.length&&row.name){var f=pvFrames(out[0].p),g=f.filter(function(x){return !/^(JUnit|Idea|TestsRepeater|Repeater|IdeaTestRunner)/.test(x.c)&&x.c!==String(pvOwner(c.name).c);})[0]||f[0];if(g)far=', in '+esc(g.c+'.'+g.m+'()');}
   return pvTag('o','read in the debugger'+far+' '+fvSteps(out.map(function(r){return r.n;})));}
 function pvTestTag(c,row,st){var o=pvOwner(c.name);if(!o.m||c.ok===null)return null;var ph=pvPhase(row,st),v=cvState(st);if(!v)return null;
   var hit=v.checks.filter(function(k){return k.k==='test'&&!k.ctrl&&ph(k.s.n)&&((c.ok?k.pn:k.fn)||[]).some(function(n){return n.replace(/\(\)$/,'').split('.').slice(-2).join('.')===o.c+'.'+o.m;});});
@@ -1115,10 +1116,10 @@ function pvRefs(refs,t,st){if(!refs)return refs;var r={};Object.keys(refs).forEa
 // the Conclusion to the code above. Worked out once for each change of the recording or click on Step by step, not on
 // every redraw; only once there is an answer, so nothing is done while the agent debugs. Turned off (Settings, sent as
 // analysis.picture=false with the answer), or if anything here fails: no picture, no name links, the text as before.
-var PV_MEMO={};
+var PV_MEMO={},PV_AT=/^\s*(?:\d+[.)]\s*|[-*]\s+)?(?:\*\*|__)?\s*starts at\b.*$/im;   // the line of the answer that names where it starts
 // The picture's text: the section "What happened" of its own (the skill since 0.5.15), else inside "Root cause"
 function pvPicture(p){if(p.happened==null)return pvSplit(p.cause);var q=pvSplit(p.happened);if(!q)return null;
-  var c=String(p.cause),i=c.search(/^\s*(?:\d+[.)]\s*)?(\*\*|__)?\s*deciding value/im),c0=(i<0?c:c.slice(0,i)).replace(/^\s*(?:\d+[.)]\s*)?(\*\*|__)?\s*in short\s*:?\s*(\*\*|__)?\s*:?[ \t]*/i,'');
+  var c=String(p.cause).replace(PV_AT,''),i=c.search(/^\s*(?:\d+[.)]\s*)?(\*\*|__)?\s*deciding value/im),c0=(i<0?c:c.slice(0,i)).replace(/^\s*(?:\d+[.)]\s*)?(\*\*|__)?\s*in short\s*:?\s*(\*\*|__)?\s*:?[ \t]*/i,'');
   q.after=[i<0?'':c.slice(i).replace(/^\s*\d+[.)]\s*/,''),q.before,q.after].filter(function(x){return x&&x.trim();}).join('\n\n');q.before=c0.trim();return q;}
 function pvParts(a,p,t,ref,st){var m=PV_MEMO,k=[st.seen.length,st.seen.filter(function(s){return st.done(s);}).length,!!st.fin,!!(M&&M.live),PV_STEP.id,PV_STEP.n].join('|');
   if(m.d===D&&m.t===t&&m.k===k)return m.r;
@@ -1128,7 +1129,7 @@ function pvParts(a,p,t,ref,st){var m=PV_MEMO,k=[st.seen.length,st.seen.filter(fu
   if(a.picture!==false&&String(p.cause).length<=20000)try{var K=pvKnown(st),pic=pvPicture(p),h=pic?pvDraw(pic,st,r.where,K):'';r.K=K;r.pic=pic;r.html=h;}catch(x){}
   PV_MEMO={d:D,t:t,k:k,r:r};return r;}
 function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
-    ref=(function(){var x=new RegExp(FV_REF.source).exec(p.cause)||new RegExp(FV_REF.source).exec(t);return x?[x[2],x[3]]:null;})(),V=pvParts(a,p,t,ref,st),K=V.K,
+    ref=(function(){var at=String(p.cause).match(PV_AT),x=(at&&new RegExp(FV_REF.source).exec(at[0]))||new RegExp(FV_REF.source).exec(p.cause)||new RegExp(FV_REF.source).exec(t);return x?[x[2],x[3]]:null;})(),V=pvParts(a,p,t,ref,st),K=V.K,
     miss='<div class="fvmiss">The '+A+' didn&#39;t give one.</div>',has=function(x){return x!=null&&x.trim()!=='';},
     AG='<span class="tag agent">AGENT</span>',OB='<span class="tag obs">OBSERVED</span>',
     blk=function(title,tag,body){return '<div class="fvp"><h3>'+title+(tag?' '+tag:'')+'</h3>'+body+'</div>';},

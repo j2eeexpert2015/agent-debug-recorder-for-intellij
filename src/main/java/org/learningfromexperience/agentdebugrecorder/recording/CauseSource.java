@@ -41,6 +41,8 @@ public final class CauseSource {
     /** Places read at most from one answer. */
     static final int MAX_REFS = 40;
     private static final Pattern REF = Pattern.compile("(?<![\\w$./\\\\-])((?:[\\w.-]+[/\\\\])*)([A-Za-z_][\\w$]*\\.(?:java|kt)):(\\d{1,6})\\b");
+    /** "**Starts at**: `OrderService.java:82`", as the skill asks (REC-239); the page has the same (PV_AT). */
+    private static final Pattern STARTS_AT = Pattern.compile("(?im)^\\s*(?:\\d+[.)]\\s*|[-*]\\s+)?(?:\\*\\*|__)?\\s*starts at\\b.*$");
     private static final Pattern HEADING = Pattern.compile("(?m)^#{1,3}\\s*(.+?)\\s*$");
 
     private CauseSource() {
@@ -75,10 +77,14 @@ public final class CauseSource {
         return hit;
     }
 
-    /** The first place under "Root cause", else the first anywhere; null if the answer names none. */
+    /** The place on the "Starts at" line under "Root cause", else the first place there, else the first anywhere; null if the answer names none. */
     public static @Nullable Ref firstRef(@Nullable String answer) {
         if (answer == null || answer.isBlank()) return null;
-        Ref inCause = first(section(answer, "root cause"));
+        String cause = section(answer, "root cause");
+        Matcher at = STARTS_AT.matcher(cause == null ? "" : cause);
+        Ref named = at.find() ? first(at.group()) : null;   // REC-239: the line of the answer that names it
+        if (named != null) return named;
+        Ref inCause = first(cause);
         return inCause != null ? inCause : first(answer);
     }
 

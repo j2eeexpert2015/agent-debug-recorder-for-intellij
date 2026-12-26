@@ -198,9 +198,9 @@ it.
 - `## Root cause`: in this order:
 {{#PICTURE}}
   1. **In short**: two to four short sentences, for a developer who has never seen this code: what the class that holds
-     the wrong value is for, what goes wrong and where it starts (`File.java:line`, with its project-relative path if you
-     can), and what the user or the test sees.
-  2. **Deciding value**: the value you read at a pause or from a logpoint that proves the cause, not only what the
+     the wrong value is for, what goes wrong, and what the user or the test sees.
+  2. **Starts at**: the `File.java:line` of the one line where it begins, as the file was before your fix.
+  3. **Deciding value**: the value you read at a pause or from a logpoint that proves the cause, not only what the
 {{/PICTURE}}
 {{^PICTURE}}
   1. One or two sentences that a developer who does not know the framework's internals can follow: what goes wrong,
@@ -224,9 +224,9 @@ it.
   | Germany only | - | `TaxCache.rate()` = `0.19` | correct: `InvoiceService.total` = `119.00` |
   | France after Germany | `TaxCache.load` keeps the rate of Germany | `TaxCache.rate()` = `0.19` | wrong: `InvoiceService.total` = `119.00`, expected `120.00` |
 
-  Start every result with `correct`, `wrong`, `passes` or `fails`. Give a deciding value only if you read it while that
-  case ran, best inside the method that gives the result, by evaluating that name on its own; otherwise say in a few
-  words what follows from the code.
+  Start every result with `correct`, `wrong`, `passes` or `fails`, then the test or method as `Class.method`. Give a
+  deciding value only if you read it while that case ran, best inside the method that gives the result, by evaluating
+  that name on its own; otherwise say in a few words what follows from the code.
   In every other case, one row per step of the failing run, in the order it ran, two to six rows:
 
   | Step | Place | What happens | Value read |

@@ -2925,4 +2925,24 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
+
+    @Test
+    @DisplayName("BR-66 (REC-239): a value IntelliJ shows with its object counts as read; read only in another method than the result's, or with no test named, the box says where; "
+            + "the code shown is the one on the \"Starts at\" line, which is not repeated in the opening")
+    void valueWithItsObjectAndStartsAt() {
+        List<String> problems = new ArrayList<>();
+        String answer = COMPARE_ANSWER.replace("2. **Deciding value**: the rate", "2. **Starts at**: `SaleTest.java:4`\n3. **Deciding value**: at `Registry.java:9` the rate")
+                .replace("ends it (`SaleTest.java:4`)", "ends it, read at `Registry.java:9`").replace("fails: `PriceTest.total` = ", "fails: ");
+        Page page = conclusion(problems, answered("RECORDED", saleSteps(), answer, CHANGED_SOURCE));
+        try {
+            assertEquals(Boolean.TRUE, page.evaluate("() => pvGives({e: 'Registry.bestRate()', v: '\"0.20\" {BigDecimal@2681}'}, 'bestRate()', '0.20')"));
+            assertEquals(Boolean.FALSE, page.evaluate("() => pvGives({e: 'Registry.bestRate()', v: '\"0.20\" {BigDecimal@2681}'}, 'bestRate()', '0.2')"));
+            assertTrue(((List<?>) page.evaluate(SOURCES)).contains("OBSERVED read in the debugger, in PriceCalculator.priceOf()"), String.valueOf(page.evaluate(SOURCES)));
+            assertTrue(((String) page.evaluate("() => document.querySelector('.fv .src .hl').innerText")).contains("void start()"));
+            assertFalse(((String) page.evaluate("() => document.querySelector('.fv .pvshort').innerText")).toLowerCase(java.util.Locale.ROOT).contains("starts at"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }
