@@ -1503,11 +1503,11 @@ class ActivityBrowserTest {
             // textContent: the heading is drawn in capitals (CSS), innerText would read it so
             String block = (String) page.evaluate("() => document.getElementById('fvcode').textContent");
             assertTrue(block.contains("Code changed during this investigation") && block.contains("OBSERVED"), block);
-            assertTrue(block.contains("BatchPricingService.java:5") && block.contains("step 4") && block.contains("Edit tool"),
-                    "the file and line found in the file before the change, the step, the tool: " + block);
-            assertEquals(List.of("fvdel: double rate = RATES.get(order.tier());", "fvadd: double rate = RATES.get(order.tier().strip());"),
-                    page.evaluate("() => [...document.querySelectorAll('#fvcode span.fvdel, #fvcode span.fvadd')]"
-                            + ".map(e => e.className + ': ' + e.innerText.replace(/^[\\u2212+]/, '').trim())"),
+            assertTrue(block.contains("BatchPricingService.java:5") && block.contains("step 4"),
+                    "the file and line found in the file before the change, the step: " + block);
+            assertEquals(List.of("cvdel: double rate = RATES.get(order.tier());", "cvadd: double rate = RATES.get(order.tier().strip());"),
+                    page.evaluate("() => [...document.querySelectorAll('#fvcode span.cvdel, #fvcode span.cvadd')]"
+                            + ".map(e => e.className + ': ' + e.innerText.replace(/^\\d*\\s*[\\u2212+]/, '').trim())"),
                     "the whole line before and after, not only the replaced text");
             assertEquals(Boolean.TRUE, page.evaluate("() => document.querySelectorAll('.fv section.fvq')[1].contains(document.getElementById('fvcode'))"),
                     "under What should I change?");
@@ -2237,7 +2237,7 @@ class ActivityBrowserTest {
                     "REC-192: no cut-off quote of the agent; the Conclusion has its words");
             List<?> marks = (List<?>) page.evaluate("() => [...document.querySelectorAll('#cv .cvk')].map(e => e.className.replace('cvk ', '') + ' ' + e.innerText.slice(1))");
             for (String expected : List.of("ok Problem reproduced before the change: OrderTest", "ok Cause seen in the debugger step 3",
-                    "ok Built after the last change step 7", "warn The program started before the change was not started again",
+                    "ok Built after the last change step 7", "todo The program started before the change was not started again; the tests ran the changed code",
                     "ok Tests after the last change: OrderTest", "todo No request sent after the change"))
                 assertTrue(marks.stream().anyMatch(m -> String.valueOf(m).startsWith(expected)), expected + " in " + marks);
             assertEquals(List.of("cvdel:         double rate = RATES.get(order.tier());", "cvadd:         double rate = RATES.get(order.tier().strip());"),
@@ -2856,7 +2856,7 @@ class ActivityBrowserTest {
         }
         String[] noPicture = {
                 COMPARE_ANSWER.replace("| Full run | ", "| Full run | one cell too many | "),
-                COMPARE_ANSWER.replace("fails: ", ""),
+                COMPARE_ANSWER.replace("fails: ", "").replace("passes: ", ""),   // REC-258: no result says right or wrong
                 "## Root cause\nThe order is wrong.\n1. First this.\n2. Then that.\n\n## Fix\nTurn it round."};
         for (String answer : noPicture) {
             Page p = conclusion(problems, answered("RECORDED", saleSteps(), answer, null));
@@ -3143,5 +3143,334 @@ class ActivityBrowserTest {
             page.close();
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    // ---------------------------------------------------------------- 0.5.16 (REC-252 to REC-267)
+
+    private static ActivityStore.Step at(String kind, String title, String status, int second, List<String> details) {
+        String t = "2026-11-30T17:%02d:%02dZ".formatted(25 + second / 60, second % 60);
+        return new ActivityStore.Step(kind, title, status, details, 100, t, t);
+    }
+
+    private static ActivityStore.Step command(int second, String command, String... stdout) {
+        List<String> d = new ArrayList<>(List.of("Arguments:", "  command: " + command, "Result:", "  stdout:"));
+        for (String l : stdout) d.add("    " + l);
+        d.addAll(List.of(ReportFormat.TECHNICAL_DETAILS, "Tool: Bash", "Source: agent hook, reported by the agent"));
+        return at("OTHER", "Shell: " + command, "OK", second, d);
+    }
+
+    private static ActivityStore.Step codeChange(int second) {
+        return at("OTHER", "Edit OrderRepository.java", "OK", second, List.of("Arguments:",
+                "  file_path: C:\\demo\\src\\main\\java\\OrderRepository.java", "  old_string: findTop40ByCreatedAt", "  new_string: findTop40ByCreatedAtDesc",
+                "  replace_all: false", "Result:", "  originalFile:", "    interface OrderRepository {", "        List<Order> findTop40ByCreatedAt(String id);", "    }",
+                ReportFormat.TECHNICAL_DETAILS, "Tool: Edit"));
+    }
+
+    private static ActivityStore.Step pauseAt(int second, String frames, String session, String... variables) {
+        List<String> d = new ArrayList<>(List.of("Thread: http-1", "Frames: " + frames));
+        if (variables.length > 0) d.add("Variable    Type     Value");
+        d.addAll(List.of(variables));
+        d.addAll(List.of("Session: " + session, ReportFormat.TECHNICAL_DETAILS, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder"));
+        String top = frames.split(" < ")[0];
+        return at("STOP", "Paused at " + top.replaceFirst("^(?:[a-z]\\w*\\.)+", ""), "OK", second, d);
+    }
+
+    private static final String ORDER_ANSWER = "## Root cause\n1. **In short**: The query keeps the 40 oldest orders, so a new one is cut.\n"
+            + "2. **Starts at**: `OrderRepository.java:2`\n3. **Deciding value**: 40 orders, the newest missing.\n\n## What happened\n"
+            + "| Case | Before it | Deciding value | Result |\n|---|---|---|---|\n"
+            + "| passes: `ShopTest.orderOfRavi` | Ravi has 1 order | `findTop40ByCreatedAt(\"C-2\").size()` = `1` | passes |\n"
+            + "| `ShopTest.orderOfAsha` | Asha has 40 orders | `findTop40ByCreatedAt(id).size()` = `40` | fails |\n"
+            + "| After the fix | same data | newest 40 | both pass |\n\n"
+            + "## Fix\nApplied in `OrderRepository.java`.\n\n**Before**: the query sorted oldest first\n**Now**: it sorts newest first\n**Should be**: the 40 newest, as the comment on `ordersOf` says\n\n"
+            + "## How to check\nRun both tests.";
+
+    /** Two reported browser tests, one stopped by a timeout at the breakpoint; another test fails with and without the change. */
+    private static List<ActivityStore.Step> orderSteps() {
+        String mvn = "./mvnw -Dtest='ShopTest#order*' test 2>&1 | grep Tests";
+        return List.of(
+                new ActivityStore.Step("OTHER", "IntelliJ test run: ShopTest.orderOfAsha (0 passed, 1 failed)", "INFO", List.of("0 passed, 1 failed. Took 32.0 s.",
+                        "Failed: Asha's order appears: org.openqa.selenium.TimeoutException: Expected condition failed (tried for 20 second(s))", ReportFormat.TECHNICAL_DETAILS,
+                        "Tests: passed=0 failed=1 skipped=0 stopped=false", "Source: IntelliJ IDEA test results (its Run window's test tree), observed by Agent Debug Recorder"),
+                        32_000, "2026-11-30T17:25:00Z", "2026-11-30T17:25:32Z"),
+                pauseAt(5, "demo.OrderService.ordersOf:3 < (63 JDK and framework frames not shown)", "ShopTest.orderOfAsha"),
+                evaluated(6, "repo.findTop40ByCreatedAt(\"C-2\").size()", "1"),
+                evaluated(7, "repo.findTop40ByCreatedAt(id).size()", "40"),
+                mavenRun(mvn, List.of("Failed: ShopTest.orderOfAsha: expected 41 in the list", "Passed: ShopTest.orderOfRavi (1.0 s)"), 1, 1, "x", "2026-11-30T17:25:40Z"),
+                codeChange(50),
+                command(55, "./mvnw -q -Dtest=ShopTest test 2>&1 | grep -E \"Tests run|ERROR\"", "[ERROR] Could not find the selected project in the reactor: shop"),
+                mavenRun(mvn, List.of("Passed: ShopTest.orderOfAsha (1.0 s)", "Passed: ShopTest.orderOfRavi (1.0 s)"), 2, 0, "x", "2026-11-30T17:26:00Z"),
+                mavenRun("./mvnw test 2>&1 | tail -5", List.of("Failed: ShopTest.westPrice: expected 3149 but was 2999", "Passed: ShopTest.orderOfAsha (1.0 s)",
+                        "Passed: ShopTest.orderOfRavi (1.0 s)"), 2, 1, "x", "2026-11-30T17:26:10Z"),
+                command(80, "git worktree add --detach /tmp/wt HEAD && cd /tmp/wt && ./mvnw -Dtest='ShopTest#westPrice' test 2>&1 | grep -E \"Tests run|FAILURE\"",
+                        "[ERROR] demo.ShopTest.westPrice -- Time elapsed: 1.0 s <<< FAILURE!", "[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0"));
+    }
+
+    private static ActivityStore.Step evaluated(int second, String expression, String value) {
+        return at("INSPECT", "Evaluate " + expression, "OK", second, List.of("Arguments:", "  expression: " + expression, "Result: " + expression + " = " + value,
+                ReportFormat.TECHNICAL_DETAILS, "Tool: xdebug_evaluate_expression", "Source: agent hook, reported by the agent"));
+    }
+
+    /** The answered investigation with another prompt. */
+    private static ActivityStore.Investigation asked(String prompt, List<ActivityStore.Step> steps, String answer) {
+        ActivityStore.Investigation i = answered("RECORDED", steps, answer, null);
+        return new ActivityStore.Investigation(i.id(), i.mode(), i.client(), prompt, i.requestExact(), i.startedAt(), i.steps(), i.droppedSteps(), i.outcome(), i.conclusion(),
+                i.cleanup(), i.reportFile(), i.finishedAt(), i.program(), i.programWhere(), i.lastActivity(), i.analysis(), i.skill(), i.model(), i.effort());
+    }
+
+    @Test
+    @DisplayName("BR-74 (REC-252, REC-253, REC-254): the tests the prompt names decide the headline; a test that fails without the change too is named as such; a build that failed is \"did not run\", "
+            + "not passed; a timeout while the program was held at a breakpoint is no result; the same test counts whoever ran it")
+    void reportedTestsFirst() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, asked("ShopTest.orderOfAsha fails, the same test for Ravi (orderOfRavi) passes. Why?", orderSteps(), ORDER_ANSWER));
+        try {
+            page.click(tab("Changes"));
+            String text = (String) page.evaluate("() => document.getElementById('cv').innerText");
+            assertTrue(text.contains("The reported tests passed after the last change") && text.contains("Not part of this problem: ShopTest.westPrice fails without the change too"), text);
+            assertTrue(text.contains("did not run: Could not find the selected project in the reactor"), text);
+            assertTrue(text.contains("Not counted: ShopTest.orderOfAsha") && text.contains("held at a breakpoint: not a result"), text);
+            assertTrue(text.contains("in a clean copy without the change: 0 passed, 1 failed"), text);
+            assertEquals(List.of("ShopTest.orderOfAsha: failed > passed", "ShopTest.orderOfRavi: passed > passed"), page.evaluate("() => [...document.querySelectorAll('#cv table.cvtab')][0].innerText"
+                    + ".split('\\n').filter(l => /^ShopTest/.test(l)).map(l => l.split('\\t')).map(c => c[0] + ': ' + c[1].split(' ')[0] + ' > ' + c[2].split(' ')[0])"), text);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-75 (REC-258, REC-260, REC-261, REC-262): \"both pass\" is read and keeps the picture; its tests are looked up; a value read while another test ran is not OBSERVED for this one; "
+            + "\"Starts here\" stands on the box that speaks of that line; the case's name does not repeat the result")
+    void pictureOfTwoTests() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Investigation plain = asked("ShopTest.orderOfAsha fails", orderSteps(), ORDER_ANSWER);
+        Page page = conclusion(problems, plain);
+        try {
+            assertEquals(List.of("AGENT", "AGENT read in ShopTest.orderOfAsha(), not in this case", "OBSERVED test passed", "AGENT", "OBSERVED read in the debugger", "OBSERVED test failed",
+                    "AGENT", "AGENT", "OBSERVED tests passed"), page.evaluate(SOURCES));
+            assertEquals("1. ShopTest.orderOfRavi", page.evaluate("() => document.querySelector('#pv .pvn b').textContent"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-76 (REC-263, REC-264, REC-265): the changed characters are marked in the changed line, once per file; Before, Now, Should be side by side; an applied fix is called so and says what its tests did")
+    void changeExplained() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, asked("ShopTest.orderOfAsha fails", orderSteps(), ORDER_ANSWER));
+        try {
+            assertEquals(List.of("Desc"), page.evaluate("() => [...document.querySelectorAll('#fvcode mark')].map(e => e.textContent)"));
+            assertEquals(List.of("Before: the query sorted oldest first", "Now: it sorts newest first", "Should be: the 40 newest, as the comment on ordersOf says"),
+                    page.evaluate("() => [...document.querySelectorAll('.fvbn > div')].map(e => e.querySelector('b').textContent + ': ' + e.querySelector('span').textContent)"));
+            String fix = (String) page.evaluate("() => document.querySelectorAll('.fv section.fvq')[1].textContent");
+            assertTrue(fix.contains("Fix applied") && !fix.contains("Suggested fix") && !fix.contains("BNSET") && !fix.contains("**"), fix);
+            assertTrue(fix.contains("ShopTest.orderOfAsha failed before the change step 8") && fix.contains("passed after it"), fix);
+        } finally {
+            page.close();
+        }
+        Page only = conclusion(problems, answered("RECORDED", List.of(), ORDER_ANSWER, null));
+        try {
+            assertTrue(((String) only.evaluate("() => document.querySelectorAll('.fv section.fvq')[1].textContent")).contains("Suggested fix"), "nothing was changed: a suggestion");
+        } finally {
+            only.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-77 (REC-266): the Overview begins with the problem in your words, the cause, the change and what was recorded before and after; the run's cost comes last; hostile text stays text")
+    void overviewStory() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, asked("ShopTest.orderOfAsha fails. " + HOSTILE, orderSteps(), ORDER_ANSWER));
+        try {
+            page.click(tab("Overview"));
+            assertEquals(List.of("Problem", "Cause", "Change", "Before and after"), page.evaluate("() => [...document.querySelectorAll('#ov .ovsl')].map(e => e.textContent)"));
+            String story = (String) page.evaluate("() => document.querySelector('#ov .ovstory').innerText");
+            assertTrue(story.contains("ShopTest.orderOfAsha fails.") && story.contains("The query keeps the 40 oldest orders") && story.contains("it sorts newest first")
+                    && story.contains("failed") && story.contains("passed"), story);
+            assertEquals(Boolean.TRUE, page.evaluate("() => { const b = document.querySelector('#ov .cvbody'); return b.firstElementChild.className === 'ovstory' && b.lastElementChild.className === 'ovtop'; }"));
+            assertNothingInjected(page, problems);
+        } finally {
+            page.close();
+        }
+    }
+
+    @Test
+    @DisplayName("BR-78 (REC-255, REC-256, REC-257, REC-267): what the program printed before and after the change is compared line by line; java -cp counts as started again; "
+            + "a pause inside the JDK names the project's line that called it")
+    void programOutputBeforeAndAfter() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> steps = List.of(
+                at("LAUNCH", "Debug session started: ImportApp", "OK", 1, List.of("Observed.", ReportFormat.TECHNICAL_DETAILS, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder")),
+                pauseAt(2, "java.time.format.DateTimeFormatter.parse:2014 < demo.LineParser.parse:21 < demo.ImportApp.main:9", "ImportApp",
+                        "text        String   \"2026-02-29\"", "ex          Error    java.time.DateTimeException: not a leap year"),
+                command(4, "cat C:/tmp/ij_run__ImportApp_12.log | tail -20", "Import finished", "Read:     200", "Imported: 199", "Rejected: 0"),
+                codeChange(10),
+                command(20, "cd demo && java -cp target/classes demo.app.ImportApp 2>&1 | tail -12", "Import finished", "Read:     200", "Imported: 199", "Rejected: 1"));
+        String answer = "## Root cause\nThe line is dropped (`LineParser.java:21`).\n\n## What happened\n| Case | Before it | Deciding value | Result |\n|---|---|---|---|\n"
+                + "| The bad line | `LocalDate.parse` throws `DateTimeException` | `text` = `2026-02-29` | wrong: imported 199, rejected 0 |\n"
+                + "| After the fix | - | not read | correct: imported 199, rejected 1 |\n\n## Fix\nDone.";
+        Page page = conclusion(problems, asked("One line is lost", steps, answer));
+        try {
+            assertEquals(List.of("OBSERVED the program was paused on it", "OBSERVED shown at the pause", "OBSERVED printed by the program", "-", "AGENT", "OBSERVED printed by the program"),
+                    page.evaluate(SOURCES));
+            page.click(tab("Changes"));
+            String text = (String) page.evaluate("() => document.getElementById('cv').innerText");
+            assertTrue(text.contains("Output of ImportApp") && text.contains("Rejected: 0") && text.contains("Rejected: 1") && !text.contains("Output of ImportApp\tRead"), text);
+            assertTrue(text.contains("Program started again after the change") && text.contains("checked with the program started again, no test was run"), text);
+            page.click(tab("Overview"));
+            assertTrue(((String) page.evaluate("() => document.getElementById('ov').innerText")).contains("DateTimeFormatter.parse:2014, called from LineParser.parse:21"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-79 (REC-259): a method named without its arguments is the call that was read; values written with a unit show actual and expected; a chain of calls is one expression; "
+            + "\"not all pass\" and \"2 of 4 pass\" are never read as passed")
+    void namesUnitsAndWords() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, answered("RECORDED", List.of(), null, null));
+        try {
+            assertEquals(List.of(true, true, false, true, false), page.evaluate("() => [['tierPercent', 'this.tierPercent(c.tier())'], ['tierPercent()', 'tierPercent(\\'GOLD\\')'],"
+                    + " ['rate(1)', 'rate(2)'], ['Registry.rate', 'rate(x)'], ['size', 'rate(x)']].map(p => pvSame(p[0], p[1]))"));
+            assertEquals(List.of("true", "true", "true", "false", "null", "null", "null"), page.evaluate("() => ['both pass', 'all 4 tests pass', 'now passes', 'both fail', 'not all pass', '2 of 4 pass', '0 pass']"
+                    + ".map(t => String(pvCell(t).ok))"));
+            assertEquals("2%|17%", page.evaluate("() => { const c = pvCell('wrong: discount 2%, INR 249.60, expected 17%'); pvExpect(c); return c.value + '|' + c.exp; }"));
+            assertEquals("2026-08-28T19:02:54Z", page.evaluate("() => pvVal('\"2026-08-28T19:02:54.092343Z\" {Instant@21052}')"));
+            assertEquals("  return findAt<mark>Desc</mark>(id);", page.evaluate("() => cvInline('  return findAt(id);', '  return findAtDesc(id);').add"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    /** REC-269 to REC-277: the shapes of the five runs of 27 Dec 2026 (02:02 to 02:37) that the page read wrongly. */
+    @Test
+    @DisplayName("BR-80 (REC-269, REC-270, REC-271, REC-273, REC-275): a call inside a call, three dots for arguments or in a value, any expression with its value; what follows the expected value is expected too; "
+            + "lists inside lists; a wait for a port is no check; the problem without the orders to the agent")
+    void shapesOfAnswers() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, answered("RECORDED", List.of(), null, null));
+        try {
+            assertEquals(List.of("tierPercent(c.tier())=0", "(int) t.charAt(4)=160", "ab(b(c()))=1", "=null"), page.evaluate("() => ['`tierPercent(c.tier())` = `0`', '`(int) t.charAt(4)` = `160`',"
+                    + " '`ab(b(c()))` = `1`', 'the first of `x`'].map(t => pvCell(t)).map(c => c.name + '=' + c.value)"));
+            assertEquals(List.of(true, true, false, false), page.evaluate("() => [['find(...).get(39).getId()', 'repo.find(customerId).get(39).getId()'], ['repo.find(...)', 'repo.find(a.b(), 1)'],"
+                    + " ['find(...).get(39)', 'repo.find(id).get(3)'], ['find(...)', 'repo.refind(id)']].map(p => pvSame(p[0], p[1]))"));
+            assertEquals(List.of(true, true, false, false), page.evaluate("() => [['1079 {Long@18219}', '1079'], ['\"Text: Invalid date \\'February 29\\' as \\'2026\\' is not a leap year\" {E@13}', \"Invalid date 'February 29'...not a leap year\"],"
+                    + " ['abc', 'a...c'], ['Invalid date February 30', 'Invalid date...leap year']].map(p => pvEq(p[0], p[1]))"));
+            assertEquals("2%|17%|INR 249.60, expected INR 2,121.60", page.evaluate("() => { const c = pvCell('wrong: 2%, INR 249.60, expected 17%, INR 2,121.60'); pvExpect(c); return c.value + '|' + c.exp + '|' + c.text; }"));
+            assertEquals("<ol><li>one<ul><li>a</li><li>b</li></ul></li><li>two</li></ol><p>text</p><ol start=\"3\"><li>three</li></ol>",
+                    page.evaluate("() => md('1. one\\n   - a\\n   - b\\n2. two\\n\\ntext\\n\\n3. three')"));
+            assertEquals("<ul><li>a</li></ul><ol><li>b</li></ol>", page.evaluate("() => md('- a\\n1. b')"));
+            assertEquals(List.of(true, true, false, false), page.evaluate("() => { const st = (t, out) => ({title: t, reader: ['Result:', '  stdout:', '    ' + out], args: {}}), g = 'curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/api/orders';"
+                    + " return [cvProbe(st('Shell: wait until localhost:8080 answers (up to 15 checks)', 'READY'), 'while true; do ' + g + '; sleep 3; done'), cvProbe(st('Shell: x', '0008080 closed'), g + ' || echo \"8080 closed\"'),"
+                    + " cvProbe(st('Shell: x', '500'), g), cvProbe(st('Shell: x', '000'), g + ' -X POST')]; }"));
+            assertEquals(List.of("The import loses one line. A bad line should be rejected and reported, not lost.", "Debug it."),
+                    page.evaluate("() => ['The import loses one line. Can you debug it and find out why? A bad line should be rejected and reported, not lost. Use an exception breakpoint. Then fix it.', 'Debug it.'].map(ovProblem)"));
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-81 (REC-270, REC-271, REC-272, REC-277): steps with places of several lines: paused there, printed values, Starts here on the line inside; a program run in the same command as the tests counts as started, its output is compared; "
+            + "the regression test the agent wrote is the one spoken of")
+    void stepsRangesAndOneCommand() {
+        List<String> problems = new ArrayList<>();
+        ActivityStore.Step test = at("OTHER", "Write ImportTest.java", "OK", 9, List.of("Arguments:", "  file_path: C:\\demo\\src\\test\\java\\ImportTest.java", "  content:", "    class ImportTest {",
+                "        @Test", "        void badLineIsRejected() {", "        }", "    }", "Result:", "  type: create", ReportFormat.TECHNICAL_DETAILS, "Tool: Write"));
+        List<ActivityStore.Step> steps = List.of(
+                at("LAUNCH", "Debug session started: ImportApp", "OK", 1, List.of("Observed.", ReportFormat.TECHNICAL_DETAILS, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder")),
+                pauseAt(2, "demo.LineParser.parse:26 < demo.ImportApp.main:9", "ImportApp", "line        String   \"TXN-0116,2026-02-29\""),
+                command(4, "cat C:/tmp/ij_run__ImportApp_12.log | tail -20", "Import finished", "Read:     200", "Imported: 199", "Rejected: 0"),
+                test, codeChange(10),
+                mavenRun("./mvnw test 2>&1 | grep Tests; ./mvnw -q compile exec:java -Dexec.mainClass=demo.app.ImportApp | tail -8", List.of("Passed: ImportTest.badLineIsRejected (0.1 s)"), 1, 0,
+                        "[INFO] Tests run: 1\n    Import finished\n    Read:     200\n    Imported: 199\n    Rejected: 1", "2026-11-30T17:25:20Z"));
+        String answer = "## Root cause\nThe line is dropped (`LineParser.java:26`).\n\n## What happened\n| Step | Place | What happens | Value read |\n|---|---|---|---|\n"
+                + "| 1 | `LineParser.java:25-28` | hides the exception | `line` = `TXN-0116,...-02-29` |\n"
+                + "| 2 | `ImportApp.java:40-42` | skips the line | `read` = `200`, `imported` = `199`, `rejected` = `0` |\n\n## Fix\nDone.\n\n## Test\nI added `badLineIsRejected`.";
+        Page page = conclusion(problems, asked("One line is lost", steps, answer));
+        try {
+            assertEquals(List.of("OBSERVED shown at the pause", "OBSERVED printed by the program"), page.evaluate(SOURCES));
+            assertEquals(List.of("LineParser :25\u201328", "ImportApp :40\u201342"), page.evaluate("() => [...document.querySelectorAll('#pv .pvc')].map(e => e.innerText.replace(/^\\d+/, '').replace(/\\s+/g, ' ').trim())"));
+            assertTrue(((String) page.evaluate("() => document.querySelectorAll('.fv section.fvq')[2].innerText")).contains("ImportTest.badLineIsRejected passed after the change"), "seen passing only");
+            assertTrue(((String) page.evaluate("() => document.querySelectorAll('.fv section.fvq')[2].innerText")).contains("no run without the change in this recording"));
+            page.click(tab("Changes"));
+            String text = (String) page.evaluate("() => document.getElementById('cv').innerText");
+            assertTrue(text.contains("Program started again after the change") && text.contains("Rejected: 0") && text.contains("Rejected: 1"), text);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-82 (REC-274): a test that fails with the change and without it (git stash) is not blamed on the change; an exit code without any test result is no failed test")
+    void failsWithoutTheChangeToo() {
+        List<String> problems = new ArrayList<>();
+        String west = "Failed: ShopTest.westPrice: expected 3149 but was 2999";
+        List<ActivityStore.Step> steps = List.of(
+                command(1, "./mvnw -q test > before.log 2>&1; echo \"exit=$?\"; grep \"Tests run\" before.log", "exit=1"),
+                mavenRun("./mvnw -Dtest=ShopTest#orderOfAsha test", List.of("Failed: ShopTest.orderOfAsha: expected 41"), 0, 1, "x", "2026-11-30T17:25:05Z"), codeChange(10),
+                mavenRun("./mvnw test", List.of(west, "Passed: ShopTest.orderOfAsha (1.0 s)"), 1, 1, "x", "2026-11-30T17:25:20Z"),
+                mavenRun("git stash push -- a.java && ./mvnw -Dtest=ShopTest#westPrice test; git stash pop", List.of(west), 0, 1, "x", "2026-11-30T17:25:30Z"));
+        Page page = conclusion(problems, asked("ShopTest.orderOfAsha fails", steps, ORDER_ANSWER));
+        try {
+            page.click(tab("Changes"));
+            String text = (String) page.evaluate("() => document.getElementById('cv').innerText");
+            assertTrue(text.contains("Not part of this problem: ShopTest.westPrice fails without the change too"), text);
+            assertTrue(text.contains("it fails with the change too, so the change did not cause it") && !text.contains("as a regression test should"), text);
+            assertTrue(!text.contains("failed (exit code 1)"), text);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    /** REC-280 to REC-283: the runs of 27 Dec 2026 (03:04 to 03:45). */
+    @Test
+    @DisplayName("BR-83 (REC-280, REC-281, REC-282, REC-283): a run without a single test is no failed test; a test listed by its display name in a run of its class is the same test; a verdict said twice, words after the equals sign; "
+            + "Reproduce names the session that was started")
+    void oneTestTwoNamesAndNoTest() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> steps = List.of(
+                mavenRun("./mvnw test", List.of(), 0, 0, "x", "2026-11-30T17:25:01Z"),
+                at("LAUNCH", "Debug session started: ShopTest.orderOfAsha", "OK", 3, List.of("Observed.", ReportFormat.TECHNICAL_DETAILS, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder")),
+                ijRun(5, "ShopTest.orderOfAsha", 0, 1, "Failed: Asha's order appears: java.lang.AssertionError: expected 41 (list): x"),
+                codeChange(10),
+                ijRun(20, "ShopTest", 1, 1, "Failed: West shows West prices: java.lang.AssertionError: 3149", "Passed: Asha's order appears (1.2 s)"),
+                at("LAUNCH", "Debug session started: ShopTest.westPrice", "OK", 25, List.of("Observed.", ReportFormat.TECHNICAL_DETAILS, "Source: IntelliJ IDEA debugger, observed by Agent Debug Recorder")),
+                ijRun(26, "ShopTest.westPrice", 0, 1, "Failed: West shows West prices: java.lang.AssertionError: 3149"));
+        String answer = ORDER_ANSWER.replaceFirst("(?s)## What happened.*?(?=## Fix)", "## What happened\n| Case | Before it | Deciding value | Result |\n|---|---|---|---|\n"
+                + "| Ravi passes | - | - | correct: he sees it |\n| Asha fails | 41 orders | `repo.find(id)` = ids `1040` to `1079` | wrong: fails `ShopTest.orderOfAsha` |\n\n");
+        Page page = conclusion(problems, asked("ShopTest.orderOfAsha fails", steps, answer));
+        try {
+            assertEquals(List.of("1. Ravi", "2. Asha"), page.evaluate("() => [...document.querySelectorAll('#pv .pvn b')].map(e => e.textContent)"));
+            assertEquals("OBSERVED test failed", page.evaluate("() => (" + SOURCES + ")().at(-1)"));
+            assertEquals("ids 1040 to 1079", page.evaluate("() => [...document.querySelectorAll('#pv .pvb')].at(-2).querySelector('.pvt').textContent"));
+            assertEquals("CUST-1 GOLD 7 years 2% > CUST-1 GOLD 7 years 17%", page.evaluate("() => cvOutDiff(['A 1 \\u00a0', 'CUST-1 GOLD\\u00a0  7 years 2%'], ['A 1 \\ufffd', 'CUST-1 GOLD\\ufffd  7 years 17%'])"
+                    + ".map(d => d.join(' > ').replace(/\\ufffd/g, '')).join('; ')"));
+            String check = (String) page.evaluate("() => document.querySelectorAll('.fv section.fvq')[2].textContent");
+            assertTrue(check.contains("start BatchDiscountApp in debug mode") && !check.contains("start ShopTest.westPrice"), check);   // the fixture starts BatchDiscountApp first
+            page.click(tab("Changes"));
+            String text = (String) page.evaluate("() => document.getElementById('cv').innerText");
+            assertTrue(text.contains("Also failed: ShopTest.westPrice; the recording does not show whether it failed") && !text.contains("0 passed, 0 failed"), text);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    private static ActivityStore.Step ijRun(int second, String name, int passed, int failed, String... lines) {
+        List<String> d = new ArrayList<>(List.of(passed + " passed, " + failed + " failed. Took 1.0 s."));
+        d.addAll(List.of(lines));
+        d.addAll(List.of(ReportFormat.TECHNICAL_DETAILS, "Tests: passed=" + passed + " failed=" + failed + " skipped=0 stopped=false",
+                "Source: IntelliJ IDEA test results (its Run window's test tree), observed by Agent Debug Recorder"));
+        return at("OTHER", "IntelliJ test run: " + name + " (" + passed + " passed, " + failed + " failed)", failed == 0 ? "OK" : "INFO", second, d);
     }
 }

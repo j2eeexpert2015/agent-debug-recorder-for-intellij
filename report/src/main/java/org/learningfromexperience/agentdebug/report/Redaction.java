@@ -58,7 +58,7 @@ public final class Redaction {
         if (text == null || home == null || home.isBlank()) return text;
         String h = home.strip().replaceAll("[\\\\/]+$", "");
         if (h.length() < 3) return text;
-        String out = text;
+        String out = hideCutHome(text, h);
         if (h.matches("(?i)[a-z]:[\\\\/].*")) {
             String win = h.replace('/', '\\');
             String rest = win.substring(3).replace('\\', '/');
@@ -68,6 +68,25 @@ public final class Redaction {
             out = replace(out, "/" + Character.toLowerCase(win.charAt(0)) + "/" + rest, "~");
         } else out = replace(out, h, "~");
         return out;
+    }
+
+    /**
+     * REC-278 (run of 27 Dec 2026 02:21): a title or a value is shortened when it is recorded, so the home folder can
+     * end in the middle of the user name ({@code C:/Users/nam…}). The start of the name before a cut is hidden too.
+     */
+    private static String hideCutHome(String text, String h) {
+        int slash = Math.max(h.lastIndexOf('/'), h.lastIndexOf('\\'));
+        if (slash < 1 || slash == h.length() - 1) return text;
+        String parent = h.substring(0, slash), name = h.substring(slash + 1);
+        boolean windows = h.matches("(?i)[a-z]:[\\\\/].*");
+        StringBuilder start = new StringBuilder();   // n(?:a(?:m(?:e)?)?)? : any start of the name, the longest first
+        for (int i = 0; i < name.length(); i++) start.append(i == 0 ? "" : "(?:").append(Pattern.quote(name.substring(i, i + 1)));
+        start.append(")?".repeat(name.length() - 1));
+        String sep = "(?:\\\\{1,2}|/)", dir = Pattern.compile("[\\\\/]+").splitAsStream(windows ? parent.substring(2) : parent)
+                .filter(x -> !x.isEmpty()).map(Pattern::quote).reduce("", (a, b) -> a + sep + b);
+        String root = windows ? "(?:" + parent.charAt(0) + ":|/" + parent.charAt(0) + ")" : "";
+        Matcher m = Pattern.compile(root + dir + sep + start + "(?=\u2026|\\\\u2026|\\.\\.\\.)", Pattern.CASE_INSENSITIVE).matcher(text);
+        return m.replaceAll(Matcher.quoteReplacement(windows ? "%USERPROFILE%" : "~"));
     }
 
     private static String replace(String text, String what, String with) {

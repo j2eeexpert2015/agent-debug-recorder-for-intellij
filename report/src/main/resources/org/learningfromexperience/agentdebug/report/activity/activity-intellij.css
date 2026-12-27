@@ -168,6 +168,7 @@ a.pvl{color:inherit;text-decoration:underline;text-decoration-color:var(--accent
 .pvb.dash{border-style:dashed}
 .pvc{font:700 14px/1.35 var(--sans);overflow-wrap:anywhere}.pvm{font:600 12.5px/1.4 var(--mono);color:color-mix(in srgb,var(--accent) 60%,var(--text));overflow-wrap:anywhere}
 .pvv{align-self:flex-start;margin-top:4px;padding:2px 9px;border-radius:6px;font:700 15px/1.45 var(--mono);background:var(--accent);color:var(--onc);overflow-wrap:anywhere}
+.pvv.long{font-size:13px;font-weight:600}
 .pvx{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:5px}.pvx>span{display:flex;flex-direction:column;min-width:0}.pvx small{font:600 11px/1.5 var(--sans);color:color-mix(in srgb,var(--muted) 45%,var(--text))}.pvx .pvv{margin-top:1px;background:var(--bad)}.pvx .pvv.want{background:var(--ok)}
 .bad>.pvv{background:var(--bad)}.good>.pvv{background:var(--ok)}
 .pvt{margin-top:3px;overflow-wrap:anywhere}.pvt code{font-family:var(--mono);font-size:.92em}
@@ -190,3 +191,20 @@ a.pvl{color:inherit;text-decoration:underline;text-decoration-color:var(--accent
   .pvn{margin-top:10px}.pva svg{width:34px;margin:0 auto;transform:rotate(90deg)}.pvp{gap:24px}
   .pvp .pvb:not(:last-child)::after{right:auto;left:24px;top:auto;bottom:-20px;border:5px solid transparent;border-top:9px solid var(--line2);border-bottom:0}
   .pvp .pvb:not(:last-child)::before{right:auto;left:28px;top:auto;bottom:-16px;width:2px;height:14px}}
+/* REC-263 to REC-266 (0.5.16): the changed characters in a changed line; Before, Now, Should be; the Overview's story */
+.cvdiff mark{padding:0 2px;border-radius:3px;font-weight:700;color:var(--onc);background:var(--ok)}.cvdiff .cvdel mark{background:var(--bad)}
+.cvwhy{font-family:var(--mono);font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.fvlbl.ok{color:var(--text);background:color-mix(in srgb,var(--ok) 16%,transparent);border-color:var(--ok);overflow-wrap:anywhere}
+.fvbn{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
+.fvbn>div{min-width:0;padding:8px 12px;border:1px solid var(--line2);border-top:4px solid var(--accent);border-radius:8px;background:var(--panel2);line-height:1.5;overflow-wrap:anywhere}
+.fvbn>.b{border-top-color:var(--bad)}.fvbn>.n{border-top-color:var(--ok)}
+.fvbn b{display:block;margin-bottom:2px;font:700 12px/1.6 var(--sans);color:var(--muted)}.fvbn code{font-family:var(--mono);font-size:.92em}
+.ovstory{margin:4px 0 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.ovs{display:grid;grid-template-columns:130px minmax(0,1fr);gap:4px 14px;padding:11px 14px;border-top:1px solid var(--line)}.ovs:first-child{border-top:0}
+.ovsl{font:700 13px/1.6 var(--sans);color:var(--accent)}.ovsb{min-width:0;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.ovsb code{font-family:var(--mono);font-size:.92em}.ovsw{color:var(--muted)}.ovstory a{color:var(--accent)}.ovsd .cvdiff{margin:6px 0 2px}
+.ovst{border-collapse:collapse;margin-bottom:4px}.ovst td{padding:3px 12px 3px 0;vertical-align:top;font-size:13px}.ovst .ar{color:var(--muted)}
+.ovst .a,.ovst .b{min-width:84px}.ovst .b{color:var(--bad);font-weight:700}.ovst .a{color:var(--ok);font-weight:700}
+.tag.you{color:var(--accent);border-color:var(--accent)}
+.pvlane.info{border-left-color:var(--line2);background:color-mix(in srgb,var(--accent) 6%,transparent)}
+@media(max-width:700px){.ovs{grid-template-columns:minmax(0,1fr)}}

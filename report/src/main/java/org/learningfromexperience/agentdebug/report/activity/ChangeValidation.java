@@ -36,7 +36,21 @@ final class ChangeValidation {
     private static final Pattern REVERT = Pattern.compile("\\bgit\\s+(checkout\\s+(?:[^\\s;&|]+\\s+)?--\\s+[^\\s;&|]|restore\\s+(?:--?[\\w=-]+\\s+)*[^\\s;&|-])");
     private static final Pattern PUT_BACK = Pattern.compile("(^|[;&|(]\\s*|\\n\\s*)(cp|copy|Copy-Item|mv|move)\\s");
     private static final Pattern ONE_TEST = Pattern.compile("(-Dtest=|--tests[ =]|-Dit\\.test=)");
-    private static final Pattern SHELL_RUN = Pattern.compile("(spring-boot:run|\\bbootRun\\b|\\bjava\\s+(-\\S+\\s+)*-jar\\s)");
+    private static final Pattern SHELL_RUN = Pattern.compile("(spring-boot:run|\\bbootRun\\b|\\bjava\\s+(-\\S+\\s+)*-jar\\s"
+            // REC-255: also a class started from the shell: java -cp target/classes org.example.Main
+            + "|\\bjava\\s+(?:(?:-cp|-classpath|--class-path)\\s+(?:\"[^\"]*\"|'[^']*'|\\S+)\\s+|-[\\w:.=/\\\\-]+\\s+)*(?:[a-z_]\\w*\\.)+[A-Z][\\w$]*)");
+    /** REC-272: the class a command starts: java -cp … org.example.Main, or exec:java -Dexec.mainClass=org.example.Main. */
+    private static final Pattern MAIN = Pattern.compile("\\bjava\\s+(?:(?:-cp|-classpath|--class-path)\\s+(?:\"[^\"]*\"|'[^']*'|\\S+)\\s+|-[\\w:.=/\\\\-]+\\s+)*(?:[a-z_]\\w*\\.)+([A-Z][\\w$]*)"
+            + "|\\bexec:java\\b[^|;&]*-Dexec\\.mainClass=[\"']?(?:[a-z_]\\w*\\.)*([A-Z][\\w$]*)");
+    /** REC-274: what an output says when tests really ran and failed; an exit code alone does not. */
+    private static final Pattern TESTS_FAILED = Pattern.compile("(?i)\\b(FAIL|FAILED|FAILURE|failures?|expected|AssertionError)\\b");
+    private static final Pattern EXIT = Pattern.compile("exit=(\\d+)");
+    /** REC-273: nothing answered at the port (curl writes 000). */
+    private static final Pattern NO_ANSWER = Pattern.compile("^\\s*(\\D{0,20}\\b)?0*000(?=\\D|\\d{4}\\b|$)");
+    /** REC-252: a line that says the build itself failed, so no test ran. */
+    private static final Pattern NOT_RUN = Pattern.compile("(?m)^.*(COMPILATION ERROR|BUILD FAILED|Could not find|cannot find symbol|does not exist|\\[ERROR]).*$");
+    /** REC-253: tests run in another working tree see the code without the change. */
+    private static final Pattern WORKTREE = Pattern.compile("\\bgit\\s+worktree\\s+add\\b");
     private static final Pattern HTTP_STATUS = Pattern.compile("\\bHTTP(?:/[\\d.]+)?\\s+(\\d{3})\\b");   // REC-231: also "HTTP 409"
 
     /**
@@ -144,7 +158,24 @@ final class ChangeValidation {
                 Matcher tp = Pattern.compile("passed=(\\d+)").matcher(first(ActivityKinds.line(d.technical(), "Tests: "), ""));
                 Matcher tf = Pattern.compile("failed=(\\d+)").matcher(first(ActivityKinds.line(d.technical(), "Tests: "), ""));
                 boolean counted = tp.find() & tf.find();
+                Matcher ex = EXIT.matcher(first(ActivityKinds.block(d.reader(), "stdout"), ""));
+                if (!counted && ex.find() && !"0".equals(ex.group(1)) && !TESTS_FAILED.matcher(first(ActivityKinds.block(d.reader(), "stdout"), "")).find())
+                    return new Check(n, "notest", cut(cmd, 80), null, "no test result recorded (exit code " + ex.group(1) + ")");
+                if (counted && "0".equals(tf.group(1)) && "0".equals(tp.group(1)))   // REC-280: every test excluded or skipped
+                    return new Check(n, "notest", cut(cmd, 80), null, "no test ran");
                 boolean ok = counted ? Integer.parseInt(tf.group(1)) == 0 && Integer.parseInt(tp.group(1)) > 0 : "OK".equals(s.status());
+                String stdout = first(ActivityKinds.block(d.reader(), "stdout"), "");
+                if (!counted && !stdout.contains("Tests run:") && !stdout.contains("exit=")) {
+                    // REC-252: nothing says how the tests ended; behind a pipe the command's status is not Maven's
+                    Matcher er = NOT_RUN.matcher(stdout);
+                    Matcher at = SHELL_TEST.matcher(cmd);
+                    String rest = at.find() ? cmd.substring(at.end()).replaceAll("\"[^\"]*\"|'[^']*'", "x").replaceAll("\\d?>&\\d|&>", "")
+                            .replaceAll("\\|\\|.*$", "") : "";
+                    boolean failed = er.find();
+                    if (failed || "OK".equals(s.status()) && (rest.contains("|") || rest.contains(";")))
+                        return new Check(n, "notest", cut(cmd, 80), null, failed ? "did not run: "
+                                + cut(er.group().replaceFirst("^(\\s*\\[ERROR]\\s*)+", ""), 110) : "no test result recorded");
+                }
                 String out = counted ? tp.group(1) + " passed, " + tf.group(1) + " failed" : ok ? "passed" : "failed";
                 List<String> pn = new ArrayList<>(), fn = new ArrayList<>();
                 for (String l : d.reader()) {
@@ -152,6 +183,10 @@ final class ChangeValidation {
                     if (pm.find()) pn.add(pm.group(1));
                     else if (fm.find()) fn.add(fm.group(1));
                 }
+                Matcher tree = WORKTREE.matcher(cmd), run = SHELL_TEST.matcher(cmd);
+                if (tree.find() && run.find() && run.start() > tree.start())
+                    return new Check(n, "test", cut(cmd, 80), ok, "in a clean copy without the change: " + out
+                            + (fn.isEmpty() ? "" : " \u00b7 failed: " + String.join(", ", fn)), pn, fn, false, true, false);
                 boolean ctrl = withoutFix(cmd, String.join("\n", d.reader()));
                 if (ctrl) out = "without the fix: " + out + (ok ? " \u00b7 it passes without the fix, so it may not catch the problem"
                         : " \u00b7 as a regression test should");
@@ -162,6 +197,7 @@ final class ChangeValidation {
                 return new Check(n, "launch", cut(cmd, 70), "OK".equals(s.status()), !"OK".equals(s.status()) ? "failed"
                         : ActivityKinds.block(d.reader(), "backgroundTaskId") != null ? "started in the background" : "started");
             if (STOPS.matcher(cmd).find()) return null;   // REC-231: stopping a process is clean-up, not a check
+            if (REQUEST.matcher(cmd).find() && probe(t, cmd, first(ActivityKinds.block(d.reader(), "stdout"), ""))) return null;
             if (REQUEST.matcher(cmd).find()) {
                 String[] pick = pickRequest(cmd);
                 Matcher u = URL.matcher(pick != null ? pick[1] : cmd), mm = METHOD.matcher(cmd);
@@ -227,6 +263,20 @@ final class ChangeValidation {
         return new String[]{best[0], best[1], Integer.toString(found.size() - 1)};
     }
 
+    /** REC-273: waiting until a port answers, or looking whether it is closed again, is not a check of the problem. */
+    static boolean probe(String title, String cmd, String stdout) {
+        String[] pick = pickRequest(cmd);
+        if (pick == null || !"GET".equals(pick[0])) return false;
+        return title.matches("(?s)\\w+: wait until .+ answers.*") || cmd.contains("http_code") && NO_ANSWER.matcher(stdout).find()
+                && !HTTP_STATUS.matcher(stdout).find();
+    }
+
+    /** REC-272: the class the command starts, or null. */
+    static String mainOf(String cmd) {
+        Matcher m = MAIN.matcher(cmd);
+        return m.find() ? m.group(1) != null ? m.group(1) : m.group(2) : null;
+    }
+
     /** REC-223, REC-229: a test run with the fix taken out and put back in the same command. */
     static boolean withoutFix(String cmd, String output) {
         if (STASH.matcher(cmd).find() && (POP.matcher(cmd).find() || output.contains("Dropped refs/stash"))) return true;
@@ -277,6 +327,10 @@ final class ChangeValidation {
                 checks.add(new Check(n, "launch", cut(command(s).lines().findFirst().orElse(""), 70), "OK".equals(s.status()),
                         "OK".equals(s.status()) ? "started" : "failed"));
             checks.add(c);
+            // REC-272: one command that runs the tests and then the program is both
+            String main = ActivityKinds.COMMAND.equals(ActivityKinds.kind(s)) && !c.ctrl()
+                    && ("test".equals(c.kind()) || "notest".equals(c.kind())) ? mainOf(command(s)) : null;
+            if (main != null) checks.add(new Check(n, "launch", main, true, "started in the same command"));
         }
         if (all.isEmpty()) return null;
         // the change under validation is the change to the code; a test written first is how the agent checks it
@@ -290,7 +344,7 @@ final class ChangeValidation {
         List<Check> after = checks.stream().filter(c -> c.n() > last).toList();
         List<Check> sinceFirst = checks.stream().filter(c -> c.n() > first).toList();
         return new State(files, first, last, before, after, sinceFirst, result(before, after, sinceFirst,
-                attempts(ce.stream().filter(e -> !undoRedo.contains(e)).toList(), sinceFirst.stream().filter(c -> !c.ctrl()).toList())));
+                attempts(ce.stream().filter(e -> !undoRedo.contains(e)).toList(), sinceFirst.stream().filter(c -> !c.ctrl() && !"notest".equals(c.kind())).toList()), inv.request()));
     }
 
     /** REC-223: how many times the code was changed and then checked: a new attempt starts with a change after a check. */
@@ -318,8 +372,8 @@ final class ChangeValidation {
                 keys.add(c.name());
             }
             for (String p : c.passedNames()) {
-                m.put(p, true);
-                keys.add(p);
+                m.put(p.replaceAll("\\(\\)$", ""), true);
+                keys.add(p.replaceAll("\\(\\)$", ""));
             }
             for (String f : c.failedNames()) {
                 m.put(f.replaceAll("\\(\\)$", ""), false);
@@ -335,9 +389,14 @@ final class ChangeValidation {
 
     /** The result rule agreed on 7 Dec (claude/fix-and-verify-t4-findings.md), as the page applies it; REC-223 adds per-test results and runs without the fix. */
     static Result result(List<Check> before, List<Check> after, List<Check> sinceFirst, int attempts) {
-        if (sinceFirst.stream().allMatch(c -> "build".equals(c.kind())))
+        return result(before, after, sinceFirst, attempts, null);
+    }
+
+    /** REC-253: {@code request}: the prompt; the tests it names decide, another test that fails is named after them. */
+    static Result result(List<Check> before, List<Check> after, List<Check> sinceFirst, int attempts, String request) {
+        if (sinceFirst.stream().allMatch(c -> "build".equals(c.kind()) || "notest".equals(c.kind())))
             return new Result("NOT VALIDATED", "nothing was run or checked after the change");
-        if (after.stream().allMatch(c -> "build".equals(c.kind())))
+        if (after.stream().allMatch(c -> "build".equals(c.kind()) || "notest".equals(c.kind())))
             return new Result("CHANGED AGAIN AFTER THE LAST CHECK", "the code changed after the last check, so nothing checked the final code");
         Map<String, Boolean> latest = cases(after.stream().filter(c -> "test".equals(c.kind()) && !c.ctrl()).toList());
         boolean warnCtrl = sinceFirst.stream().anyMatch(Check::ctrlWarn);
@@ -347,10 +406,19 @@ final class ChangeValidation {
                 failedBefore.add(c.name());
                 for (String f : c.failedNames()) failedBefore.add(f.replaceAll("\\(\\)$", ""));
             }
+        Set<String> failedWithout = new LinkedHashSet<>();   // REC-274: fails without the change too
+        for (Check c : sinceFirst) if (c.ctrl()) for (String f : c.failedNames()) failedWithout.add(f.replaceAll("\\(\\)$", ""));
         if (!latest.isEmpty()) {
             List<String> pass = latest.entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey).toList();
             List<String> fail = latest.entrySet().stream().filter(e -> !e.getValue()).map(Map.Entry::getKey).toList();
             List<String> still = fail.stream().filter(failedBefore::contains).toList();
+            List<String> asked = latest.keySet().stream().filter(t -> named(request, t)).toList();
+            List<String> askedBad = asked.stream().filter(fail::contains).toList();
+            if (!asked.isEmpty() && askedBad.isEmpty() && !fail.isEmpty())
+                return new Result("REPORTED TESTS PASSED", String.join(", ", asked) + " passed in the latest run; also failed: " + String.join(", ", fail)
+                        + (still.containsAll(fail) ? ", as before the change" : fail.stream().allMatch(f -> still.contains(f) || failedWithout.contains(f))
+                        ? ", without the change too" : ""));
+            if (!askedBad.isEmpty() && still.isEmpty()) return new Result("FAILED", String.join(", ", askedBad) + " fails after the change");
             if (!still.isEmpty()) return new Result("FAILED", String.join(", ", still) + " still fails after the change");
             if (pass.isEmpty()) return new Result("FAILED", "every test run after the change failed");
             if (fail.isEmpty()) return new Result("PASSED", (attempts > 1 ? "every test passed in its latest run after the last change, after "
@@ -365,8 +433,18 @@ final class ChangeValidation {
         boolean debugger = after.stream().anyMatch(c -> "dbg".equals(c.kind()));
         if (launchedBefore && !launchedAfter && requests)
             return new Result("CHECKED THE OLD PROGRAM", "requests went to the program started before the change; it was not started again");
-        return new Result("CHECKED WITH NO TEST RESULT", "checked with " + (requests ? "requests" : "") + (requests && debugger ? " and " : "")
-                + (debugger ? "the debugger" : "") + ", no test was run");
+        List<String> how = new ArrayList<>();
+        if (requests) how.add("requests");
+        if (launchedAfter) how.add("the program started again");
+        if (debugger) how.add("the debugger");
+        return new Result("CHECKED WITH NO TEST RESULT", "checked with " + (how.isEmpty() ? "a command without a test result" : String.join(" and ", how))
+                + ", no test was run");
+    }
+
+    /** Whether the prompt names this test ({@code Class.method}) by its method. */
+    private static boolean named(String request, String test) {
+        Matcher m = Pattern.compile("^[\\w$]+\\.([A-Za-z_$][\\w$]{5,})$").matcher(test);
+        return request != null && m.matches() && Pattern.compile("(^|[^\\w$])" + Pattern.quote(m.group(1)) + "(?![\\w$])").matcher(request).find();
     }
 
     /** The Markdown section, or "" without a change. */

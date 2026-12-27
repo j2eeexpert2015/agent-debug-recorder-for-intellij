@@ -33,4 +33,15 @@ class RedactionHomeTest {
         assertEquals("started by admin", Redaction.hideUser("started by admin", "C:\\Users\\admin"), "a common word stays");
         assertEquals("by bob", Redaction.hideUser("by bob", "/home/bob"), "a short name stays");
     }
+
+    @Test
+    @DisplayName("RH-3 (REC-278): a home folder cut in the middle of the user name is hidden too; another folder that is cut stays")
+    void hideCutHome() {
+        String home = "C:\\Users\\alice7";
+        assertEquals("curl -o \"%USERPROFILE%\u2026", Redaction.hideHome("curl -o \"C:/Users/ali\u2026", home));
+        assertEquals("%USERPROFILE%\u2026 %USERPROFILE%\u2026", Redaction.hideHome("C:\\Users\\alice7\u2026 C:\\\\Users\\\\a\u2026", home), "whole, and inside JSON");
+        assertEquals("%USERPROFILE%... (12 more characters)", Redaction.hideHome("/c/Users/al... (12 more characters)", home));
+        assertEquals("C:/Users/Pub\u2026 C:/Users/alb\u2026", Redaction.hideHome("C:/Users/Pub\u2026 C:/Users/alb\u2026", home));
+        assertEquals("~\u2026", Redaction.hideHome("/home/ay\u2026", "/home/ayan"));
+    }
 }

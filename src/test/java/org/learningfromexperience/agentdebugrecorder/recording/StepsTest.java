@@ -620,4 +620,26 @@ class StepsTest {
                 "    curl -s -X POST http://localhost:8080/api/orders -w \"HTTP %{http_code}\""), d.subList(at + 1, at + 4));
         assertTrue(Steps.toolDetails(ToolName.of("Bash"), Map.of("command", "mvn test"), null, "Claude Code (hooks)").contains("  command: mvn test"));
     }
+
+    @Test
+    @DisplayName("S-60 (REC-256): the output of a run the agent reads from IntelliJ's log is kept in lines, start and end; another file as before")
+    void runLogKeptInLines() {
+        String log = "Batch finished: 2 customers\r\nCUST-1  2%\r\nCUST-2  17%\r\n";
+        Map<String, Object> answer = Map.of("type", "text", "file", Map.of("content", log, "numLines", 3.0));
+        List<String> lines = Steps.toolDetails(ToolName.of("Read"), Map.of("file_path", "C:\\tmp\\ij_run__OrderBatch_123.log"), answer, null, false, "Claude Code");
+        assertTrue(lines.containsAll(List.of("  content:", "    Batch finished: 2 customers", "    CUST-1  2%", "    CUST-2  17%")), lines.toString());
+        assertNull(Steps.runLogLines("C:\\src\\Order.java", answer));
+        assertNull(Steps.runLogLines("C:/tmp/ij_run__OrderBatch_123.log", "text only"));
+        String longLog = "first line\n" + "x".repeat(60).concat("\n").repeat(200) + "last line";
+        List<String> cut = Steps.runLogLines("/tmp/ij_run__OrderBatch_9.log", Map.of("file", Map.of("content", longLog)));
+        assertTrue(cut.contains("    first line") && cut.contains("    last line") && String.join("\n", cut).length() < 4_500);
+    }
+
+    @Test
+    @DisplayName("S-61 (REC-268): what the recorder told the agent about the skill is a step that says who said it and how to turn it off")
+    void skillAskedDetails() {
+        List<String> told = Steps.skillAskedDetails(false, "agent-debug-recorder"), back = Steps.skillAskedDetails(true, "agent-debug-recorder");
+        assertTrue(told.get(0).contains("ran as always") && back.get(0).contains("goes through when it is made again"));
+        assertTrue(told.contains("Source: Agent Debug Recorder") && told.toString().contains("agent.debug.recorder.skill.reminder"));
+    }
 }

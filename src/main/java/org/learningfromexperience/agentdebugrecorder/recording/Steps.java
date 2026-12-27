@@ -501,6 +501,16 @@ public final class Steps {
         return clean.isEmpty() ? prompt : clean;
     }
 
+    /** REC-268: what Agent Debug Recorder itself told the agent about the debugging skill, in the words of the reader. */
+    public static @NotNull List<String> skillAskedDetails(boolean callSentBack, @NotNull String skill) {
+        return List.of(callSentBack
+                        ? "Agent Debug Recorder sent one debugger call back and asked the " + AGENT + " to load the skill " + skill + " first. The same call goes through when it is made again."
+                        : "Agent Debug Recorder told the " + AGENT + " that this project has the skill " + skill + " and that it was not loaded. The debugger call itself ran as always.",
+                "The report's picture and its three questions are drawn from the answer this skill describes.",
+                "To turn this off: Registry, agent.debug.recorder.skill.reminder.",
+                TECH, "Source: Agent Debug Recorder");
+    }
+
     public static @NotNull List<String> observedDetails(@NotNull List<String> lines) {
         List<String> details = new ArrayList<>(lines);
         details.add(TECH);
@@ -845,7 +855,9 @@ public final class Steps {
                 else details.add("  " + key + ": " + Redaction.value(key, value));
             }
         }
-        if (response != null) details.addAll(edit ? editResultLines(response) : resultLines(responseText(response)));
+        List<String> runLog = name.server() == null && "Read".equals(name.tool()) ? runLogLines(input.get("file_path"), response) : null;
+        if (runLog != null) details.addAll(runLog);
+        else if (response != null) details.addAll(edit ? editResultLines(response) : resultLines(responseText(response)));
         List<String> changed = response == null ? List.of() : changedByCommand(responseText(response));
         if (!changed.isEmpty())
             details.add("Changed files (Claude Code's note on the command): " + String.join(", ", changed));
@@ -856,6 +868,25 @@ public final class Steps {
         details.add("Agent: " + agent);
         details.add("Source: agent hook, reported by the agent");
         return List.copyOf(details);
+    }
+
+    /** The log IntelliJ keeps of a run it started for an agent: {@code ij_run__OrderBatchApplication_1234.log}. */
+    private static final Pattern RUN_LOG = Pattern.compile("(^|[\\\\/])ij_run__[^\\\\/]+_\\d+\\.log$");
+
+    /**
+     * REC-256: the agent read a run's output from IntelliJ's log with its Read tool. Claude Code wraps the text in an
+     * object, which was kept as one line cut at 400 characters; the output is kept in lines like any other output (up to
+     * {@link #MAX_RESULT} characters, start and end), so the report can compare what the program printed before the change
+     * and after it. Null when it is another file or the answer has another shape.
+     */
+    static @Nullable List<String> runLogLines(@Nullable Object path, @Nullable Object response) {
+        if (!(path instanceof String p) || !RUN_LOG.matcher(p).find()) return null;
+        if (!(response instanceof Map<?, ?> r) || !(r.get("file") instanceof Map<?, ?> f) || !(f.get("content") instanceof String text)) return null;
+        String t = text.replace("\r\n", "\n").strip();
+        if (!t.contains("\n")) return null;
+        List<String> lines = new ArrayList<>(List.of("Result:", "  content:"));
+        for (String part : headAndTail(List.of(t.split("\n")), MAX_RESULT)) lines.add("    " + part);
+        return lines;
     }
 
     private static final Pattern MODIFIED = Pattern.compile(

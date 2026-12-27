@@ -696,6 +696,14 @@ public final class RecorderService implements Disposable {
         });
     }
 
+    /** REC-268: the receiver told the agent that the debugging skill was not loaded; a step, so it can be seen in the report. */
+    public void skillAsked(boolean callSentBack, @NotNull String skill) {
+        if (!recordingOn()) return;
+        Instant at = Instant.now();
+        submit(() -> step(StepKind.OTHER, callSentBack ? "Skill still not loaded: one debugger call sent back" : "Skill not loaded: reminder to the " + Steps.AGENT,
+                StepStatus.INFO, Steps.skillAskedDetails(callSentBack, skill), at, at));
+    }
+
     // ---------------------------------------------------------------- on the executor thread
 
     private void prompt(@Nullable String prompt, @Nullable String session, Instant at) {
