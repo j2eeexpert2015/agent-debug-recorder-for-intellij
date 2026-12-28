@@ -4,10 +4,16 @@
 
 ## [Unreleased]
 
-## [0.5.17] - 2026-12-28
+## [0.5.17] - 2026-12-29
+
+### Changed
+
+- The Changes & Validation tab is always there. Without a code change it says so, instead of missing without a word.
 
 ### Fixed
 
+- When the agent ran a command after the change that the report does not know, the report still said "nothing was run". It
+  now says that no test result was recognized, and names the steps.
 - A server the agent had started in the background and then stopped itself, for example with `Stop-Process` or
   `taskkill`, was still shown as "Still running when the agent (Claude) answered", with its port as busy.
 - A request that nobody answered (curl's status code 000 and nothing else) counted as a check of the problem after the
@@ -17,6 +23,8 @@
 - In the picture, one value read at one pause was OBSERVED in every box with the same line. Now only the box of that
   pause is; when the recording cannot tell which box it was, the box says so.
 - In the picture, a case that passes could be marked OBSERVED from what a failing run had printed.
+- Tests the agent ran with `../mvnw` or `../gradlew`, or with a full path to Maven or Gradle, were not seen: the report said
+  "Not validated" although they had run.
 - A source file the agent wrote with a shell command (`cat > Order.java`, `sed -i`, `tee`, `Set-Content`) was missing from
   the changed files, without a word. It is now named there, with its step; its lines are not compared.
 - A value could be listed at a second pause where it was not shown, when the agent waited for a pause it was already at.

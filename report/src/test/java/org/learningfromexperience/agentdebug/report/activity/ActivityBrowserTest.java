@@ -322,7 +322,7 @@ class ActivityBrowserTest {
                 page.setContent(report);
                 assertTabBar(page, report, problems, "tabs " + at);
                 // REC-187: Overview last; Changes & validation only when the agent changed code (not in this recording)
-                assertEquals(List.of("Timeline", "Communication and Call Log", "Runtime Sequence", "Prompt", "Conclusion", "Overview"),
+                assertEquals(List.of("Timeline", "Communication and Call Log", "Runtime Sequence", "Prompt", "Changes & Validation", "Conclusion", "Overview"),
                         page.evaluate("() => Array.from(document.querySelectorAll('#avbar .avt')).map(b => b.firstChild.textContent)"),
                         at + ": the tabs, in order, shown by default for a recording");
                 for (String[] tab : TABS) {
@@ -1739,7 +1739,7 @@ class ActivityBrowserTest {
             assertTrue(early.contains("No code changed yet") && early.contains("Wrote the regression test OrderTest.java first"), early);
             assertEquals("3 \u00b7 Change the codewhat the agent (Claude) changed", page.evaluate("() => document.querySelector('#ov .cvstg.cur .cvt').innerText.replace(/\\n/g, '')"),
                     "a regression test written after the pause prepares the fix: the stages never go back (Ayan, 7 Dec 22:53)");
-            assertEquals(Boolean.FALSE, page.evaluate("() => [...document.querySelectorAll('#avbar .avt')].some(b => /Changes/.test(b.textContent))"));
+            assertEquals(Boolean.TRUE, page.evaluate("() => [...document.querySelectorAll('#avbar .avt')].some(b => /Changes/.test(b.textContent))"), "REC-295: always there");
             assertEquals("DEBUG", page.evaluate("() => document.querySelector('.nowbar .chip.kindc').textContent"),
                     "REC-160: a test written first is still debugging");
             // Replayed to the build after the change: the Validate stage is the one going on, the result not decided yet
@@ -1763,10 +1763,10 @@ class ActivityBrowserTest {
         } finally {
             page.close();
         }
-        // Debugging only: the Overview says so; no Changes & validation tab
+        // Debugging only: the Overview says so; the Changes & Validation tab too (REC-295)
         Page none = conclusion(problems, answered("RECORDED", List.of(), FIX_ANSWER, null));
         try {
-            assertEquals(Boolean.FALSE, none.evaluate("() => [...document.querySelectorAll('#avbar .avt')].some(b => /Changes/.test(b.textContent))"));
+            assertEquals(Boolean.TRUE, none.evaluate("() => [...document.querySelectorAll('#avbar .avt')].some(b => /Changes/.test(b.textContent))"));
             assertTrue(none.title().startsWith("Debug: BatchDiscountApp - "), none.title());
             assertEquals("DEBUG", none.evaluate("() => document.querySelector('.nowbar .chip.kindc').textContent"));
             none.click(tab("Overview"));
@@ -3575,6 +3575,63 @@ class ActivityBrowserTest {
             } finally {
                 page.close();
             }
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-87 (REC-293): tests run after the change with ../mvnw count, also when their JUnit reports were not read")
+    void wrapperInTheParentFolder() {
+        List<String> problems = new ArrayList<>();
+        List<ActivityStore.Step> steps = List.of(
+                mavenRun("../mvnw -q -B test -Dtest=RetryTest", List.of("Failed: RetryTest.sameOrder: expected 1081 but was 1082"), 0, 1, "x", "2026-11-30T17:25:01Z"),
+                codeChange(10),
+                command(20, "cd shopflow && ../mvnw -B test 2>&1 | grep \"Tests run:\"", "[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0", "[INFO] BUILD SUCCESS"));
+        Page page = conclusion(problems, asked("Two orders", steps, "## Root cause\nThe retry does not wait.\n\n## Fix\nDone."));
+        try {
+            page.click(tab("Changes"));
+            String cv = (String) page.evaluate("() => document.getElementById('cv').innerText");
+            assertTrue(!cv.contains("nothing was run or checked") && cv.contains("Maven test: RetryTest") && cv.contains("Maven: all tests"), cv);
+        } finally {
+            page.close();
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-88 (REC-294): a command after the change that the report does not know is named, not 'nothing was run'; looking at files is nothing; Java and page agree")
+    void unknownCommandAfterTheChange() {
+        List<String> problems = new ArrayList<>();
+        for (boolean unknown : new boolean[]{true, false}) {
+            List<ActivityStore.Step> steps = List.of(codeChange(10), command(20, unknown ? "./run-tests.sh RetryTest" : "git diff --stat", "done"));
+            Page page = conclusion(problems, asked("Two orders", steps, "## Root cause\nThe retry does not wait.\n\n## Fix\nDone."));
+            try {
+                page.click(tab("Changes"));
+                String cv = (String) page.evaluate("() => document.getElementById('cv').innerText");
+                assertEquals(!unknown, cv.contains("nothing was run or checked after the change"), cv);
+                assertEquals(unknown, cv.contains("No test result recognized") && cv.contains("Tests after the last change: no test result recognized in step"), cv);
+                for (String c : List.of("java -jar junit-console.jar -c demo.RetryTest", "cd shop && ./run-tests.sh > out.log", "npm test", "cat > T.txt <<EOF\nls\nEOF\nmake check", "C:/tools/ant.exe test | tail -3"))
+                    assertEquals(Boolean.TRUE, page.evaluate("c => cvUnknown({title: 'Shell: x', end: 1, status: 'OK', args: {}, tool: 'Bash', reader: ['  command:'].concat(c.split('\\n').map(l => '    ' + l))}, null)", c), c);
+                for (String c : List.of("git status --short && git diff", "cd shop && cat A.java | grep -n \"mvn test; make x\"", "for i in 1 2; do sleep 3; done", "S=/tmp/x; ls $S; head -3 $S/a.log", "curl -s http://localhost:8080/api/orders", "taskkill /F /PID 12", "cat > notes.txt <<'EOF'\nmake test\nEOF", "Get-Content a.log | Select-String x"))
+                    assertEquals(Boolean.FALSE, page.evaluate("c => cvUnknown({title: 'Shell: x', end: 1, status: 'OK', args: {}, tool: 'Bash', reader: ['  command:'].concat(c.split('\\n').map(l => '    ' + l))}, null)", c), c);
+            } finally {
+                page.close();
+            }
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-89 (REC-295): without a code change the Changes & Validation tab is there and says so")
+    void noChangeSaysSo() {
+        List<String> problems = new ArrayList<>();
+        Page page = conclusion(problems, asked("Two orders", List.of(command(20, "git status", "clean")), "## Root cause\nThe retry does not wait."));
+        try {
+            page.click(tab("Changes"));
+            String cv = (String) page.evaluate("() => document.getElementById('cv').innerText");
+            assertTrue(cv.contains("No code changed") && cv.contains("nothing to validate"), cv);
+        } finally {
+            page.close();
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }

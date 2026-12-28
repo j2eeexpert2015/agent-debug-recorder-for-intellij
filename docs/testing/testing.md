@@ -174,6 +174,7 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-93 | REC-194: the skill asks for `projectPath` from the very first call (in the example the agent copies), says not to change or remove breakpoints or logpoints the agent did not set while debugging, checks the status once more at the end and stops a session that started late, does not wait again after a build or launch timeout, and says each router rule once | `DebugSkillTest.part5Rules` |
 | U-92 | REC-185: IntelliJ IDEA 2026.3's breakpoint tools: lists of breakpoints (also JSON text in router mode), removal by ids, exception breakpoints titled in plain words; their kind is BREAKPOINT | `StepsTest.listBreakpointTools` |
 | ST-1..3 | Shell test runs: commands that run tests, the run's name, JUnit reports written during the command, no external entities; a removal that removed nothing | `ShellTestResultsTest` |
+| ST-4 | (REC-293): the build tool with any folder in front, only at the start of a command | `ShellTestResultsTest.withAFolderInFront` |
 | U-87 | B3: tests run in the shell with the build tool (its wrapper when there is one), one command that waits until the tests finish, its output kept short (last lines or the test results), no `sleep` loop; through IntelliJ IDEA only when the user asks | `DebugSkillTest.testsInTheShell` |
 | U-86 | B3: at most the set number of attempts at a fix (3 by default, 1 to 5; REC-227), an attempt defined, environment failures not counted, then the agent stops and says what it tried; files changed with the edit tools | `DebugSkillTest.retryLimitAndEdits` |
 | U-85 | B3: only checks actually made are named, test counts as the run reported them, temporary files in the system's temporary folder | `DebugSkillTest.honestChecksAndTempFiles` |
@@ -308,6 +309,9 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | BR-84 | (REC-287, REC-289, REC-290): a request nobody answered; the pause a value belongs to; two boxes at the same line with one read value | `ActivityBrowserTest.sameLineTwice` |
 | BR-85 | (REC-286, REC-288, REC-291): a run in IntelliJ without a test; the agent's own run is the evidence, not yours after its answer; a passing case and the output of a failing run | `ActivityBrowserTest.theAgentsOwnRun` |
 | BR-86 | (REC-292): a source file written by a shell command among the changed files; tests later in that command | `ActivityBrowserTest.writtenByAShellCommand` |
+| BR-87 | (REC-293): tests run after the change with `../mvnw` count | `ActivityBrowserTest.wrapperInTheParentFolder` |
+| BR-88 | (REC-294): a command after the change that the report does not know is named, not "nothing was run" | `ActivityBrowserTest.unknownCommandAfterTheChange` |
+| BR-89 | (REC-295): without a code change the tab is there and says so | `ActivityBrowserTest.noChangeSaysSo` |
 | BR-56 | D11: live view: the place of a logpoint output line (`File.java:line`) calls `openSource`; the saved report keeps it as text (0.5.9) | `ActivityBrowserTest.logpointOutputOpensCode` |
 | BR-38 | E16: Changes & validation tab: result and the agent's verdict (AGENT), the checklist, one net change per file (whole lines), the same test before and after ("differs"), every check after the change; FAILED when the test still fails; the Markdown section | `ActivityBrowserTest.changesAndValidationTab` |
 | CV-1..CV-3 | E16: the result rule (latest run per test after the last change: PASSED, MIXED, FAILED; NOT VALIDATED, CHANGED AGAIN AFTER THE LAST CHECK, CHECKED THE OLD PROGRAM, CHECKED WITH NO TEST RESULT); test files | `ChangeValidationTest` |
@@ -321,6 +325,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | CV-11 | (REC-280): a build in which no test ran is no test result | `ChangeValidationTest.noTestRan` |
 | CV-12 | (REC-286, REC-287): no test ran in IntelliJ; a request without an answer | `ChangeValidationTest.noTestInIntelliJAndNoAnswer` |
 | CV-13 | (REC-292): tests after the write in one command check it, tests before it do not | `ChangeValidationTest.testsInTheCommandThatWrote` |
+| CV-14 | (REC-293): a test run with `../mvnw` is a test run | `ChangeValidationTest.wrapperInTheParentFolder` |
+| CV-15 | (REC-294): which commands are not recognized, the same list as BR-88 | `ChangeValidationTest.unknownCommands` |
 | CV-7 | E16 (REC-233): an Edit that undoes an earlier one exactly and a later Edit that puts it back are a pair; taken out and not put back, or in another file, is not; a failed test between them becomes "without the fix … as a regression test should" | `ChangeValidationTest.undoneByEdit` |
 | RH-2 | E26 (REC-229): the user name as %USERNAME% or $USER where it stands as a word; not inside another word, not a common or short name | `RedactionHomeTest.hideUser` |
 | RH-3 | (REC-278): a home folder cut in the middle of the user name is hidden too | `RedactionHomeTest.hideCutHome` |

@@ -435,7 +435,7 @@ function fvFix(t){var segs=[],buf=[],code=null,lang='';String(t||'').split('\n')
 function fvWhat(cmd,s){var d=fvArg(s,'description');if(d)return d;var w=fvWords(cmd).filter(function(x){return !/^(cd|echo|sleep)$/.test(x[0])&&!/^[A-Za-z_]\w*=/.test(x[0]);})[0];
   return w?w[0].replace(/^.*[\/\\]/,''):cmd.split(/\s+/)[0];}
 var FV_CUT=/\.\.\. \(\d+ more characters\)\s*$/;
-var FV_REQ=/curl|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|wget|https?:\/\//i,FV_RUN=/(^|[\s;&|(])(\.\/)?(mvnw?|gradlew?|java|npm|npx|yarn|pytest|dotnet)(\.cmd|\.bat)?\b/i;
+var FV_REQ=/curl|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|wget|https?:\/\//i,FV_RUN=/(?:(?:^|[\s;&|(])(?:\.\/|\.\\)?|(?:^|[\n;&|({])\s*(?:(?:\w+=\S*|time)\s+)*["']?[^\s;&|(){}"'=<>]*[\\\/])(mvnw?|gradlew?|java|npm|npx|yarn|pytest|dotnet)(\.cmd|\.bat)?\b/i;
 // 0.5.4 (Ayan, 17 Dec 2026): curl prints the status code 000 when nothing answered (the program not running yet); a
 // first output line that ends in 000 from a command asking curl for the status code gets "(no answer)" after it
 function noAnswer(cmd,line){return line&&/http_code/.test(cmd||'')&&/(^|[\s:=])000$/.test(line)?line+' (no answer)':line;}
@@ -527,19 +527,29 @@ function edGo(){if(typeof avOn!=='undefined'&&avOn)return avSet(null,'cv');
 // validated, what changed as one net change per file, the reported problem before and after, every check after the
 // change). The result comes from the recorded test results; the agent's own verdict is shown beside it, marked AGENT.
 var CV_TEST_RUN=/^IntelliJ test run: (.*) \(([^()]*)\)$/,
-  CV_SHELL_TEST=/(^|[\s;&|(])(\.\/|\.\\)?(mvnw?|gradlew?)(\.cmd|\.bat)?\b[^|;&]*\b(test|verify|check)\b/,
+  CV_SHELL_TEST=/(?:(?:^|[\s;&|(])(?:\.\/|\.\\)?|(?:^|[\n;&|({])\s*(?:(?:\w+=\S*|time)\s+)*["']?[^\s;&|(){}"'=<>]*[\\\/])(mvnw?|gradlew?)(\.cmd|\.bat)?\b[^|;&]*\b(test|verify|check)\b/,
   CV_REQUEST=/(^|[\s;&|(])(curl|wget|http|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)(\.exe)?\s/i;
 // the command without changing into the project folder first; a short name saying what it does
 function cvCmd(c){return String(c||'').replace(/^\s*(cd\s+("[^"]*"|'[^']*'|[^\s;&]+)\s*(&&|;)\s*)+/,'').trim();}
 function cvCmdName(c){c=cvCmd(c);var m;
-  if(/(^|[\s;&|(])(\.\/|\.\\)?mvnw?(\.cmd)?\b/.test(c)){m=c.match(/-Dtest=['"]?([^\s'"]+)/);if(m)return 'Maven test: '+m[1];
+  if(/(?:(?:^|[\s;&|(])(?:\.\/|\.\\)?|(?:^|[\n;&|({])\s*(?:(?:\w+=\S*|time)\s+)*["']?[^\s;&|(){}"'=<>]*[\\\/])mvnw?(\.cmd)?\b/.test(c)){m=c.match(/-Dtest=['"]?([^\s'"]+)/);if(m)return 'Maven test: '+m[1];
     m=c.match(/(?:-pl|--projects)[ =]['"]?([^\s'"]+)/);return 'Maven: all tests'+(m?' of '+m[1]:'');}
-  if(/(^|[\s;&|(])(\.\/|\.\\)?gradlew?(\.bat)?\b/.test(c)){m=c.match(/--tests[ =]['"]?([^\s'"]+)/);return m?'Gradle test: '+m[1]:'Gradle: all tests';}
+  if(/(?:(?:^|[\s;&|(])(?:\.\/|\.\\)?|(?:^|[\n;&|({])\s*(?:(?:\w+=\S*|time)\s+)*["']?[^\s;&|(){}"'=<>]*[\\\/])gradlew?(\.bat)?\b/.test(c)){m=c.match(/--tests[ =]['"]?([^\s'"]+)/);return m?'Gradle test: '+m[1]:'Gradle: all tests';}
   if(/^(for|while|until)\s/.test(c))return 'A loop: '+c.split(/;\s*do\b/)[0].slice(0,60);
   return c.split('\n')[0].slice(0,70)+(c.length>70?'\u2026':'');}
 function cvShellCmd(s){return String(edArg(s,'command')||s.title.replace(/^(Shell|PowerShell|Monitor)(: | command$)/,''));}
 function cvIsTestTarget(s){var a=String(edArg(s,'configurationName')||edArg(s,'filePath')||s.title);
   return /test/i.test(a.split(/[\\\/]/).pop())||/[\\\/]src[\\\/]test[\\\/]/.test(a);}
+// REC-294: a shell command after the change that is none of the known checks and does more than look at files, wait or
+// tidy up: it may have been a test run this report does not know, so the report must not say that nothing was run
+var CV_LOOKS=/^(?:cd|pushd|popd|ls|dir|cat|type|bat|less|more|head|tail|grep|egrep|rg|find|findstr|sed|awk|cut|tr|sort|uniq|wc|diff|cmp|jq|xargs|tee|echo|printf|git|rm|rmdir|del|mkdir|cp|copy|mv|move|touch|chmod|pwd|sleep|wait|timeout|which|where|command|stat|file|du|ps|netstat|lsof|tasklist|jps|sha256sum|md5sum|date|env|export|set|unset|read|true|false|exit|break|continue|test|Get-[A-Za-z]+|Select-[A-Za-z]+|Where-Object|ForEach-Object|Sort-Object|Format-[A-Za-z]+|Out-[A-Za-z]+|Write-[A-Za-z]+|Set-Location|Start-Sleep|Remove-Item|Copy-Item|Move-Item|New-Item|Test-Path|Test-NetConnection|Stop-Process)$/i,CV_WORDS=/^(?:while|until|if|then|elif|else|do|!|time|sudo)\s+/;
+function cvUnknown(s,c){if(!isShell(s)||s.end==null||akind(s)!=='cmd')return false;if(c)return c.k==='notest'&&!c.held&&/^no test result recorded/.test(c.out);
+  var cmd=cvShellCmd(s);if(CV_STOPS.test(cmd)||CV_REQUEST.test(cmd))return false;
+  return cmd.replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1(?=\s|$)/g,'$2').replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g,'x').split(/&&|\|\||[;|&\n]/).some(function(p){
+    p=p.replace(/^[\s({]+/,'');while(CV_WORDS.test(p))p=p.replace(CV_WORDS,'').trim();p=p.replace(/^(?:\w+=\S*\s*)+/,'');
+    var w=(p.match(/^[^\s(){}<>]+/)||[''])[0];return /^[\w.~$\/\\:-]*[A-Za-z]/.test(w)&&!/^\d/.test(w)&&!CV_WORD.test(w)&&!CV_LOOKS.test(w.split(/[\\\/]/).pop().replace(/\.exe$/i,''));});}
+var CV_WORD=/^(?:for|while|until|if|then|elif|else|fi|do|done|in|case|esac|x)$/;
+function cvSteps(l){return (l.length>1?'steps ':'step ')+l.slice(0,6).join(', ')+(l.length>6?' and '+(l.length-6)+' more':'');}
 // One check: {s, k: test|req|dbg|build|launch, name, ok (true/false/null), out (one line)}
 // REC-223 (Ayan, 21 Dec 16:50: "all passed, yet orange"): a test check also knows which tests passed and failed by
 // name, whether it ran the whole suite, and whether it ran with the fix taken out in the same command
@@ -797,8 +807,12 @@ function cvState0(st){
   // a test written before the first code change is the check being prepared: before the first pause it reproduces the
   // problem (Reproduce), after it it is the regression test for the fix (Change the code); either way not the change
   files.forEach(function(f){var before=f.test&&f.entries.every(function(e){return e.n<first;});f.late=before&&f.entries[0].n>fp;f.prep=before&&!f.late;});
+  // REC-294: "nothing was run" only when that is so
+  var other=res&&/^(NOT VALIDATED|CHANGED AGAIN)/.test(res[0])?L.filter(function(s){var at=res[0]==='NOT VALIDATED'?first:last;return s.n>at&&st.done(s)&&cvUnknown(s,checks.filter(function(c){return c.s.n===s.n;})[0]);}).map(function(s){return s.n;}):[];
+  if(other.length)res=res[0]==='NOT VALIDATED'?['NO TEST RESULT RECOGNIZED','warn','the '+agT()+' ran commands after the change ('+cvSteps(other)+'), but this report found no test result in them; look at the step'+(other.length>1?'s':'')]
+    :[res[0],'warn','the code changed after the last check this report recognized; commands ran after it ('+cvSteps(other)+'), but no test result was found in them'];
   var answered=0;L.forEach(function(s){if(/^When the .+ answered: /.test(s.title||''))answered=s.n;});
-  return {E:E,CE:CE,files:files,checks:checks,answered:answered,before:before,after:after,sinceFirst:sinceFirst,first:first,last:last,res:res,cur:cur,
+  return {E:E,CE:CE,files:files,checks:checks,answered:answered,other:other,before:before,after:after,sinceFirst:sinceFirst,first:first,last:last,res:res,cur:cur,
     outB:cvOutputs(L.filter(function(s){return s.n<first;}),st),outA:cvOutputs(L.filter(function(s){return s.n>last;}),st),
     fp:fp,testsAfter:testsAfter,failedBefore:failedBefore,cases:cases,ctrlAfter:ctrlAfter,attempts:attempts,launchedBefore:launchedBefore,launchedAfter:launchedAfter,reqAfter:reqAfter,dbgAfter:dbgAfter,
     running:(function(){var open=L.filter(function(s){return !st.done(s);}).pop();if(!open)return null;
@@ -1034,7 +1048,7 @@ function ovHTML0(st){var v=cvState(st);if(!v)return '';var A=esc(agT()),run=v.ru
       :cvStage('change',3,'Change the code','what the '+A+' changed',v.CE.length?'ok':'todo',
         lateLines.concat(v.CE.length?chLines:[st.fin?'No code changed':'No code changed yet']).concat(v.cur==='change'?[runLine]:[]),v,st,v.CE.length?det:'')
       +(v.CE.length?cvStage('validate',4,'Validate','checks after the change',r[1]==='ok'?'ok':r[1]==='info'?'warn':r[1],
-          groups?[]:['Nothing checked after the change'],v,st,(groups?'<div class="cvgroups">'+groups+'</div>':'')+det)
+          groups?[]:[v.other.length?'No test result recognized in '+fvSteps(v.other):'Nothing checked after the change'],v,st,(groups?'<div class="cvgroups">'+groups+'</div>':'')+det)
         +(st.fin||v.cur!=='validate'?cvStage('result',5,'Result: '+esc(resWords(r).replace(/^The a/,'the a').replace(/^Some/,'some')),'from the recorded test results',r[1]==='info'?'warn':r[1],[esc(r[2])],v,st)
           :cvStage('result',5,'Result','after the checks','todo',[],v,st))
         :cvStage('validate',4,'Validate','nothing to validate','todo',[],v,st)));
@@ -1110,7 +1124,11 @@ function preBreakpoints(){if(!isIJ())return '';var s0=preStart();if(!s0)return '
   return '<div class="r4c"><div class="r4h"><span class="r4i">!</span>'+bps.length+' breakpoint'+(bps.length>1?'s were':' was')+' already set before your prompt, not by the '+A+'</div>'
     +'<ul>'+rows.join('')+'</ul><div class="r4tip">Breakpoints you leave behind can steer what the '+A+' finds. Remove them before a run you want to compare.</div></div>';}
 function preTag(s){return isIJ()&&preStart()===s?' <span class="r4t" title="Set before the prompt: they can steer what the agent finds">ALREADY SET &#183; not by the agent</span>':'';}
-function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,A=esc(agT());
+function cvHTML(st){var v=cvState(st);
+  // REC-295: in Tabs the tab is always there, and says that no code was changed
+  if(v&&!v.CE.length&&avOn)return '<div class="phd"><b>Changes &amp; Validation</b><span class="secsub">what the '+esc(agT())+' changed and how the change was checked, from the recording</span></div><div class="cvbody">'
+    +'<div class="cvres" style="background:'+CV_COL.info+'"><b>'+(st.fin?'No code changed':'No code changed yet')+'</b><span>'+(st.fin?'debugging only: this recording holds no change to a source file by the '+esc(agT())+', so there is nothing to validate':'the change and its checks appear here once the '+esc(agT())+' changes code')+'</span></div></div>';
+  if(!v||!v.CE.length)return '';var r=v.res,A=esc(agT());
   var chk=function(m,text){return '<li class="cvk '+m+'"><span class="cvkm">'+{ok:'✓',warn:'!',todo:'○'}[m]+'</span>'+text+'</li>';};
   var testsB=v.before.filter(function(c){return c.k==='test'&&!c.ctrl;}),failB=testsB.filter(function(c){return !c.ok;}),heldB=v.before.filter(function(c){return c.k==='notest'&&c.held;}),outB=v.outB.length?v.outB[v.outB.length-1]:null,reqB=v.before.filter(function(c){return c.k==='req';}),
     pausesB=v.before.filter(function(c){return c.k==='dbg';}),builds=v.after.filter(function(c){return c.k==='build';}),
@@ -1125,7 +1143,7 @@ function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,
     +chk(builds.length?'ok':'todo','Built after the last change'+(builds.length?' '+cvLinks(builds):''))
     +chk(v.launchedAfter?'ok':v.launchedBefore&&!v.testsAfter.length?'warn':'todo',v.launchedAfter?'Program started again after the change '+cvLinks(v.after.filter(function(c){return c.k==='launch';}))
       :v.launchedBefore?'The program started before the change was not started again'+(v.testsAfter.length?'; the tests ran the changed code':''):'No program started apart from the tests')
-    +chk(v.testsAfter.length?(r&&(r[0]==='PASSED'||r[0]==='REPORTED'&&r[1]==='ok')?'ok':'warn'):'todo','Tests after the last change'+(v.testsAfter.length?': '+v.testsAfter.map(cvLine).join(' &#183; '):': none'))
+    +chk(v.testsAfter.length?(r&&(r[0]==='PASSED'||r[0]==='REPORTED'&&r[1]==='ok')?'ok':'warn'):'todo','Tests after the last change'+(v.testsAfter.length?': '+v.testsAfter.map(cvLine).join(' &#183; '):v.other.length?': no test result recognized in '+fvSteps(v.other):': none'))
     +(v.ctrlAfter.length?chk(v.ctrlAfter.some(function(c){return c.ctrlWarn;})?'warn':'ok','Ran without the fix: '+v.ctrlAfter.map(cvLine).join(' &#183; ')):'')
     +chk(sent.length?'ok':v.reqAfter.length?'warn':'todo',again.length?'The reported problem checked again: '+again.map(cvLine).join(' &#183; '):v.reqAfter.length?(sent.length?'Requests after the change: ':'Requests after the change, none answered: ')+(sent.length?sent:v.reqAfter).slice(0,4).map(cvLine).join(' &#183; '):'No request sent after the change')
     +chk(v.dbgAfter.length?'ok':'todo','Debugger after the change'+(v.dbgAfter.length?' '+cvLinks(v.dbgAfter):': not used'))+'</ul>';
@@ -1142,7 +1160,7 @@ function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,
   var every=v.sinceFirst.length?'<table class="cvtab"><tr><th>Step</th><th>Time</th><th>Kind</th><th>Check</th><th>Outcome</th></tr>'+v.sinceFirst.map(function(c){
       return '<tr'+(c.s.n<v.last?' class="cvoldr"':'')+'><td>'+fvStepLink(c.s.n)+'</td><td>'+clk(c.s.start)+'</td><td>'+{test:'TEST',notest:'TEST',req:'REQUEST',dbg:'DEBUGGER',build:'BUILD',launch:'START'}[c.k]
         +'</td><td>'+esc(c.name)+(c.s.n<v.last?' <span class="cvold">before the last change</span>':'')+(c.cmd?'<code class="cvcmd">'+esc(c.cmd)+'</code>':'')+'</td><td>'+esc(c.out)+(cvWhy(c)?'<div class="cvwhy">'+esc(cvWhy(c))+'</div>':'')+'</td></tr>';}).join('')+'</table>'
-    :'<div class="fvmiss">Nothing was checked after the change.</div>';
+    :v.other.length?'<div class="fvmiss">No check was recognized after the change. Commands the '+A+' ran: '+fvSteps(v.other)+'</div>':'<div class="fvmiss">Nothing was checked after the change.</div>';
   if(cvFolded&&!avOn)return '<div class="phd" onclick="cvFolded=false;draw(window.__T)" title="Click to open"><span class="fold">&#9662;</span><b>Changes &amp; Validation</b><span class="secsub">the recorded change per file, line by line, and the same check before and after</span><span class="p1sum">'+esc(r[0])+'</span></div>';
   return '<div class="phd"'+(avOn?'':' onclick="cvFolded=true;draw(window.__T)" title="Click to fold"')+'>'+(avOn?'':'<span class="fold">&#9662;</span>')+'<b>Changes &amp; Validation</b><span class="secsub">what the '+A+' changed and how the change was checked, from the recording</span></div><div class="cvbody">'
     +cvResBox(v,st)+'<h3 class="cvh">1 &#183; How the change was validated</h3>'+list+'<h3 class="cvh">2 &#183; What changed</h3>'+files
@@ -2833,7 +2851,7 @@ var AV_TABS=[['tl','Timeline'],['ad','Communication and Call Log'],['rs','Runtim
 // REC-154: Overview only for IntelliJ recordings; Changes & validation only once the agent changed code. REC-157 (Ayan,
 // 7 Dec 17:10): in IntelliJ recordings Agent details is part of the Overview (under the stages), not a tab of its own.
 function avShown(t){if(t==='ov')return isIJ();
-  if(t==='cv'){if(!isIJ()||!D||!D.steps||!edEntries(D.steps).length)return false;var v=cvState(state(window.__T==null?Infinity:window.__T));return !!(v&&v.CE.length);}
+  if(t==='cv')return !!(isIJ()&&D&&D.steps);   // REC-295: always, also without a change
   if(t==='ag')return !isIJ();return true;}
 var avOn=false,avTab='tl',ovFolded=true,cvFolded=true;   // REC-187: the Overview starts folded   // REC-175: the Overview folds; Changes & validation starts folded in One page  // One page is the default; Tabs is the second view
 // Agent Debug Recorder for IntelliJ (Ayan, 1 Dec 21:35; report/ORIGIN.md): a recording made by watching IntelliJ

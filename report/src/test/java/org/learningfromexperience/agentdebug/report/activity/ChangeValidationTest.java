@@ -228,4 +228,25 @@ class ChangeValidationTest {
         assertFalse(ChangeValidation.testsAfterWriting("sed -i s/a/b/ src/A.java", "A.java"));
         assertFalse(ChangeValidation.testsAfterWriting(null, "A.java"));
     }
+
+    @Test
+    @DisplayName("CV-14 (REC-293): a test run with ../mvnw is a test run")
+    void wrapperInTheParentFolder() {
+        assertTrue(ChangeValidation.testsAfterWriting("sed -i s/a/b/ src/A.java && ../mvnw -q test", "A.java"));
+        assertFalse(ChangeValidation.testsAfterWriting("sed -i s/a/b/ src/A.java && ls ../mvnw ../src/test", "A.java"));
+    }
+
+    @Test
+    @DisplayName("CV-15 (REC-294): which commands the Markdown report calls not recognized; the same list as the page's in BR-88")
+    void unknownCommands() {
+        for (String c : List.of("java -jar junit-console.jar -c demo.RetryTest", "cd shop && ./run-tests.sh > out.log", "npm test", "cat > T.txt <<EOF\nls\nEOF\nmake check", "C:/tools/ant.exe test | tail -3")) assertTrue(unknown(c), c);
+        for (String c : List.of("git status --short && git diff", "cd shop && cat A.java | grep -n \"mvn test; make x\"", "for i in 1 2; do sleep 3; done", "S=/tmp/x; ls $S; head -3 $S/a.log", "curl -s http://localhost:8080/api/orders", "taskkill /F /PID 12", "cat > notes.txt <<'EOF'\nmake test\nEOF", "Get-Content a.log | Select-String x")) assertFalse(unknown(c), c);
+    }
+
+    private static boolean unknown(String command) {
+        List<String> d = new java.util.ArrayList<>(List.of("Arguments:", "  command:"));
+        for (String l : command.split("\n")) d.add("    " + l);
+        d.addAll(List.of("Result:", "  stdout: x", ReportFormat.TECHNICAL_DETAILS, "Tool: Bash"));
+        return ChangeValidation.unknown(new ActivityStore.Step("OTHER", "Shell: x", "OK", d, 10, "2026-11-30T17:25:00Z", "2026-11-30T17:25:01Z"), null);
+    }
 }

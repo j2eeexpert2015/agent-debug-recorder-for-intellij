@@ -21,7 +21,8 @@ final class ChangeValidation {
 
     private static final Pattern TEST_RUN = Pattern.compile("^IntelliJ test run: (.*) \\(([^()]*)\\)$");
     private static final Pattern SHELL_TEST = Pattern.compile(
-            "(^|[\\s;&|(])(\\./|\\.\\\\)?(mvnw?|gradlew?)(\\.cmd|\\.bat)?\\b[^|;&]*\\b(test|verify|check)\\b");
+            // REC-293: with any folder in front ("../mvnw"), at the start of a command
+            "(?:(?:^|[\\s;&|(])(?:\\./|\\.\\\\)?|(?:^|[\\n;&|({])\\s*(?:(?:\\w+=\\S*|time)\\s+)*[\"']?[^\\s;&|(){}\"'=<>]*[\\\\/])(mvnw?|gradlew?)(\\.cmd|\\.bat)?\\b[^|;&]*\\b(test|verify|check)\\b");
     private static final Pattern REQUEST = Pattern.compile(
             "(^|[\\s;&|(])(curl|wget|http|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)(\\.exe)?\\s", Pattern.CASE_INSENSITIVE);
     private static final Pattern URL = Pattern.compile("https?://[^\\s'\"`()|;&]+");
@@ -356,8 +357,22 @@ final class ChangeValidation {
         List<Check> before = checks.stream().filter(c -> c.n() < first).toList();
         List<Check> after = checks.stream().filter(c -> c.n() > last || c.n() == last && together.contains(last)).toList();
         List<Check> sinceFirst = checks.stream().filter(c -> c.n() > first || c.n() == first && together.contains(first)).toList();
-        return new State(files, first, last, before, after, sinceFirst, result(before, after, sinceFirst,
-                attempts(ce.stream().filter(e -> !undoRedo.contains(e)).toList(), sinceFirst.stream().filter(c -> !c.ctrl() && !"notest".equals(c.kind())).toList()), inv.request()));
+        Result r = result(before, after, sinceFirst,
+                attempts(ce.stream().filter(e -> !undoRedo.contains(e)).toList(), sinceFirst.stream().filter(c -> !c.ctrl() && !"notest".equals(c.kind())).toList()), inv.request());
+        // REC-294: "nothing was run" only when that is so
+        boolean none = "NOT VALIDATED".equals(r.label());
+        if (none || r.label().startsWith("CHANGED AGAIN")) {
+            List<Integer> other = new ArrayList<>();
+            for (int i = 0; i < steps.size(); i++) {
+                int n = base + i + 1;
+                if (n > (none ? first : last) && unknown(steps.get(i), check(n, steps.get(i), ijTests))) other.add(n);
+            }
+            String where = (other.size() == 1 ? "step " : "steps ") + join(other);
+            if (!other.isEmpty()) r = none
+                    ? new Result("NO TEST RESULT RECOGNIZED", "the agent ran commands after the change (" + where + "), but this report found no test result in them")
+                    : new Result(r.label(), "the code changed after the last check this report recognized; commands ran after it (" + where + "), but no test result was found in them");
+        }
+        return new State(files, first, last, before, after, sinceFirst, r);
     }
 
     /** REC-292: a shell command that wrote this file and, after it, ran the tests. */
@@ -365,6 +380,26 @@ final class ChangeValidation {
         int at = command == null ? -1 : command.indexOf(file);
         Matcher m = SHELL_TEST.matcher(command == null ? "" : command);
         return at >= 0 && m.find(at);
+    }
+
+    private static final Pattern LOOKS = Pattern.compile("(?i)(?:cd|pushd|popd|ls|dir|cat|type|bat|less|more|head|tail|grep|egrep|rg|find|findstr|sed|awk|cut|tr|sort|uniq|wc|diff|cmp|jq|xargs|tee|echo|printf|git|rm|rmdir|del|mkdir|cp|copy|mv|move|touch|chmod|pwd|sleep|wait|timeout|which|where|command|stat|file|du|ps|netstat|lsof|tasklist|jps|sha256sum|md5sum|date|env|export|set|unset|read|true|false|exit|break|continue|test|Get-[A-Za-z]+|Select-[A-Za-z]+|Where-Object|ForEach-Object|Sort-Object|Format-[A-Za-z]+|Out-[A-Za-z]+|Write-[A-Za-z]+|Set-Location|Start-Sleep|Remove-Item|Copy-Item|Move-Item|New-Item|Test-Path|Test-NetConnection|Stop-Process)");
+    private static final Pattern SHELL_WORD = Pattern.compile("^(?:while|until|if|then|elif|else|do|!|time|sudo)\\s+");
+
+    /** REC-294: a shell command that is no known check and does more than look at files, wait or tidy up; as the page's cvUnknown. */
+    static boolean unknown(ActivityStore.Step s, Check c) {
+        if (s.running() || !ActivityKinds.COMMAND.equals(ActivityKinds.kind(s))) return false;
+        if (c != null) return "notest".equals(c.kind()) && c.out().startsWith("no test result recorded");
+        String cmd = command(s);
+        if (STOPS.matcher(cmd).find() || REQUEST.matcher(cmd).find()) return false;
+        cmd = cmd.replaceAll("(?s)<<-?\\s*['\"]?(\\w+)['\"]?([^\\n]*)\\n.*?\\n\\s*\\1(?=\\s|$)", "$2").replaceAll("\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'", "x");
+        for (String part : cmd.split("&&|\\|\\||[;|&\\n]")) {
+            String p = part.replaceFirst("^[\\s({]+", "");
+            while (SHELL_WORD.matcher(p).find()) p = SHELL_WORD.matcher(p).replaceFirst("").strip();
+            Matcher w = Pattern.compile("^[^\\s(){}<>]+").matcher(p.replaceFirst("^(?:\\w+=\\S*\\s*)+", ""));
+            if (!w.find() || !w.group().matches("[\\w.~$/\\\\:-]*[A-Za-z].*") || w.group().matches("\\d.*|for|while|until|if|then|elif|else|fi|do|done|in|case|esac|x")) continue;
+            if (!LOOKS.matcher(w.group().replaceFirst("^.*[\\\\/]", "").replaceFirst("(?i)\\.exe$", "")).matches()) return true;
+        }
+        return false;
     }
 
     /** REC-223: how many times the code was changed and then checked: a new attempt starts with a change after a check. */
