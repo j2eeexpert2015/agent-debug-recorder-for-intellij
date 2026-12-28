@@ -219,4 +219,13 @@ class ChangeValidationTest {
         List<ChangeValidation.Check> sent = List.of(new ChangeValidation.Check(9, "req", "POST /api/orders", false, "ready: 000 (no answer)"));
         assertEquals("checked with requests that failed, no test was run", ChangeValidation.result(List.of(), sent, sent, 1, "Two orders").why());
     }
+
+    @Test
+    @DisplayName("CV-13 (REC-292): tests that a shell command runs after writing the file check that change; tests before it do not")
+    void testsInTheCommandThatWrote() {
+        assertTrue(ChangeValidation.testsAfterWriting("cat > src/A.java <<'EOF'\nx\nEOF\n./mvnw -q test", "A.java"));
+        assertFalse(ChangeValidation.testsAfterWriting("./mvnw -q test; sed -i s/a/b/ src/A.java", "A.java"));
+        assertFalse(ChangeValidation.testsAfterWriting("sed -i s/a/b/ src/A.java", "A.java"));
+        assertFalse(ChangeValidation.testsAfterWriting(null, "A.java"));
+    }
 }

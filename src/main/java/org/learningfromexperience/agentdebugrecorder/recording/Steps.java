@@ -883,6 +883,12 @@ public final class Steps {
         List<String> changed = response == null ? List.of() : changedByCommand(responseText(response));
         if (!changed.isEmpty())
             details.add("Changed files (Claude Code's note on the command): " + String.join(", ", changed));
+        // REC-292: a source file the command writes, from its own text; the note above names only files read before
+        if (changed.isEmpty() && response != null && name.server() == null && ("Bash".equals(name.tool()) || "PowerShell".equals(name.tool()))
+                && error == null && !failed(response) && input.get("command") instanceof String command) {
+            changed = ShellWrites.files(command);
+            if (!changed.isEmpty()) details.add("Changed files (written by the command, read from its text): " + String.join(", ", changed));
+        }
         details.add(TECH);
         details.add("Tool: " + name.tool());
         if (!changed.isEmpty()) details.add(CHANGED_CODE + String.join(", ", changed));

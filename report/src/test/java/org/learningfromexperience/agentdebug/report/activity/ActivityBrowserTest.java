@@ -3548,4 +3548,34 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
+
+    @Test
+    @DisplayName("BR-86 (REC-292): a source file written by a shell command is among the changed files, the edits of the other files keep their lines, and tests run later in that command check the change")
+    void writtenByAShellCommand() {
+        List<String> problems = new ArrayList<>();
+        String write = "cat > src/main/java/demo/Registry.java <<'EOF'\n    class Registry { }\n    EOF";
+        for (boolean tests : new boolean[]{false, true}) {
+            List<String> d = new ArrayList<>(tests ? List.of("Maven test run, from its JUnit reports:", "1 passed, 0 failed. Took 2.0 s.", "Passed: RetryTest.sameOrder (0.1 s)") : List.of());
+            d.addAll(List.of("Arguments:", "  command:", "    " + write + (tests ? "\n    ./mvnw -Dtest=RetryTest test" : ""), "Result:", "  stdout: ok",
+                    "Changed files (written by the command, read from its text): Registry.java", ReportFormat.TECHNICAL_DETAILS, "Tool: Bash", "Changed: Registry.java",
+                    "Source: agent hook, reported by the agent"));
+            if (tests) d.add("Tests: passed=1 failed=0 skipped=0 stopped=false");
+            List<ActivityStore.Step> steps = List.of(
+                    mavenRun("./mvnw -Dtest=RetryTest test", List.of("Failed: RetryTest.sameOrder: expected 1081 but was 1082"), 0, 1, "x", "2026-11-30T17:25:01Z"),
+                    codeChange(10),
+                    at("OTHER", "Shell: cat > Registry.java", "OK", 20, d.stream().flatMap(String::lines).toList()));
+            Page page = conclusion(problems, asked("Two orders", steps, "## Root cause\nThe retry does not wait.\n\n## Fix\nDone."));
+            try {
+                String code = (String) page.evaluate("() => document.getElementById('fvcode').innerText");
+                assertTrue(code.contains("Registry.java") && code.contains("Written by a shell command") && code.contains("OrderRepository.java") && code.contains("+"), code);
+                page.click(tab("Changes"));
+                String cv = (String) page.evaluate("() => document.getElementById('cv').innerText");
+                assertTrue(cv.contains("Code changed: ") && cv.contains("Registry.java"), cv);
+                assertEquals(!tests, cv.contains("NOT VALIDATED") || cv.contains("nothing was run or checked after the change"), cv);
+            } finally {
+                page.close();
+            }
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }

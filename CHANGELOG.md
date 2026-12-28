@@ -17,6 +17,8 @@
 - In the picture, one value read at one pause was OBSERVED in every box with the same line. Now only the box of that
   pause is; when the recording cannot tell which box it was, the box says so.
 - In the picture, a case that passes could be marked OBSERVED from what a failing run had printed.
+- A source file the agent wrote with a shell command (`cat > Order.java`, `sed -i`, `tee`, `Set-Content`) was missing from
+  the changed files, without a word. It is now named there, with its step; its lines are not compared.
 - A value could be listed at a second pause where it was not shown, when the agent waited for a pause it was already at.
 
 ## [0.5.16] - 2026-12-27

@@ -489,11 +489,13 @@ function edEntries(list){var out=[];(list||[]).forEach(function(s){if(akind(s)!=
 function edBlock(st){var E=edEntries(st.seen);if(!E.length)return '';
   // REC-264: the same net change per file as in Changes & Validation, not each edit's old and new text one after the other
   // (the lines that stay stood there twice); code first, a new test folded. Only when every edit could be added up.
-  var v=cvState(st);if(v&&v.files.length&&v.files.every(function(f){return f.ops;})){
+  // REC-292: a file changed only by a shell command has no lines to add up: it is named, and the others stay as they are
+  var v=cvState(st),sh=function(f){return !f.ops&&f.entries.every(function(e){return e.shell;});};if(v&&v.files.some(function(f){return f.ops;})&&v.files.every(function(f){return f.ops||sh(f);})){
     var F=v.files.filter(function(f){return !f.test;}).concat(v.files.filter(function(f){return f.test;}));
     return '<div class="fvp" id="fvcode"><h3>Code changed during this investigation <span class="tag obs">OBSERVED</span></h3>'
       +'<p class="fvobs">Recorded from the edits of the '+esc(agT())+': each file before the first edit compared with it after the last.</p>'
-      +F.map(function(f){var nw=f.net&&f.net.isNew,l=0;f.ops.some(function(o){if(o[0]!=='=')l=o[2];return l;});
+      +F.map(function(f){if(sh(f))return '<p class="fvcf"><code>'+esc(f.file)+'</code> &#183; '+fvSteps(f.entries.map(function(e){return e.n;}))+'</p><div class="fvmiss">Written by a shell command: its text is in the step. The lines before were not recorded.</div>';
+        var nw=f.net&&f.net.isNew,l=0;f.ops.some(function(o){if(o[0]!=='=')l=o[2];return l;});
         var h='<p class="fvcf"><code>'+esc(f.file+(l&&!nw?':'+l:''))+'</code> '+(f.test?'<span class="cvtag">TEST</span> ':'')+'&#183; '+(nw?'new file, '+f.add+' lines':'<span class="cvp">+'+f.add+'</span> <span class="cvm2">\u2212'+f.del+'</span>')+' &#183; '+fvSteps(f.entries.map(function(e){return e.n;}))+'</p>';
         return nw&&F.length>1?'<details class="more" data-k="ed'+esc(f.file)+'"><summary>'+h.replace(/<\/?p[^>]*>/g,'')+'</summary>'+cvHunks(f.ops)+'</details>':h+cvHunks(f.ops);}).join('')+'</div>';}
   return '<div class="fvp" id="fvcode"><h3>Code changed during this investigation <span class="tag obs">OBSERVED</span></h3>'
@@ -744,8 +746,11 @@ function cvState0(st){
   // are the change; while it works, it may still be preparing the check.
   var code=E.filter(function(e){return !cvIsTestFile(String(edArg(D.steps[e.n-1],'file_path')||e.file));}),CE=code.length?code:st.fin?E:[];
   var first=CE.length?CE[0].n:Infinity,last=CE.length?CE[CE.length-1].n:Infinity;
-  var before=checks.filter(function(c){return c.s.n<first;}),after=checks.filter(function(c){return c.s.n>last;}),
-    sinceFirst=checks.filter(function(c){return c.s.n>first;});
+  var before=checks.filter(function(c){return c.s.n<first;}),
+    // REC-292: one shell command that wrote a file and then ran the tests: a check of that change
+    then=function(c,n){if(c.s.n!==n||c.k!=='test'&&c.k!=='notest'||!c.s.args||!c.s.args.Changed)return false;var q=cvShellCmd(c.s),i=q.indexOf(String(c.s.args.Changed));return i>=0&&CV_SHELL_TEST.test(q.slice(i));},
+    after=checks.filter(function(c){return c.s.n>last||then(c,last);}),
+    sinceFirst=checks.filter(function(c){return c.s.n>first||then(c,first);});
   var files=[],byFile={};E.forEach(function(e){var s=D.steps[e.n-1],p=String(edArg(s,'file_path')||e.file);
     if(!byFile[p]){byFile[p]={path:p,file:e.file,entries:[],steps:[]};files.push(byFile[p]);}byFile[p].entries.push(e);byFile[p].steps.push(s);});
   files.forEach(function(f){f.test=cvIsTestFile(f.path);var all=f.entries.every(function(e){return /^(Edit|MultiEdit|Write)$/.test(e.tool);});
@@ -1127,6 +1132,7 @@ function cvHTML(st){var v=cvState(st);if(!v||!v.CE.length)return '';var r=v.res,
   var files=v.files.filter(function(f){return !f.test;}).concat(v.files.filter(function(f){return f.test;})).map(function(f){var h='<div class="cvf"><div class="cvfh"><code>'+esc(f.file)+'</code> <span class="cvtag">'+(f.test?'TEST':'CODE')+'</span> by the '+A
       +' &#183; '+(f.net&&f.net.isNew?'new file':f.entries.length+' edit'+(f.entries.length>1?'s':''))+(f.ops?' &#183; <span class="cvp">+'+f.add+'</span> <span class="cvm2">−'+f.del+'</span>':'')+' '+cvLinks(f.entries)+'</div>';
     if(f.ops)return h+'<div class="cvnote">One net change: the file before the first edit compared with it after the last</div>'+cvHunks(f.ops)+'</div>';
+    if(f.entries.every(function(e){return e.shell;}))return h+'<div class="fvmiss">Written by a shell command: its text is in the step. The lines before were not recorded, so the net change is not shown.</div></div>';
     return h+'<div class="fvmiss">The net change could not be worked out from the recording (an edit was cut or made another way); each change is in the Conclusion.</div></div>';}).join('');
   // the same check before the change and after the last one, side by side, not judged
   var PR=cvPairs(v),pairs=PR.pairs,quiet=PR.quiet;

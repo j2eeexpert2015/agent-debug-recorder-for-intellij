@@ -316,6 +316,7 @@ final class ChangeValidation {
         Map<String, List<Integer>> files = new LinkedHashMap<>();
         List<Integer> code = new ArrayList<>(), all = new ArrayList<>();
         List<Check> checks = new ArrayList<>();
+        Set<Integer> together = new java.util.HashSet<>();   // REC-292: one command that wrote a file and then ran the tests
         List<String[]> edits = new ArrayList<>();   // REC-233: {file, old_string, new_string, step} of each Edit
         for (int i = 0; i < steps.size(); i++) {
             ActivityStore.Step s = steps.get(i);
@@ -329,7 +330,8 @@ final class ChangeValidation {
                 String old = ActivityKinds.block(d.reader(), "old_string"), neu = ActivityKinds.block(d.reader(), "new_string");
                 if ("Edit".equals(ActivityKinds.line(d.technical(), "Tool: ")) && old != null && neu != null && !old.equals(neu))
                     edits.add(new String[]{path, old, neu, Integer.toString(n)});
-                continue;
+                if (!testsAfterWriting(command(s), path)) continue;
+                together.add(n);
             }
             Check c = check(n, s, ijTests);
             if (c == null) continue;
@@ -352,10 +354,17 @@ final class ChangeValidation {
         checks.replaceAll(c -> windows.stream().anyMatch(w -> c.n() > w[0] && c.n() < w[1]) ? withoutTheFix(c) : c);
         int first = ce.get(0), last = ce.get(ce.size() - 1);
         List<Check> before = checks.stream().filter(c -> c.n() < first).toList();
-        List<Check> after = checks.stream().filter(c -> c.n() > last).toList();
-        List<Check> sinceFirst = checks.stream().filter(c -> c.n() > first).toList();
+        List<Check> after = checks.stream().filter(c -> c.n() > last || c.n() == last && together.contains(last)).toList();
+        List<Check> sinceFirst = checks.stream().filter(c -> c.n() > first || c.n() == first && together.contains(first)).toList();
         return new State(files, first, last, before, after, sinceFirst, result(before, after, sinceFirst,
                 attempts(ce.stream().filter(e -> !undoRedo.contains(e)).toList(), sinceFirst.stream().filter(c -> !c.ctrl() && !"notest".equals(c.kind())).toList()), inv.request()));
+    }
+
+    /** REC-292: a shell command that wrote this file and, after it, ran the tests. */
+    static boolean testsAfterWriting(String command, String file) {
+        int at = command == null ? -1 : command.indexOf(file);
+        Matcher m = SHELL_TEST.matcher(command == null ? "" : command);
+        return at >= 0 && m.find(at);
     }
 
     /** REC-223: how many times the code was changed and then checked: a new attempt starts with a change after a check. */
