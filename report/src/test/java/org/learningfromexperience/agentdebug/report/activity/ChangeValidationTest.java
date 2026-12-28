@@ -203,4 +203,20 @@ class ChangeValidationTest {
         ChangeValidation.Check c = ChangeValidation.check(3, s, true);
         assertEquals("notest: no test ran", c.kind() + ": " + c.out());
     }
+
+    @Test
+    @DisplayName("CV-12 (REC-286, REC-287): a run in IntelliJ in which no test ran is no failed test; a request that got status 000 and nothing else was not answered")
+    void noTestInIntelliJAndNoAnswer() {
+        ActivityStore.Step s = new ActivityStore.Step("OTHER", "IntelliJ test run: agent-debug-tests (no tests ran)", "INFO", List.of("No tests ran.",
+                ReportFormat.TECHNICAL_DETAILS, "Tests: passed=0 failed=0 skipped=0 stopped=false"), 10, "2026-11-30T17:25:00Z", "2026-11-30T17:25:01Z");
+        ChangeValidation.Check c = ChangeValidation.check(3, s, true);
+        assertEquals("notest: no test ran", c.kind() + ": " + c.out());
+        String cmd = "curl -s -w \"%{http_code}\" http://localhost:8080/api/ready";
+        assertTrue(ChangeValidation.unanswered(cmd, "ready: 000", "ready: 000\ncurl exit 7"));
+        assertFalse(ChangeValidation.unanswered(cmd, "000", "000\n000\n200"), "a loop that waits until the program answers");
+        assertFalse(ChangeValidation.unanswered(cmd, "000", "000\n{\"orderId\":1081}"), "the browser gave up, the retry was answered");
+        assertFalse(ChangeValidation.unanswered("cat a.log", "000", "000"));
+        List<ChangeValidation.Check> sent = List.of(new ChangeValidation.Check(9, "req", "POST /api/orders", false, "ready: 000 (no answer)"));
+        assertEquals("checked with requests that failed, no test was run", ChangeValidation.result(List.of(), sent, sent, 1, "Two orders").why());
+    }
 }

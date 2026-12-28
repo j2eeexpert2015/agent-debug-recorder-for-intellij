@@ -129,6 +129,8 @@ final class ChangeValidation {
         Matcher m = TEST_RUN.matcher(t);
         if (m.matches()) {
             String counts = ActivityKinds.line(d.technical(), "Tests: ");
+            if (counts != null && counts.contains("passed=0") && counts.contains("failed=0"))   // REC-286: also a run in IntelliJ
+                return new Check(n, "notest", m.group(1), null, "no test ran");
             boolean failed = counts != null && !counts.contains("failed=0");
             List<String> names = new ArrayList<>();
             for (String l : d.reader()) {
@@ -210,6 +212,7 @@ final class ChangeValidation {
                         ? "sent in the background" : hs.find() ? "HTTP " + hs.group(1) : firstLine.isEmpty() ? "no output" : cut(firstLine, 60);
                 String name = (u.find() ? method + " " + u.group().replaceFirst("^https?://(localhost|127\\.0\\.0\\.1)", "") : cut(cmd, 80))
                         + (pick != null && !"0".equals(pick[2]) ? " + " + pick[2] + " more" : "");
+                if ("OK".equals(s.status()) && unanswered(cmd, firstLine, stdout)) return new Check(n, "req", name, false, cut(firstLine, 60) + " (no answer)");
                 return new Check(n, "req", name, "OK".equals(s.status()) ? null : false, out);
             }
             return null;
@@ -270,6 +273,14 @@ final class ChangeValidation {
         return title.matches("(?s)\\w+: wait until .+ answers.*") || cmd.contains("http_code") && NO_ANSWER.matcher(stdout).find()
                 && !HTTP_STATUS.matcher(stdout).find();
     }
+
+    /** REC-287: curl's status code 000 first, and nothing in the whole output that an answer would leave (a status code, JSON). */
+    static boolean unanswered(String cmd, String firstLine, String stdout) {
+        return cmd.contains("http_code") && ENDS_000.matcher(firstLine).find() && !ANSWERED.matcher(stdout).find();
+    }
+
+    private static final Pattern ENDS_000 = Pattern.compile("(^|[\\s:=])000$");
+    private static final Pattern ANSWERED = Pattern.compile("\\b[1-5]\\d\\d\\b|[{\\[]\\s*[\"{]");
 
     /** REC-272: the class the command starts, or null. */
     static String mainOf(String cmd) {
@@ -430,11 +441,12 @@ final class ChangeValidation {
         boolean launchedBefore = before.stream().anyMatch(c -> "launch".equals(c.kind()));
         boolean launchedAfter = after.stream().anyMatch(c -> "launch".equals(c.kind()));
         boolean requests = after.stream().anyMatch(c -> "req".equals(c.kind()));
+        boolean answered = after.stream().anyMatch(c -> "req".equals(c.kind()) && !Boolean.FALSE.equals(c.ok()));
         boolean debugger = after.stream().anyMatch(c -> "dbg".equals(c.kind()));
         if (launchedBefore && !launchedAfter && requests)
             return new Result("CHECKED THE OLD PROGRAM", "requests went to the program started before the change; it was not started again");
         List<String> how = new ArrayList<>();
-        if (requests) how.add("requests");
+        if (requests) how.add(answered ? "requests" : "requests that failed");
         if (launchedAfter) how.add("the program started again");
         if (debugger) how.add("the debugger");
         return new Result("CHECKED WITH NO TEST RESULT", "checked with " + (how.isEmpty() ? "a command without a test result" : String.join(" and ", how))

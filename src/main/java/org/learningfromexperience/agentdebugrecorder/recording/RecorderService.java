@@ -818,6 +818,7 @@ public final class RecorderService implements Disposable {
             details.add(Steps.PERMISSION_WAIT + permissionWait);
         }
         if (!failed) {
+            if (!backgroundTasks.isEmpty() && ("Bash".equals(name.tool()) || "PowerShell".equals(name.tool()))) stoppedBackground(input, event.toolResponse());
             String task = Steps.backgroundTaskId(name.tool(), input, event.toolResponse());
             if (task != null) {
                 String command = input == null ? "" : String.valueOf(input.getOrDefault("command", ""));
@@ -836,6 +837,15 @@ public final class RecorderService implements Disposable {
         }
         emit(new ReportEvent.StepRecorded(openId, at, kind, failed ? StepStatus.FAILED : nothingRemoved ? StepStatus.INFO : StepStatus.OK, title,
                 details, List.of(), duration));
+    }
+
+    /** REC-285: a background command the agent has just stopped itself is not "still running" at its answer. */
+    private void stoppedBackground(@Nullable Map<String, Object> input, @Nullable Object response) {
+        if (input == null) return;
+        String command = String.valueOf(input.getOrDefault("command", ""));
+        String what = String.valueOf(input.getOrDefault("description", ""));
+        String output = response == null ? "" : Steps.responseText(response);
+        backgroundTasks.values().removeIf(b -> b.shell() && Steps.stopsBackground(command, what, output, b.command(), b.port()));
     }
 
     /** REC-173: the JUnit reports a shell test command wrote, as lines of its step; nothing for other commands. */

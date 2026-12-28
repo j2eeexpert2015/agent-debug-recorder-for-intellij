@@ -865,6 +865,23 @@ public class RecorderServiceTest extends BasePlatformTestCase {
         assertTrue(field, field.contains("\"id\":\"bg7\"") && field.contains("\"port\":\"8081\"") && field.contains("\"cmd\":\"./mvnw -pl shopflow spring-boot:run\""));
     }
 
+    /** R-35 (REC-285): the agent stopped the background command itself before its answer: no longer "still running". */
+    public void testBackgroundCommandTheAgentStopped() throws Exception {
+        agentStartsDebugging("ShopFlowApplication");
+        for (String port : List.of("8080", "8081"))
+            hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_use_id\":\"b" + port + "\","
+                    + "\"tool_input\":{\"command\":\"mvn spring-boot:run\",\"run_in_background\":true,\"description\":\"Start ShopFlow on port " + port + "\"},"
+                    + "\"tool_response\":{\"backgroundTaskId\":\"bg" + port + "\"}}");
+        hook("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\",\"tool_name\":\"PowerShell\",\"tool_use_id\":\"k1\","
+                + "\"tool_input\":{\"command\":\"Stop-Process -Id 5772 -Force; Get-NetTCPConnection -LocalPort 8080\"},\"tool_response\":{\"stdout\":\"port 8080 free\"}}");
+        stop("Root cause: the retry does not wait.");
+        recorder.awaitRecorded();
+        ActivityStore.Step answered = step(current(), "When the agent (Claude) answered: ");
+        assertTrue(answered.title(), answered.title().endsWith(" \u00b7 1 background command still running"));
+        assertTrue(answered.details().toString(), answered.details().stream().anyMatch(l -> l.contains("\"id\":\"bg8081\"")));
+        assertFalse(answered.details().toString(), answered.details().stream().anyMatch(l -> l.contains("bg8080")));
+    }
+
     /**
      * R-34 (REC-209 item 4): while a call runs, the live view gets its logpoint lines so far, at most once per 2
      * seconds; the recorded step at the call's end has them all.
