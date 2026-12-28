@@ -406,6 +406,28 @@ public final class Steps {
         }
         return null;
     }
+    private static final Pattern STOP_COMMAND = Pattern.compile("(^|[\\s;&|({])(taskkill|Stop-Process|pkill|kill(?!\\s+-0)|fuser\\s+-k)\\s");
+    private static final Pattern STILL_THERE = Pattern.compile("(?i)\\bstill\\s+(listening|running|in use|busy|up)\\b|\\bdenied\\b");
+    private static final Pattern PKILL = Pattern.compile("(^|[\\s;&|({])pkill\\s+(?:-\\w+\\s+)*(?:\"([^\"]+)\"|'([^']+)'|([^\\s;&|)}]+))");
+
+    /**
+     * REC-285: whether a shell command that succeeded stopped a command the agent had left running in the background:
+     * it stops a process ({@code taskkill}, {@code Stop-Process}, {@code kill}, ...), it or its description names the
+     * port that command keeps, or its {@code pkill} pattern is in that command, and its output does not say that the
+     * program is still there. Only text the recording already has; nothing is asked of the system.
+     */
+    static boolean stopsBackground(@NotNull String command, @NotNull String description, @NotNull String output,
+                                   @NotNull String backgroundCommand, @Nullable String port) {
+        if (!STOP_COMMAND.matcher(command).find() || STILL_THERE.matcher(output).find()) return false;
+        if (port != null && Pattern.compile("(?<!\\d)" + port + "(?!\\d)").matcher(command + "\n" + description).find()) return true;
+        Matcher m = PKILL.matcher(command);
+        while (m.find()) {
+            String what = m.group(2) != null ? m.group(2) : m.group(3) != null ? m.group(3) : m.group(4);
+            if (what.length() > 3 && backgroundCommand.contains(what)) return true;
+        }
+        return false;
+    }
+
     /** REC-134: the title of the agent's permission request, so it reads as a wait for you, not as the agent's words. */
     public static final String PERMISSION_TITLE = "Waiting for your permission";
     /** REC-134: technical line with the measured wait for your permission inside a tool call, in milliseconds. */
@@ -861,6 +883,12 @@ public final class Steps {
         List<String> changed = response == null ? List.of() : changedByCommand(responseText(response));
         if (!changed.isEmpty())
             details.add("Changed files (Claude Code's note on the command): " + String.join(", ", changed));
+        // REC-292: a source file the command writes, from its own text; the note above names only files read before
+        if (changed.isEmpty() && response != null && name.server() == null && ("Bash".equals(name.tool()) || "PowerShell".equals(name.tool()))
+                && error == null && !failed(response) && input.get("command") instanceof String command) {
+            changed = ShellWrites.files(command);
+            if (!changed.isEmpty()) details.add("Changed files (written by the command, read from its text): " + String.join(", ", changed));
+        }
         details.add(TECH);
         details.add("Tool: " + name.tool());
         if (!changed.isEmpty()) details.add(CHANGED_CODE + String.join(", ", changed));

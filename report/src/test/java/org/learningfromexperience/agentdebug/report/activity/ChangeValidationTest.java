@@ -203,4 +203,65 @@ class ChangeValidationTest {
         ChangeValidation.Check c = ChangeValidation.check(3, s, true);
         assertEquals("notest: no test ran", c.kind() + ": " + c.out());
     }
+
+    @Test
+    @DisplayName("CV-12 (REC-286, REC-287): a run in IntelliJ in which no test ran is no failed test; a request that got status 000 and nothing else was not answered")
+    void noTestInIntelliJAndNoAnswer() {
+        ActivityStore.Step s = new ActivityStore.Step("OTHER", "IntelliJ test run: agent-debug-tests (no tests ran)", "INFO", List.of("No tests ran.",
+                ReportFormat.TECHNICAL_DETAILS, "Tests: passed=0 failed=0 skipped=0 stopped=false"), 10, "2026-11-30T17:25:00Z", "2026-11-30T17:25:01Z");
+        ChangeValidation.Check c = ChangeValidation.check(3, s, true);
+        assertEquals("notest: no test ran", c.kind() + ": " + c.out());
+        String cmd = "curl -s -w \"%{http_code}\" http://localhost:8080/api/ready";
+        assertTrue(ChangeValidation.unanswered(cmd, "ready: 000", "ready: 000\ncurl exit 7"));
+        assertFalse(ChangeValidation.unanswered(cmd, "000", "000\n000\n200"), "a loop that waits until the program answers");
+        assertFalse(ChangeValidation.unanswered(cmd, "000", "000\n{\"orderId\":1081}"), "the browser gave up, the retry was answered");
+        assertFalse(ChangeValidation.unanswered("cat a.log", "000", "000"));
+        List<ChangeValidation.Check> sent = List.of(new ChangeValidation.Check(9, "req", "POST /api/orders", false, "ready: 000 (no answer)"));
+        assertEquals("checked with requests that failed, no test was run", ChangeValidation.result(List.of(), sent, sent, 1, "Two orders").why());
+    }
+
+    @Test
+    @DisplayName("CV-13 (REC-292): tests that a shell command runs after writing the file check that change; tests before it do not")
+    void testsInTheCommandThatWrote() {
+        assertTrue(ChangeValidation.testsAfterWriting("cat > src/A.java <<'EOF'\nx\nEOF\n./mvnw -q test", "A.java"));
+        assertFalse(ChangeValidation.testsAfterWriting("./mvnw -q test; sed -i s/a/b/ src/A.java", "A.java"));
+        assertFalse(ChangeValidation.testsAfterWriting("sed -i s/a/b/ src/A.java", "A.java"));
+        assertFalse(ChangeValidation.testsAfterWriting(null, "A.java"));
+    }
+
+    @Test
+    @DisplayName("CV-14 (REC-293): a test run with ../mvnw is a test run")
+    void wrapperInTheParentFolder() {
+        assertTrue(ChangeValidation.testsAfterWriting("sed -i s/a/b/ src/A.java && ../mvnw -q test", "A.java"));
+        assertFalse(ChangeValidation.testsAfterWriting("sed -i s/a/b/ src/A.java && ls ../mvnw ../src/test", "A.java"));
+    }
+
+    @Test
+    @DisplayName("CV-15 (REC-294): which commands the Markdown report calls not recognized; the same list as the page's in BR-88")
+    void unknownCommands() {
+        for (String c : List.of("java -jar junit-console.jar -c demo.RetryTest", "cd shop && ./run-tests.sh > out.log", "npm test", "cat > T.txt <<EOF\nls\nEOF\nmake check", "C:/tools/ant.exe test | tail -3")) assertTrue(unknown(c), c);
+        for (String c : List.of("git status --short && git diff", "cd shop && cat A.java | grep -n \"mvn test; make x\"", "for i in 1 2; do sleep 3; done", "S=/tmp/x; ls $S; head -3 $S/a.log", "curl -s http://localhost:8080/api/orders", "taskkill /F /PID 12", "cat > notes.txt <<'EOF'\nmake test\nEOF", "Get-Content a.log | Select-String x")) assertFalse(unknown(c), c);
+    }
+
+    private static boolean unknown(String command) {
+        List<String> d = new java.util.ArrayList<>(List.of("Arguments:", "  command:"));
+        for (String l : command.split("\n")) d.add("    " + l);
+        d.addAll(List.of("Result:", "  stdout: x", ReportFormat.TECHNICAL_DETAILS, "Tool: Bash"));
+        return ChangeValidation.unknown(new ActivityStore.Step("OTHER", "Shell: x", "OK", d, 10, "2026-11-30T17:25:00Z", "2026-11-30T17:25:01Z"), null);
+    }
+
+    @Test
+    @DisplayName("CV-16 (REC-296): the fix taken out in one command and put back in a later one; not when it is dropped, edited again between, or another file is copied")
+    void takenOutAndPutBackLater() {
+        String f = "src/main/java/A.java", out = "cp " + f + " $S/A.fixed.java && git checkout -- " + f + " && mvn -q test", in = "cp $S/A.fixed.java " + f + " && mvn -q test";
+        java.util.Map<String, List<Integer>> files = java.util.Map.of("A.java", List.of(2));
+        List<int[]> p = ChangeValidation.parked(new java.util.TreeMap<>(java.util.Map.of(3, out, 4, "mvn test", 5, in)), files);
+        assertEquals(1, p.size());
+        assertTrue(ChangeValidation.whileParked(p, 3, out) && ChangeValidation.whileParked(p, 4, "mvn test"));
+        assertFalse(ChangeValidation.whileParked(p, 5, in) || ChangeValidation.whileParked(p, 6, "mvn test"));
+        assertTrue(ChangeValidation.parked(new java.util.TreeMap<>(java.util.Map.of(3, out)), files).isEmpty(), "dropped for good");
+        assertTrue(ChangeValidation.parked(new java.util.TreeMap<>(java.util.Map.of(3, out, 5, in)), java.util.Map.of("A.java", List.of(2, 4))).isEmpty(), "edited between");
+        assertTrue(ChangeValidation.parked(new java.util.TreeMap<>(java.util.Map.of(3, out, 5, "cp x.txt src/B.java")), files).isEmpty(), "another file");
+        assertTrue(ChangeValidation.parked(new java.util.TreeMap<>(java.util.Map.of(3, out + "; cp $S/A.fixed.java " + f, 5, in)), files).isEmpty(), "put back in the same command: REC-229");
+    }
 }

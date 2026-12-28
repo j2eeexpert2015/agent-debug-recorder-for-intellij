@@ -642,4 +642,23 @@ class StepsTest {
         assertTrue(told.get(0).contains("ran as always") && back.get(0).contains("goes through when it is made again"));
         assertTrue(told.contains("Source: Agent Debug Recorder") && told.toString().contains("agent.debug.recorder.skill.reminder"));
     }
+
+    @Test
+    @DisplayName("S-62 (REC-285): a command that stops a process and names the port, or whose pkill pattern is in the background command, stopped it; one that says it is still there, or names another port, did not")
+    void stopsBackgroundCommand() {
+        String run = "cd shop && mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=8080";
+        String byPort = "$c = Get-NetTCPConnection -LocalPort 8080 -State Listen; if ($c) { Stop-Process -Id $c.OwningProcess -Force }; if ($s) { \"still listening\" } else { \"port 8080 free\" }";
+        assertTrue(Steps.stopsBackground(byPort, "", "listening pid 8896\nport 8080 free", run, "8080"));
+        assertFalse(Steps.stopsBackground(byPort, "", "still listening", run, "8080"));
+        assertFalse(Steps.stopsBackground(byPort, "", "Stop-Process : Access is denied", run, "8080"));
+        assertFalse(Steps.stopsBackground(byPort, "", "port 8080 free", run, "8081"));
+        assertFalse(Steps.stopsBackground(byPort, "", "port 8080 free", run, null));
+        assertTrue(Steps.stopsBackground("taskkill //F //PID 5772", "Stop the shop on port 8080", "SUCCESS", run, "8080"));
+        assertFalse(Steps.stopsBackground("taskkill //F //PID 8080", "Stop the shop", "SUCCESS", "npm run dev", "3000"));
+        assertFalse(Steps.stopsBackground("kill -0 5772", "Is the shop on port 8080 alive", "", run, "8080"));
+        assertFalse(Steps.stopsBackground("curl -s http://localhost:8080/api/products", "", "[]", run, "8080"));
+        assertTrue(Steps.stopsBackground("pkill -f spring-boot:run", "", "", run, null));
+        assertTrue(Steps.stopsBackground("sleep 1; pkill -9 -f 'mvn spring-boot:run'", "", "", run, null));
+        assertFalse(Steps.stopsBackground("pkill -f node", "", "", run, null));
+    }
 }

@@ -33,10 +33,12 @@ import java.util.regex.Pattern;
  */
 public final class ShellTestResults {
 
+    /** Where the build tool is named: as before, or with any folder in front ({@code ../mvnw}), at the start of a command (REC-293). */
+    private static final String START = "(?:(?:^|[\\s;&|(])(?:\\./|\\.\\\\)?|(?:^|[\\n;&|({])\\s*(?:(?:\\w+=\\S*|time)\\s+)*[\"']?[^\\s;&|(){}\"'=<>]*[\\\\/])";
     /** {@code mvn}, {@code mvnw} or {@code ./mvnw.cmd} with a goal that runs tests. */
-    private static final Pattern MAVEN = Pattern.compile("(^|[\\s;&|(])(\\./|\\.\\\\)?mvnw?(\\.cmd)?\\b[^|;&]*\\b(test|verify|install|package|integration-test)\\b");
+    private static final Pattern MAVEN = Pattern.compile(START + "mvnw?(\\.cmd)?\\b[^|;&]*\\b(test|verify|install|package|integration-test)\\b");
     /** {@code gradle} or {@code gradlew} with a task that runs tests. */
-    private static final Pattern GRADLE = Pattern.compile("(^|[\\s;&|(])(\\./|\\.\\\\)?gradlew?(\\.bat)?\\b[^|;&]*\\b(test|check|build)\\b");
+    private static final Pattern GRADLE = Pattern.compile(START + "gradlew?(\\.bat)?\\b[^|;&]*\\b(test|check|build)\\b");
     private static final Pattern TEST_FILTER = Pattern.compile("(?:-Dtest=|--tests[ =])['\"]?([^\\s'\"]+)");
     private static final Pattern MODULE = Pattern.compile("(?:-pl|--projects)[ =]['\"]?([^\\s'\"]+)");
     private static final Set<String> SKIP = Set.of(".git", ".idea", ".gradle", "node_modules", "src", ".claude", "debug-reports");

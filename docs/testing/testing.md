@@ -164,12 +164,17 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | H-26 | (REC-268): the answers as Claude Code reads them: a fact beside the result, or the call sent back with the reason; nothing else is decided | `SkillReminderTest.json` |
 | S-60 | (REC-256): the output of a run the agent reads from IntelliJ's log is kept in lines, start and end; another file as before | `StepsTest.runLogKeptInLines` |
 | S-61 | (REC-268): what the recorder told the agent about the skill is a step that says who said it and how to turn it off | `StepsTest.skillAskedDetails` |
+| S-62 | (REC-285): which command stopped a background command, and which did not | `StepsTest.stopsBackgroundCommand` |
+| SW-1 | (REC-292): the shell forms that write a source file | `ShellWritesTest.written` |
+| SW-2 | (REC-292): what is no change: logs, temp and build folders, quotes, reading, an older version put back | `ShellWritesTest.notWritten` |
+| SW-3 | (REC-292): the step names the file, only after success; Claude Code's own note comes first | `ShellWritesTest.inTheStep` |
 | U-109 | D13 (REC-232): after Clear the status line says Not recording for that finished investigation only; a running or newer one is still shown | `RecorderStatusPanelTest.clearedOnlyWhenFinishedAndTheSame` |
 | U-110 | D13 (REC-232): the script that tells the other views about Clear keeps the id as text; null shows the last one again | `ActivityAppTest.clearedScript` |
 | U-94 | REC-200: the skill asks for a fix to be checked with requests to a program started normally, not in debug mode, unless a pause is needed there | `DebugSkillTest.checkFixWithoutDebugger` |
 | U-93 | REC-194: the skill asks for `projectPath` from the very first call (in the example the agent copies), says not to change or remove breakpoints or logpoints the agent did not set while debugging, checks the status once more at the end and stops a session that started late, does not wait again after a build or launch timeout, and says each router rule once | `DebugSkillTest.part5Rules` |
 | U-92 | REC-185: IntelliJ IDEA 2026.3's breakpoint tools: lists of breakpoints (also JSON text in router mode), removal by ids, exception breakpoints titled in plain words; their kind is BREAKPOINT | `StepsTest.listBreakpointTools` |
 | ST-1..3 | Shell test runs: commands that run tests, the run's name, JUnit reports written during the command, no external entities; a removal that removed nothing | `ShellTestResultsTest` |
+| ST-4 | (REC-293): the build tool with any folder in front, only at the start of a command | `ShellTestResultsTest.withAFolderInFront` |
 | U-87 | B3: tests run in the shell with the build tool (its wrapper when there is one), one command that waits until the tests finish, its output kept short (last lines or the test results), no `sleep` loop; through IntelliJ IDEA only when the user asks | `DebugSkillTest.testsInTheShell` |
 | U-86 | B3: at most the set number of attempts at a fix (3 by default, 1 to 5; REC-227), an attempt defined, environment failures not counted, then the agent stops and says what it tried; files changed with the edit tools | `DebugSkillTest.retryLimitAndEdits` |
 | U-85 | B3: only checks actually made are named, test counts as the run reported them, temporary files in the system's temporary folder | `DebugSkillTest.honestChecksAndTempFiles` |
@@ -192,6 +197,7 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | R-30 | B7: a recording with a debug session and only Bash calls gets one INFO step "No debugger calls from the agent were recorded" naming the server name, once per recording; with an `mcp__idea__` call, none | `RecorderServiceTest.testNoDebuggerCallsIsSaidOnceAsInformation` |
 | R-33 | REC-207: a server the agent started in the background and did not stop: the answer is an answer ("1 background command still running"), with the command, description and port in its step | `RecorderServiceTest.testAnswerWithACommandLeftRunning` |
 | R-34 | REC-212: while a call runs, its logpoint lines reach the live view after 2 s (not before), and the recorded step has them all | `RecorderServiceTest.testLogpointLinesWhileACallRuns` |
+| R-35 | (REC-285): of two background commands the agent stopped one: only the other is still running at its answer | `RecorderServiceTest.testBackgroundCommandTheAgentStopped` |
 | U-60 | Titles: a breakpoint removed by its ID ("Remove breakpoint ConfirmationService.java:29"), `search_file` and the other IntelliJ MCP tools of 2026.2 | `StepsTest.moreToolTitles` |
 | BR-20 | Each tab keeps its place: live with Follow, back on Timeline at the newest row (rows arrived meanwhile); left while reading, or in a report, where you were | `ActivityBrowserTest.tabsKeepTheirPlace` |
 | U-56 | Router mode: an `execute_tool` call read as the tool it runs (name, arguments with their types, execute_tool's projectPath, IntelliJ's error without the router's prefix) | `RouterCallTest.readsTheRoutedTool` |
@@ -300,6 +306,14 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | BR-81 | (REC-270, REC-271, REC-272, REC-277): steps with places of several lines; a program run in the same command as the tests; the regression test the agent wrote | `ActivityBrowserTest.stepsRangesAndOneCommand` |
 | BR-82 | (REC-274): a test that fails with the change and without it is not blamed on the change; an exit code alone is no failed test | `ActivityBrowserTest.failsWithoutTheChangeToo` |
 | BR-83 | (REC-280 to REC-284): a run without a single test; one test under two names; a verdict said twice, words after the equals sign; Reproduce names the session that was started | `ActivityBrowserTest.oneTestTwoNamesAndNoTest` |
+| BR-84 | (REC-287, REC-289, REC-290): a request nobody answered; the pause a value belongs to; two boxes at the same line with one read value | `ActivityBrowserTest.sameLineTwice` |
+| BR-85 | (REC-286, REC-288, REC-291): a run in IntelliJ without a test; the agent's own run is the evidence, not yours after its answer; a passing case and the output of a failing run | `ActivityBrowserTest.theAgentsOwnRun` |
+| BR-86 | (REC-292): a source file written by a shell command among the changed files; tests later in that command | `ActivityBrowserTest.writtenByAShellCommand` |
+| BR-87 | (REC-293): tests run after the change with `../mvnw` count | `ActivityBrowserTest.wrapperInTheParentFolder` |
+| BR-88 | (REC-294): a command after the change that the report does not know is named, not "nothing was run" | `ActivityBrowserTest.unknownCommandAfterTheChange` |
+| BR-89 | (REC-295): without a code change the tab is there and says so | `ActivityBrowserTest.noChangeSaysSo` |
+| BR-90 | (REC-296, REC-297, REC-299): the fix taken out in one command and put back in a later one; the same request before and after; logpoints under the cause | `ActivityBrowserTest.fixTakenOutAndPutBackLater` |
+| BR-91 | (REC-298): the verdict written with the case, not with the result | `ActivityBrowserTest.verdictWithTheCase` |
 | BR-56 | D11: live view: the place of a logpoint output line (`File.java:line`) calls `openSource`; the saved report keeps it as text (0.5.9) | `ActivityBrowserTest.logpointOutputOpensCode` |
 | BR-38 | E16: Changes & validation tab: result and the agent's verdict (AGENT), the checklist, one net change per file (whole lines), the same test before and after ("differs"), every check after the change; FAILED when the test still fails; the Markdown section | `ActivityBrowserTest.changesAndValidationTab` |
 | CV-1..CV-3 | E16: the result rule (latest run per test after the last change: PASSED, MIXED, FAILED; NOT VALIDATED, CHANGED AGAIN AFTER THE LAST CHECK, CHECKED THE OLD PROGRAM, CHECKED WITH NO TEST RESULT); test files | `ChangeValidationTest` |
@@ -311,6 +325,11 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | CV-9 | (REC-253): the tests the prompt names decide; another failing test is named after them | `ChangeValidationTest.reportedTestsDecide` |
 | CV-10 | (REC-272, REC-273, REC-274): the class a command starts, also beside tests; a wait for a port is no check; an exit code alone; fails without the change too | `ChangeValidationTest.programBesideTestsProbesAndExitCodes` |
 | CV-11 | (REC-280): a build in which no test ran is no test result | `ChangeValidationTest.noTestRan` |
+| CV-12 | (REC-286, REC-287): no test ran in IntelliJ; a request without an answer | `ChangeValidationTest.noTestInIntelliJAndNoAnswer` |
+| CV-13 | (REC-292): tests after the write in one command check it, tests before it do not | `ChangeValidationTest.testsInTheCommandThatWrote` |
+| CV-14 | (REC-293): a test run with `../mvnw` is a test run | `ChangeValidationTest.wrapperInTheParentFolder` |
+| CV-15 | (REC-294): which commands are not recognized, the same list as BR-88 | `ChangeValidationTest.unknownCommands` |
+| CV-16 | (REC-296): the fix taken out in one command and put back in a later one; not when dropped, edited between, or another file | `ChangeValidationTest.takenOutAndPutBackLater` |
 | CV-7 | E16 (REC-233): an Edit that undoes an earlier one exactly and a later Edit that puts it back are a pair; taken out and not put back, or in another file, is not; a failed test between them becomes "without the fix … as a regression test should" | `ChangeValidationTest.undoneByEdit` |
 | RH-2 | E26 (REC-229): the user name as %USERNAME% or $USER where it stands as a word; not inside another word, not a common or short name | `RedactionHomeTest.hideUser` |
 | RH-3 | (REC-278): a home folder cut in the middle of the user name is hidden too | `RedactionHomeTest.hideCutHome` |

@@ -78,4 +78,15 @@ class ShellTestResultsTest {
         assertFalse(Steps.nothingRemoved("xdebug_remove_breakpoint", "{\"removed\": true, \"removedCount\": 1}"));
         assertFalse(Steps.nothingRemoved("xdebug_set_breakpoint", "{\"removed\": false}"));
     }
+
+    @Test
+    @DisplayName("ST-4 (REC-293): the build tool may be called with any folder in front, at the start of a command; naming its file in another command runs no tests")
+    void withAFolderInFront() {
+        for (String c : List.of("cd \"C:/x/shopflow\" && ../mvnw -q -B test -Dtest=RetryTest 2>&1", "../../mvnw verify", "..\\mvnw.cmd test", "/c/tools/maven/bin/mvn test",
+                "JAVA_HOME=/c/jdk ../mvnw test", "& \"C:\\x\\mvnw.cmd\" test", "cd x\n../mvnw test"))
+            assertEquals("Maven", ShellTestResults.tool(c), c);
+        assertEquals("Gradle", ShellTestResults.tool("cd app; ../gradlew check"));
+        for (String c : List.of("ls ../mvnw ../src/test", "cat ../mvnw; ls test", "grep -n test ../mvnw", "head -3 ../gradlew test/x"))
+            assertNull(ShellTestResults.tool(c), c);
+    }
 }
