@@ -28,6 +28,12 @@
 - A source file the agent wrote with a shell command (`cat > Order.java`, `sed -i`, `tee`, `Set-Content`) was missing from
   the changed files, without a word. It is now named there, with its step; its lines are not compared.
 - A value could be listed at a second pause where it was not shown, when the agent waited for a pause it was already at.
+- When the agent took its fix out, ran the test and put the fix back with a later command, the failing test was shown as a
+  failure after the change, and the report said there was "no run without the change". It is now a run without the fix.
+- The report said "No check was made both before the change and after it" although the same request had been sent both
+  times. It now names the two steps.
+- The picture was missing when the agent wrote "correct" or "wrong" with the case and not with the result.
+- "Cause seen in the debugger" left out values that logpoints had printed.
 
 ## [0.5.16] - 2026-12-27
 

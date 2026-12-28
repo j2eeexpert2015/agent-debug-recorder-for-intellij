@@ -249,4 +249,19 @@ class ChangeValidationTest {
         d.addAll(List.of("Result:", "  stdout: x", ReportFormat.TECHNICAL_DETAILS, "Tool: Bash"));
         return ChangeValidation.unknown(new ActivityStore.Step("OTHER", "Shell: x", "OK", d, 10, "2026-11-30T17:25:00Z", "2026-11-30T17:25:01Z"), null);
     }
+
+    @Test
+    @DisplayName("CV-16 (REC-296): the fix taken out in one command and put back in a later one; not when it is dropped, edited again between, or another file is copied")
+    void takenOutAndPutBackLater() {
+        String f = "src/main/java/A.java", out = "cp " + f + " $S/A.fixed.java && git checkout -- " + f + " && mvn -q test", in = "cp $S/A.fixed.java " + f + " && mvn -q test";
+        java.util.Map<String, List<Integer>> files = java.util.Map.of("A.java", List.of(2));
+        List<int[]> p = ChangeValidation.parked(new java.util.TreeMap<>(java.util.Map.of(3, out, 4, "mvn test", 5, in)), files);
+        assertEquals(1, p.size());
+        assertTrue(ChangeValidation.whileParked(p, 3, out) && ChangeValidation.whileParked(p, 4, "mvn test"));
+        assertFalse(ChangeValidation.whileParked(p, 5, in) || ChangeValidation.whileParked(p, 6, "mvn test"));
+        assertTrue(ChangeValidation.parked(new java.util.TreeMap<>(java.util.Map.of(3, out)), files).isEmpty(), "dropped for good");
+        assertTrue(ChangeValidation.parked(new java.util.TreeMap<>(java.util.Map.of(3, out, 5, in)), java.util.Map.of("A.java", List.of(2, 4))).isEmpty(), "edited between");
+        assertTrue(ChangeValidation.parked(new java.util.TreeMap<>(java.util.Map.of(3, out, 5, "cp x.txt src/B.java")), files).isEmpty(), "another file");
+        assertTrue(ChangeValidation.parked(new java.util.TreeMap<>(java.util.Map.of(3, out + "; cp $S/A.fixed.java " + f, 5, in)), files).isEmpty(), "put back in the same command: REC-229");
+    }
 }

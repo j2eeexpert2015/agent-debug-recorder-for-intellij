@@ -620,6 +620,22 @@ function cvUndo(E){var ed=E.map(function(e){var s=D.steps[e.n-1];return {n:e.n,t
       for(var k=i+1;k<ed.length;k++){var z=ed[k];
         if(!skip[z.n]&&z.f===x.f&&z.o===x.w&&z.w===x.o){skip[x.n]=skip[z.n]=true;win.push([x.n,z.n]);return;}}}});
   return {skip:skip,win:win};}
+// REC-296 (run of 29 Dec 2026 00:51): the fix taken out with git checkout -- / git restore in one command and copied back
+// in a later one. The tests between are runs without the fix, as in REC-229. Only when a changed file is named by both and
+// was not edited between: a change that is dropped for good stays an ordinary run. [[step, step]…]
+function cvLast(p){return String(p).replace(/["']/g,'').split(/[\\\/]/).pop();}
+function cvParked(L,CE){var S=L.filter(function(s){return isShell(s)&&s.status==='OK'&&s.end!=null;}).map(function(s){return {n:s.n,c:cvShellCmd(s)};}),out=[];
+  S.forEach(function(x){var i=x.c.search(CV_REVERT);if(i<0)return;
+    var seg=x.c.slice(i).split(/[;|\n]|&&/)[0],F=CE.filter(function(e){return e.n<x.n;}).map(function(e){return e.file;}).filter(function(f){return seg.split(/\s+/).some(function(w){return cvLast(w)===f;});});
+    if(!F.length||cvCopiesTo(x.c.slice(i),F)>=0)return;
+    var y=S.filter(function(q){return q.n>x.n&&cvCopiesTo(q.c,F)>=0;})[0];
+    if(!y||CE.some(function(e){return e.n>x.n&&e.n<y.n&&F.indexOf(e.file)>=0;}))return;out.push({from:x.n,to:y.n,a:i,b:cvCopiesTo(y.c,F)});});
+  return out;}
+function cvCopiesTo(c,F){var re=/(?:^|[;&|(]\s*|\n\s*)(?:cp|copy|Copy-Item|mv|move)\s([^;&|\n]*)/g,m;
+  while((m=re.exec(c))){var w=m[1].trim().split(/\s+/).filter(function(x){return !/^\d?>/.test(x);});if(w.length>1&&F.indexOf(cvLast(w[w.length-1]))>=0&&!/^["']?(\/tmp\/|\$)/.test(w[w.length-1]))return m.index;}return -1;}
+// a test of the first command after the fix was taken out, of the last one before it was put back, or of a step between
+function cvIsParked(P,c){return P.some(function(p){var n=c.s.n;if(n>p.from&&n<p.to)return true;if(n!==p.from&&n!==p.to)return false;
+  var t=cvShellCmd(c.s).search(CV_SHELL_TEST);return t>=0&&(n===p.from?t>p.a:t<p.b);});}
 function cvCheck0(s,ijTests){var t=s.title||'',tool=s.tool||'',m;
   if(s.end==null)return null;
   if((m=t.match(CV_TEST_RUN))){var c=String(s.args.Tests||''),f=+(c.match(/failed=(\d+)/)||[0,0])[1],p=+(c.match(/passed=(\d+)/)||[0,0])[1];
@@ -756,6 +772,7 @@ function cvState0(st){
   // are the change; while it works, it may still be preparing the check.
   var code=E.filter(function(e){return !cvIsTestFile(String(edArg(D.steps[e.n-1],'file_path')||e.file));}),CE=code.length?code:st.fin?E:[];
   var first=CE.length?CE[0].n:Infinity,last=CE.length?CE[CE.length-1].n:Infinity;
+  var PK=cvParked(L,E);if(PK.length)checks.forEach(function(c){if(c.k==='test'&&cvIsParked(PK,c))cvCtrl(c);});
   var before=checks.filter(function(c){return c.s.n<first;}),
     // REC-292: one shell command that wrote a file and then ran the tests: a check of that change
     then=function(c,n){if(c.s.n!==n||c.k!=='test'&&c.k!=='notest'||!c.s.args||!c.s.args.Changed)return false;var q=cvShellCmd(c.s),i=q.indexOf(String(c.s.args.Changed));return i>=0&&CV_SHELL_TEST.test(q.slice(i));},
@@ -883,6 +900,12 @@ function cvPairs(v){var pairs=[],bm={},am={},rowsX=[],quiet=0,skipC=function(c){
   var bare=function(c){return c.expr&&c.out.indexOf(c.expr+' = ')===0?Object.assign({},c,{out:c.out.slice(c.expr.length+3)}):c;};   // the value alone
   Object.keys(bm).forEach(function(k){if(am[k]&&!(named(bm[k])&&named(am[k])))pairs.push([bare(bm[k]),bare(am[k])]);});
   return {pairs:rowsX.concat(pairs),quiet:quiet};}
+// REC-297: the same request sent before the change and after it, in commands that print different things: named, not
+// compared, and never "no check was made"
+function cvLogged(st,v){return st.seen.filter(function(s){return s.n<v.first&&s.args&&s.args.LogpointHits;}).map(function(s){return s.n;});}   // REC-299: values printed without a pause
+function cvSameReq(v){var rk=function(c){return String(c.name).replace(/ \+ \d+ more$/,'');},B=v.before.filter(function(c){return c.k==='req'&&c.ok!==false;}),A=v.after.filter(function(c){return c.k==='req'&&c.ok!==false;}),r=null;
+  B.slice().sort(function(x,y){return (/background/.test(y.out||'')?0:1)-(/background/.test(x.out||'')?0:1)||y.s.n-x.s.n;}).some(function(b){var a=A.filter(function(x){return rk(x)===rk(b);})[0];if(a)r={name:rk(b),b:b.s.n,a:a.s.n};return a;});
+  return r?'<code>'+esc(r.name)+'</code> was sent before the change '+fvStepLink(r.b)+' and after it '+fvStepLink(r.a)+'; the two commands print different things, so the results are not compared here':'';}
 // The agent's own verdict: the first lines under its "How to check" heading, marked AGENT
 function cvAgent(){var t=String(D&&D.conclusion||''),m=t.match(/^#{1,3}\s*(how to (check|verify)|verif)[^\n]*\n([\s\S]*?)(?=\n#{1,3}\s|(?![\s\S]))/im);
   if(!m)return '';var x=m[3].replace(/```[\s\S]*?```/g,' ').split('\n').filter(function(l){return !/^\s*\|/.test(l);}).join(' ')
@@ -1027,8 +1050,8 @@ function ovHTML0(st){var v=cvState(st);if(!v)return '';var A=esc(agT()),run=v.ru
     repSeen.push(rp?'Seen failing before the change (under Change the code)':'Seen failing in the regression test, before the change (under Change the code)');}
   else if(!rep.length&&!outB&&pauses.length){repMark='ok';repSeen.push('Reached in the debugger (under Find the cause)');}
   var causeLines=[];if(pauses.length){var pby={},pord=[];pauses.forEach(function(c){var w=c.name.replace(/^Paused at /,'')+(c.from?', called from '+c.from:'');if(!(w in pby)){pby[w]=0;pord.push(w);}pby[w]++;});
-    causeLines.push(pauses.length+' pause'+(pauses.length>1?'s':'')+' &#183; '+esc(pord.map(function(w){return w+(pby[w]>1?' \u00d7'+pby[w]:'');}).join(', '))+' '+cvLinks(pauses));}if(vals)causeLines.push(vals+' value'+(vals>1?'s':'')+' read in the debugger');
-  if(!cause.length&&v.CE.length)causeLines.push('No debugger use in this recording before the change');
+    causeLines.push(pauses.length+' pause'+(pauses.length>1?'s':'')+' &#183; '+esc(pord.map(function(w){return w+(pby[w]>1?' \u00d7'+pby[w]:'');}).join(', '))+' '+cvLinks(pauses));}if(vals)causeLines.push(vals+' value'+(vals>1?'s':'')+' read in the debugger');var lpB=cvLogged(st,v);if(lpB.length)causeLines.push('Values printed by logpoints, without a pause '+fvSteps(lpB));
+  if(!cause.length&&!lpB.length&&v.CE.length)causeLines.push('No debugger use in this recording before the change');
   var prepLines=v.files.filter(function(f){return f.prep;}).map(function(f){return 'Wrote the test <b>'+esc(f.file)+'</b> first, to see the problem fail '+cvLinks(f.entries);});
   var lateLines=v.files.filter(function(f){return f.late;}).map(function(f){return (/\.(java|kt)$/.test(f.file)?'Wrote the regression test <b>'+esc(f.file)+'</b> first, to see it fail before the change ':'Wrote test data: <b>'+esc(f.file)+'</b> ')+cvLinks(f.entries);})
     .concat(late.map(function(c){return '<span class="cvold">before the change:</span> '+cvLine(c);}));
@@ -1037,7 +1060,7 @@ function ovHTML0(st){var v=cvState(st);if(!v)return '';var A=esc(agT()),run=v.ru
   var groups=cvGroups(v.sinceFirst,v,st,v.cur==='validate'),att=v.CE.length?cvAttempts(v):[];
   var r=v.res,box=cvResBox(v,st),det='<div class="cvmore"><a href="#" onclick="return avSet(null,\'cv\')">Details: Changes &amp; validation ›</a></div>';
   var stages=cvStage('repro',1,'Reproduce','the problem seen before any change',repMark,prepLines.concat(rep.slice(0,6).map(cvLine)).concat(repSeen).concat(v.cur==='repro'?[runLine]:[]),v,st)
-    +cvStage('cause',2,'Find the cause','the debugger',cause.length?'ok':'todo',causeLines.concat(v.cur==='cause'?[runLine]:[]),v,st)
+    +cvStage('cause',2,'Find the cause','the debugger',cause.length||lpB.length?'ok':'todo',causeLines.concat(v.cur==='cause'?[runLine]:[]),v,st)
     +(att.length>1
       // two or more attempts: one stage, an attempt box each, in order (Ayan, 7 Dec 22:04)
       ?cvStage(v.cur==='change'||v.cur==='validate'?'change':'fix',3,'Fix and validate',att.length+' attempts: each change, then its checks',
@@ -1085,7 +1108,7 @@ function ovStory(v,st){var A=esc(agT()),OB='<span class="tag obs">OBSERVED</span
     h+=row('f','Change','',(S.length?fvSetHtml(S[0],{})+AG:'')+small);
     var R=cvPairs(v).pairs.filter(function(x){return x[0].out!==x[1].out;}).slice(0,4);
     h+=row('p','Before and after',R.length?OB:'',R.length?'<table class="ovst">'+R.map(function(x){return '<tr><td>'+esc(x[0].name.replace(/([a-z0-9])(?=[A-Z])/g,'$1\u200b'))+'</td><td class="b">'+esc(x[0].out)+'</td><td class="ar">&#8594;</td><td class="a">'+esc(x[1].out)+'</td></tr>';}).join('')+'</table>'
-      :'<span class="ovsw">'+(st.fin?'no check was made both before the change and after it':'not checked yet')+'</span>');}
+      :'<span class="ovsw">'+(st.fin?cvSameReq(v)||'no check was made both before the change and after it':'not checked yet')+'</span>');}
   return '<div class="ovstory">'+h+'</div>';}
 // REC-189 (Ayan, 8 Dec 23:10-23:31): the agent's and the run's details at the top of the Overview, kept apart: Agent (as
 // the agent reported it) and Run (observed), then the notes that explain what follows (REC-188 router mode with refused
@@ -1134,10 +1157,11 @@ function cvHTML(st){var v=cvState(st);
     pausesB=v.before.filter(function(c){return c.k==='dbg';}),builds=v.after.filter(function(c){return c.k==='build';}),
     // REC-231: the same request, whatever else its command sent (" + N more")
     keys={};var rk=function(c){return String(c.name).replace(/ \+ \d+ more$/,'');};reqB.forEach(function(c){keys[rk(c)]=1;});var sent=v.reqAfter.filter(function(c){return c.ok!==false;}),again=sent.filter(function(c){return keys[rk(c)];});
+  var lpB=cvLogged(st,v);
   var list='<ul class="cvlist">'
     +chk(failB.length||reqB.length||outB||pausesB.length?'ok':'todo','Problem reproduced before the change'+([].concat(outB?['<b>'+esc(outB.prog)+'</b> ran, output read '+fvStepLink(outB.n)]:[],failB.concat(reqB).slice(0,4).map(cvLine)).join(' &#183; ')||(pausesB.length?'reached in the debugger '+cvLinks(pausesB):'')).replace(/^(?=.)/,': '))
     +(heldB.length?chk('todo','Not counted: '+heldB.map(cvLine).join(' &#183; ')):'')
-    +chk(pausesB.length?'ok':'todo','Cause seen in the debugger'+(pausesB.length?' '+cvLinks(pausesB):': not in this recording'))
+    +chk(pausesB.length||lpB.length?'ok':'todo','Cause seen in the debugger'+(pausesB.length?' '+cvLinks(pausesB):lpB.length?'':': not in this recording')+(lpB.length?' &#183; logpoints '+fvSteps(lpB):''))
     +chk(testsB.some(function(c){return !c.ok;})?'ok':'todo','A test failed before the change'+(testsB.filter(function(c){return !c.ok;}).length?': '+testsB.filter(function(c){return !c.ok;}).map(cvLine).join(' &#183; '):''))
     +chk('ok','Code changed: '+v.files.map(function(f){return esc(f.file);}).join(', ')+' '+cvLinks(v.E))
     +chk(builds.length?'ok':'todo','Built after the last change'+(builds.length?' '+cvLinks(builds):''))
@@ -1156,7 +1180,7 @@ function cvHTML(st){var v=cvState(st);
   var PR=cvPairs(v),pairs=PR.pairs,quiet=PR.quiet;
   var ba=pairs.length?'<table class="cvtab"><tr><th>Check</th><th>Before the change</th><th>After the last change</th><th></th></tr>'+pairs.map(function(p){var same=p[0].out===p[1].out;
       return '<tr><td>'+esc(p[0].name)+'</td><td>'+esc(p[0].out)+' '+fvStepLink(p[0].s.n)+'</td><td>'+esc(p[1].out)+' '+fvStepLink(p[1].s.n)+'</td><td class="'+(same?'cvsame':'cvdiffers')+'">'+(same?'same':'differs')+'</td></tr>';}).join('')+'</table>'+(quiet?'<div class="cvnote">'+quiet+' more test'+(quiet>1?'s':'')+' passed before the change and after it.</div>':'')
-    :'<div class="fvmiss">No check was made both before the change and after it in this recording.</div>';
+    :'<div class="fvmiss">'+(cvSameReq(v)||'No check was made both before the change and after it in this recording')+'.</div>';
   var every=v.sinceFirst.length?'<table class="cvtab"><tr><th>Step</th><th>Time</th><th>Kind</th><th>Check</th><th>Outcome</th></tr>'+v.sinceFirst.map(function(c){
       return '<tr'+(c.s.n<v.last?' class="cvoldr"':'')+'><td>'+fvStepLink(c.s.n)+'</td><td>'+clk(c.s.start)+'</td><td>'+{test:'TEST',notest:'TEST',req:'REQUEST',dbg:'DEBUGGER',build:'BUILD',launch:'START'}[c.k]
         +'</td><td>'+esc(c.name)+(c.s.n<v.last?' <span class="cvold">before the last change</span>':'')+(c.cmd?'<code class="cvcmd">'+esc(c.cmd)+'</code>':'')+'</td><td>'+esc(c.out)+(cvWhy(c)?'<div class="cvwhy">'+esc(cvWhy(c))+'</div>':'')+'</td></tr>';}).join('')+'</table>'
@@ -1202,6 +1226,9 @@ function pvCompare(lines){var R=lines.map(pvCells),h=R[0].map(function(c){return
   if(R.length<3||!R[1].every(function(c){return /^:?-+:?$/.test(c);}))return null;
   var B=R.slice(2);if(B.length<2||B.length>4||B.some(function(r){return r.length!==n||!pvPlain(r[0]);}))return null;
   var rows=B.map(function(r){return {name:pvPlain(r[0]).replace(/^\d+[.)]\s*/,'').replace(/^(passes|passed|fails|failed|correct|wrong)\s*[:\u2013\u2014-]\s*(?=\S)/i,'').replace(/(\S)\s*(?:\((?:passes|fails)\)|\b(?:passes|fails))$/i,'$1').trim(),before:n===4?pvCell(r[1]):null,value:pvCell(r[n-2]),result:pvCell(r[n-1])};});
+  // REC-298: "wrong: retry during the review" | "returns 1082": the verdict stands with the case, not with the result
+  rows.forEach(function(r,i){var m=r.result.ok===null&&!r.result.none&&pvPlain(B[i][0]).match(/^(correct|passes|passed|wrong|incorrect|fails|failed)\s*[:\u2013\u2014-]\s*\S/i);
+    if(m){r.result.ok=/^(correct|pass)/i.test(m[1]);r.result.word=/^(pass|fail)/i.test(m[1])?(r.result.ok?'passes':'fails'):r.result.ok?'correct':'wrong';}});
   // REC-243: a case without a value is honest ("Not read"); only a table with no value at all is no picture
   // REC-258: a result that does not say right or wrong costs that case its mark, not the whole picture
   if(rows.every(function(r){return r.result.ok===null;})||rows.every(function(r){return r.value.none;}))return null;

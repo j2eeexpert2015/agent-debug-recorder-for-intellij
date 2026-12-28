@@ -3635,4 +3635,51 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
+
+    @Test
+    @DisplayName("BR-90 (REC-296, REC-297, REC-299): a test run between git checkout -- file and the copy back in a later command ran without the fix; a change dropped for good did not; the same request before and after is named; logpoints before the change belong to the cause")
+    void fixTakenOutAndPutBackLater() {
+        List<String> problems = new ArrayList<>();
+        for (boolean back : new boolean[]{true, false}) {
+            String f = "src/main/java/OrderRepository.java", post = "curl -s -X POST http://localhost:8080/api/orders";
+            ActivityStore.Step logged = command(5, post + "; echo sent", "first");
+            List<String> d = new ArrayList<>(logged.details());
+            d.add("LogpointHits: {\"hits\":[{\"t\":1,\"p\":\"OrderRepository.java:2\",\"c\":\"OrderRepository\",\"m\":\"find\",\"l\":2,\"x\":\"none\"}],\"notKept\":{}}");
+            List<ActivityStore.Step> steps = List.of(new ActivityStore.Step(logged.kind(), logged.title(), logged.status(), d, 10, logged.startedAt(), logged.finishedAt()),
+                    codeChange(10),
+                    mavenRun("cp " + f + " /tmp/OrderRepository.fixed.java && git checkout -- " + f + " && mvn -q test -Dtest=RetryTest", List.of("Failed: RetryTest.sameOrder: expected 1081 but was 1082"), 0, 1, "x", "2026-11-30T17:25:20Z"),
+                    mavenRun((back ? "cp /tmp/OrderRepository.fixed.java " + f + " && " : "") + "mvn -q test -Dtest=RetryTest", List.of("Passed: RetryTest.sameOrder (1 s)"), 1, 0, "x", "2026-11-30T17:25:30Z"),
+                    command(40, post + " && curl -s http://localhost:8080/api/products", "second"));
+            Page page = conclusion(problems, asked("Two orders", steps, "## Root cause\nThe retry does not wait.\n\n## Fix\nDone."));
+            try {
+                page.click(tab("Changes"));
+                String cv = (String) page.evaluate("() => document.getElementById('cv').innerText");
+                assertEquals(back, cv.contains("Ran without the fix") && cv.contains("without the fix: 0 passed, 1 failed"), cv);
+                assertTrue(cv.contains("was sent before the change") && !cv.contains("No check was made both"), cv);
+                assertTrue(cv.contains("Cause seen in the debugger") && cv.contains("logpoints step 4"), cv);
+            } finally {
+                page.close();
+            }
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-91 (REC-298): the verdict written with the case (correct: / wrong:) and not with the result still gives the picture; without any verdict there is none")
+    void verdictWithTheCase() {
+        List<String> problems = new ArrayList<>();
+        for (boolean verdict : new boolean[]{true, false}) {
+            String answer = "## Root cause\nThe retry does not wait.\n\n## What happened\n| Case | Before it | Deciding value | Result |\n|---|---|---|---|\n"
+                    + "| " + (verdict ? "correct: " : "") + "retry after the first | done | `r.orderFor(key)` = `Optional[1081]` | `placeOrder` returns 1081 |\n"
+                    + "| " + (verdict ? "wrong: " : "") + "retry during the first | running | `r.orderFor(key)` = `Optional.empty` | `placeOrder` creates 1082 |\n\n## Fix\nDone.";
+            Page page = conclusion(problems, asked("Two orders", List.of(codeChange(10)), answer));
+            try {
+                String text = (String) page.evaluate("() => document.querySelector('.fv').innerText");
+                assertEquals(verdict, text.contains("\u2715 wrong") && text.contains("\u2713 correct"), text);
+            } finally {
+                page.close();
+            }
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }

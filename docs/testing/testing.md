@@ -312,6 +312,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | BR-87 | (REC-293): tests run after the change with `../mvnw` count | `ActivityBrowserTest.wrapperInTheParentFolder` |
 | BR-88 | (REC-294): a command after the change that the report does not know is named, not "nothing was run" | `ActivityBrowserTest.unknownCommandAfterTheChange` |
 | BR-89 | (REC-295): without a code change the tab is there and says so | `ActivityBrowserTest.noChangeSaysSo` |
+| BR-90 | (REC-296, REC-297, REC-299): the fix taken out in one command and put back in a later one; the same request before and after; logpoints under the cause | `ActivityBrowserTest.fixTakenOutAndPutBackLater` |
+| BR-91 | (REC-298): the verdict written with the case, not with the result | `ActivityBrowserTest.verdictWithTheCase` |
 | BR-56 | D11: live view: the place of a logpoint output line (`File.java:line`) calls `openSource`; the saved report keeps it as text (0.5.9) | `ActivityBrowserTest.logpointOutputOpensCode` |
 | BR-38 | E16: Changes & validation tab: result and the agent's verdict (AGENT), the checklist, one net change per file (whole lines), the same test before and after ("differs"), every check after the change; FAILED when the test still fails; the Markdown section | `ActivityBrowserTest.changesAndValidationTab` |
 | CV-1..CV-3 | E16: the result rule (latest run per test after the last change: PASSED, MIXED, FAILED; NOT VALIDATED, CHANGED AGAIN AFTER THE LAST CHECK, CHECKED THE OLD PROGRAM, CHECKED WITH NO TEST RESULT); test files | `ChangeValidationTest` |
@@ -327,6 +329,7 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | CV-13 | (REC-292): tests after the write in one command check it, tests before it do not | `ChangeValidationTest.testsInTheCommandThatWrote` |
 | CV-14 | (REC-293): a test run with `../mvnw` is a test run | `ChangeValidationTest.wrapperInTheParentFolder` |
 | CV-15 | (REC-294): which commands are not recognized, the same list as BR-88 | `ChangeValidationTest.unknownCommands` |
+| CV-16 | (REC-296): the fix taken out in one command and put back in a later one; not when dropped, edited between, or another file | `ChangeValidationTest.takenOutAndPutBackLater` |
 | CV-7 | E16 (REC-233): an Edit that undoes an earlier one exactly and a later Edit that puts it back are a pair; taken out and not put back, or in another file, is not; a failed test between them becomes "without the fix … as a regression test should" | `ChangeValidationTest.undoneByEdit` |
 | RH-2 | E26 (REC-229): the user name as %USERNAME% or $USER where it stands as a word; not inside another word, not a common or short name | `RedactionHomeTest.hideUser` |
 | RH-3 | (REC-278): a home folder cut in the middle of the user name is hidden too | `RedactionHomeTest.hideCutHome` |

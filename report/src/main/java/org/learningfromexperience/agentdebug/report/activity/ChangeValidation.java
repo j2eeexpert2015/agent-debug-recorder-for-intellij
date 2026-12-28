@@ -299,6 +299,54 @@ final class ChangeValidation {
         return false;
     }
 
+    private static final Pattern COPY_TO = Pattern.compile("(?:^|[;&|(]\\s*|\\n\\s*)(?:cp|copy|Copy-Item|mv|move)\\s([^;&|\\n]*)");
+
+    /** REC-296: where a command copies something onto one of these files, or -1. */
+    static int copiesTo(String cmd, java.util.Collection<String> files) {
+        Matcher m = COPY_TO.matcher(cmd);
+        while (m.find()) {
+            List<String> w = Pattern.compile("\\s+").splitAsStream(m.group(1).strip()).filter(x -> !x.matches("\\d?>.*")).toList();
+            String to = w.get(w.size() - 1);
+            if (w.size() > 1 && files.contains(fileName(to)) && !to.matches("[\"']?(/tmp/|\\$).*")) return m.start();
+        }
+        return -1;
+    }
+
+    private static String fileName(String path) {
+        return path.replaceAll("[\"']", "").replaceAll("^.*[\\\\/]", "");
+    }
+
+    /**
+     * REC-296: the fix taken out with git checkout -- / git restore in one command and copied back in a later one, as
+     * {step, step, where taken out, where put back}. Only when both name a changed file and it was not edited between.
+     * {@code commands}: step to command, in order; {@code files}: changed file to the steps that changed it.
+     */
+    static List<int[]> parked(Map<Integer, String> commands, Map<String, List<Integer>> files) {
+        List<int[]> out = new ArrayList<>();
+        commands.forEach((n, cmd) -> {
+            Matcher m = REVERT.matcher(cmd);
+            if (!m.find()) return;
+            Set<String> words = new java.util.HashSet<>();
+            for (String w : cmd.substring(m.start()).split("[;|\\n]|&&")[0].split("\\s+")) words.add(fileName(w));
+            List<String> f = files.keySet().stream().filter(x -> words.contains(x) && files.get(x).stream().anyMatch(e -> e < n)).toList();
+            if (f.isEmpty() || copiesTo(cmd.substring(m.start()), f) >= 0) return;
+            commands.entrySet().stream().filter(e -> e.getKey() > n && copiesTo(e.getValue(), f) >= 0).findFirst().ifPresent(e -> {
+                if (f.stream().noneMatch(x -> files.get(x).stream().anyMatch(k -> k > n && k < e.getKey())))
+                    out.add(new int[]{n, e.getKey(), m.start(), copiesTo(e.getValue(), f)});
+            });
+        });
+        return out;
+    }
+
+    /** Whether a test of step {@code n} ran while the fix was taken out. */
+    static boolean whileParked(List<int[]> parked, int n, String cmd) {
+        return parked.stream().anyMatch(p -> {
+            if (n > p[0] && n < p[1]) return true;
+            Matcher t = SHELL_TEST.matcher(cmd);
+            return (n == p[0] || n == p[1]) && t.find() && (n == p[0] ? t.start() > p[2] : t.start() < p[3]);
+        });
+    }
+
     private static boolean isTestTarget(String target) {
         String name = target.replaceAll("^.*[\\\\/]", "");
         return name.toLowerCase(java.util.Locale.ROOT).contains("test") || target.matches("(?s).*[\\\\/]src[\\\\/]test[\\\\/].*");
@@ -353,6 +401,11 @@ final class ChangeValidation {
         Set<Integer> undoRedo = new java.util.HashSet<>();
         windows.forEach(w -> { undoRedo.add(w[0]); undoRedo.add(w[1]); });
         checks.replaceAll(c -> windows.stream().anyMatch(w -> c.n() > w[0] && c.n() < w[1]) ? withoutTheFix(c) : c);
+        Map<Integer, String> commands = new java.util.TreeMap<>();   // REC-296
+        for (int i = 0; i < steps.size(); i++)
+            if (ActivityKinds.COMMAND.equals(ActivityKinds.kind(steps.get(i))) && "OK".equals(steps.get(i).status())) commands.put(base + i + 1, command(steps.get(i)));
+        List<int[]> parked = parked(commands, files);
+        if (!parked.isEmpty()) checks.replaceAll(c -> whileParked(parked, c.n(), commands.getOrDefault(c.n(), "")) ? withoutTheFix(c) : c);
         int first = ce.get(0), last = ce.get(ce.size() - 1);
         List<Check> before = checks.stream().filter(c -> c.n() < first).toList();
         List<Check> after = checks.stream().filter(c -> c.n() > last || c.n() == last && together.contains(last)).toList();
