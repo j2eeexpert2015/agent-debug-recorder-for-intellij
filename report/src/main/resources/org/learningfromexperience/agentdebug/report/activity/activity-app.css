@@ -1100,3 +1100,7 @@ table.cvtab th{background:var(--panel)}table.cvtab td:nth-child(-n+3),table.cvta
    and duration columns give their room to the step's text (time in the tooltip of the number and status, and in the
    step's details). Wider than 620px (a separate or maximized window) nothing changes. */
 @media (max-width:620px){table.c td.t{display:none}}
+/* REC-300: the line's number after the agent's change, beside the number it had: a filled label, the same in light and dark */
+.lnnow,.lnrow b{display:inline-block;background:#ffa726;color:#1b1300;font-family:var(--sans,Inter,sans-serif);font-weight:800;font-size:12.5px;line-height:1.35;padding:2px 9px;border-radius:6px;text-transform:none;letter-spacing:0;white-space:normal;vertical-align:baseline}
+.lnnow{margin:0 4px}.src .lnrow{white-space:normal;padding:3px 8px;background:color-mix(in srgb,#ffa726 20%,transparent)}
+.pvc .lnnow{display:block;width:fit-content;margin:7px 0 2px}

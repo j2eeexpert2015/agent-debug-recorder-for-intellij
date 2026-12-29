@@ -3682,4 +3682,98 @@ class ActivityBrowserTest {
         }
         assertEquals(List.of(), problems, "no script error and no dialog");
     }
+
+    /** The agent puts a lock around the lookup: two lines more above it, one deeper indentation, and the last line rewritten. */
+    private static ActivityStore.Step lockAdded(int second) {
+        return at("OTHER", "Edit OrderService.java", "OK", second, List.of("Arguments:", "  file_path: C:\\demo\\src\\main\\java\\shop\\OrderService.java",
+                "  old_string:", "            var known = registry.orderFor(key);", "            registry.remember(key, 1);",
+                "  new_string:", "            var lock = registry.lockFor(key);", "            synchronized (lock) {", "                var known = registry.orderFor(key);", "                registry.rememberOnce(key, 1);", "            }",
+                "  replace_all: false", "Result:", "  originalFile:", "    class OrderService {", "        void place(String key) {",
+                "            var known = registry.orderFor(key);", "            registry.remember(key, 1);", "        }", "    }",
+                ReportFormat.TECHNICAL_DETAILS, "Tool: Edit"));
+    }
+
+    @Test
+    @DisplayName("BR-92 (REC-300): a place recorded before the agent's change shows the line's number after it (Where it starts, its code, the evidence), a line that was rewritten says so, a number that is already the new one and the fix stay as written; "
+            + "a click opens the new line with its text, from the Conclusion and from the pause in the Timeline; nothing is added without a change")
+    void lineAfterTheChange() {
+        List<String> problems = new ArrayList<>();
+        String answer = "## Root cause\nThe retry finds nothing at `src/main/java/shop/OrderService.java:3`.\n\n## Fix\nA lock, see `OrderService.java:5`.\n\n"
+                + "## Evidence\n- `OrderService.java:3`: `registry.orderFor(key)` was empty.\n- `OrderService.java:4`: `registry.remember(key, 1)` came later.\n"
+                + "- `OrderService.java:5` (after the fix): `registry.orderFor(key)` finds the order.\n\n## How to check\nSend it twice.";
+        ActivityStore.Step pause = pauseAt(5, "shop.OrderService.place:3", "App");
+        for (boolean changed : new boolean[]{true, false}) {
+            List<ActivityStore.Step> steps = changed ? List.of(pause, lockAdded(10)) : List.of(pause);
+            Page saved = conclusion(problems, asked("Two orders", steps, answer));
+            try {
+                String text = (String) saved.evaluate("() => document.querySelector('.fv').innerText");
+                assertEquals(changed, text.contains("OrderService.java:3 \u2192 line 5 after the change by the agent (Claude)"), text);
+                assertEquals(changed, text.contains("now line 5: moved by the change of the agent (Claude)"), text);
+                assertEquals(changed, text.contains("OrderService.java:4 \u2192 changed by the agent (Claude)"), text);
+                assertFalse(text.contains("OrderService.java:5 \u2192"), text);
+            } finally {
+                saved.close();
+            }
+            List<ActivityStore.Step> open = new ArrayList<>(steps);
+            open.add(messageStep(true, answer, "INFO", "answer, waiting for you"));
+            Page live = liveView(problems, with(open, false));
+            try {
+                live.evaluate("() => { window.__calls = []; window.adAction = function (n, a, b) { window.__calls.push([n, a, b]); return ''; }; }");
+                String line = changed ? "5|var known = registry.orderFor(key);" : "3";
+                live.click(tab("Timeline"));
+                live.click("a.srcl:has-text('OrderService.place:3')");
+                assertEquals("open", live.evaluate("() => window.__calls[0][0]"));
+                assertEquals(line, live.evaluate("() => window.__calls[0][2]"));
+                live.click(tab("Conclusion"));
+                live.click(".fv .fvw a.srcl");
+                assertEquals(line, live.evaluate("() => window.__calls[1][2]"), "Where it starts");
+                live.evaluate("() => [...document.querySelectorAll('.fv a.srcl')].filter(a => a.textContent.endsWith('.java:5')).forEach(a => a.click())");
+                assertEquals(Boolean.TRUE, live.evaluate("() => window.__calls.length > 2 && window.__calls.slice(2).every(c => c[2] === '5')"), "already the new number");
+                live.evaluate("() => { window.__calls = []; [...document.querySelectorAll('.fv a.srcl')].filter(a => a.textContent.startsWith('src/main')).forEach(a => a.click()); }");
+                assertEquals(Boolean.TRUE, live.evaluate("w => window.__calls.length > 0 && window.__calls.every(c => c[2] === w)", line), "written with its folders");
+            } finally {
+                live.close();
+            }
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
+
+    @Test
+    @DisplayName("BR-93 (REC-301, REC-302): the same line in two boxes, each read at its own pause: each box names its own step; \"Starts here\" is on the box the agent's words about the line speak of, on none when they do not tell; "
+            + "a click on a box's class and line opens that line (the new one after a change), a class name opens the class and not the first line of the file; code from before the change has the new number")
+    void theBoxOfTheRetry() {
+        List<String> problems = new ArrayList<>();
+        for (boolean told : new boolean[]{true, false}) {
+            List<ActivityStore.Step> steps = new ArrayList<>();
+            for (int second : new int[]{2, 6}) {
+                steps.add(pauseAt(second, "shop.OrderService.place:3", "App"));
+                steps.add(evaluated(second + 1, "registry.orderFor(key)", "Optional.empty"));
+            }
+            steps.add(lockAdded(10));
+            String answer = "## Root cause\n**Starts at:** `OrderService.java:3`.\n\n**Deciding value:** " + (told ? "while the retry was paused at line 3, `registry.orderFor(key)` was `Optional.empty`." : "`registry.orderFor(key)` was `Optional.empty`.")
+                    + "\n\n## What happened\n| Step | Place | What happens | Value read |\n|---|---|---|---|\n| 1 | `OrderService.java:3` | first attempt looks up its key | `registry.orderFor(key)` = `Optional.empty` |\n"
+                    + "| 2 | `OrderService.java:3` | retry looks up its key | `registry.orderFor(key)` = `Optional.empty` |\n| 3 | `OrderService.java:4` | the order is stored | - |\n\n## Fix\nA lock.";
+            Page page = conclusion(problems, asked("Two orders", steps, answer));
+            try {
+                assertEquals(told ? 1 : -1, page.evaluate("() => [...document.querySelectorAll('#pv .pvb')].findIndex(b => b.querySelector('.pvhere'))"));
+                String first = (String) page.evaluate("() => document.querySelectorAll('#pv .pvb')[0].querySelector('.pvf').innerText"), second = (String) page.evaluate("() => document.querySelectorAll('#pv .pvb')[1].querySelector('.pvf').innerText");
+                assertTrue(first.contains("OBSERVED") && second.contains("OBSERVED") && !first.equals(second) && !first.contains("steps") && !second.contains("steps"), first + " / " + second);
+            } finally {
+                page.close();
+            }
+            List<ActivityStore.Step> open = new ArrayList<>(steps);
+            open.add(messageStep(true, answer, "INFO", "answer, waiting for you"));
+            Page live = liveView(problems, with(open, false));
+            try {
+                live.evaluate("() => { window.__calls = []; window.adAction = function (n, a, b) { window.__calls.push([n, a, b]); return ''; }; }");
+                live.click(tab("Conclusion"));
+                live.click("#pv .pvb .pvc a");
+                assertEquals(List.of("openSource", "OrderService.java", "5|var known = registry.orderFor(key);"), live.evaluate("() => window.__calls[0]"));
+                assertEquals(Boolean.TRUE, live.evaluate("() => pvLink('x', 'OrderService', pvKnown(window.__st)).includes('member:OrderService')"));
+            } finally {
+                live.close();
+            }
+        }
+        assertEquals(List.of(), problems, "no script error and no dialog");
+    }
 }
