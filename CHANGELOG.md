@@ -4,12 +4,23 @@
 
 ## [Unreleased]
 
-## [0.5.17] - 2026-12-29
+## [0.5.18] - 2026-12-29
 
 ### Added
 
 - The Conclusion names a line of the code before the agent's change, for example `OrderService.java:59`. It now also shows
   where that line is after the change ("line 64 after the change by the agent (Claude)"), or that the agent changed it.
+
+### Fixed
+
+- A click on a line the agent named, a pause, a breakpoint or a logpoint opened the old line number in the changed file,
+  which was other code. It now opens the line itself, also after the change was taken back.
+- In the picture, a click on a class and its line (`OrderService :59`) opened the first line of the file. It now opens that
+  line, and a class name alone opens the class.
+- In the picture, "Starts here" could be on the wrong box when the same line stood in two boxes, for example for a first
+  request and its retry, and both boxes named both pauses.
+
+## [0.5.17] - 2026-12-29
 
 ### Changed
 
@@ -39,12 +50,6 @@
   times. It now names the two steps.
 - The picture was missing when the agent wrote "correct" or "wrong" with the case and not with the result.
 - "Cause seen in the debugger" left out values that logpoints had printed.
-- A click on a line the agent named, a pause, a breakpoint or a logpoint opened the old line number in the changed file,
-  which was other code. It now opens the line itself, also after the change was taken back.
-- In the picture, a click on a class and its line (`OrderService :59`) opened the first line of the file. It now opens that
-  line, and a class name alone opens the class.
-- In the picture, "Starts here" could be on the wrong box when the same line stood in two boxes, for example for a first
-  request and its retry, and both boxes named both pauses.
 
 ## [0.5.16] - 2026-12-27
 
@@ -784,7 +789,8 @@ The first release. The pre-releases `0.3.0-build.<n>` (2 and 3 Dec 2026) were bu
 - While recording is off, Open in Editor and Open in Separate Window show an empty page
 - Turning recording back on while the agent's turn is still running can give a wrong pause count in the end window
 
-[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.17...HEAD
+[Unreleased]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.18...HEAD
+[0.5.18]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.17...v0.5.18
 [0.5.17]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.16...v0.5.17
 [0.5.16]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.15...v0.5.16
 [0.5.15]: https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/compare/v0.5.14...v0.5.15
