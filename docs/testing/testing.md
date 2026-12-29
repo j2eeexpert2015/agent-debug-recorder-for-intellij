@@ -155,6 +155,7 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | U-117 | REC-241: tests that fail only together are debugged in one run: the agent makes a temporary run configuration for the folder when none covers it, deletes it, and asks only when that fails; with the picture on or off | `DebugSkillTest.testsThatFailOnlyTogether` |
 | U-119 | (REC-263, REC-268): the description begins with what a user asks for; the answer's headings stand near the top; a change is told as Before, Now, Should be; a value as name = value; a chain through several places as steps | `DebugSkillTest.descriptionHeadingsAndTheChangeExplained` |
 | U-120 | (REC-279): a pause is read before the program is resumed; a step names one line; an expression is not shortened | `DebugSkillTest.pauseIsReadFirst` |
+| U-121 | (REC-300): a line sent with its text is found by the text, the nearest one; also when the change was taken back | `SourceOpenerTest.nearestLine` |
 | H-20 | (REC-268): with the skill loaded, by the agent or with /agent-debug-recorder, nothing is ever said | `SkillReminderTest.loadedSaysNothing` |
 | H-21 | (REC-268): not loaded: a sentence with the first debugger call, then one call sent back, then never again | `SkillReminderTest.remindOnceRefuseOnce` |
 | H-22 | (REC-268): the reminder is enough when the agent loads the skill then | `SkillReminderTest.loadedAfterTheReminder` |
@@ -314,6 +315,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | BR-89 | (REC-295): without a code change the tab is there and says so | `ActivityBrowserTest.noChangeSaysSo` |
 | BR-90 | (REC-296, REC-297, REC-299): the fix taken out in one command and put back in a later one; the same request before and after; logpoints under the cause | `ActivityBrowserTest.fixTakenOutAndPutBackLater` |
 | BR-91 | (REC-298): the verdict written with the case, not with the result | `ActivityBrowserTest.verdictWithTheCase` |
+| BR-92 | (REC-300): the line's number after the agent's change beside the old one, a rewritten line, a number that is already the new one; the click from the Conclusion and the Timeline | `ActivityBrowserTest.lineAfterTheChange` |
+| BR-93 | (REC-301, REC-302): the same line in two boxes: own steps, "Starts here", the click on a box's class and line, a class name | `ActivityBrowserTest.theBoxOfTheRetry` |
 | BR-56 | D11: live view: the place of a logpoint output line (`File.java:line`) calls `openSource`; the saved report keeps it as text (0.5.9) | `ActivityBrowserTest.logpointOutputOpensCode` |
 | BR-38 | E16: Changes & validation tab: result and the agent's verdict (AGENT), the checklist, one net change per file (whole lines), the same test before and after ("differs"), every check after the change; FAILED when the test still fails; the Markdown section | `ActivityBrowserTest.changesAndValidationTab` |
 | CV-1..CV-3 | E16: the result rule (latest run per test after the last change: PASSED, MIXED, FAILED; NOT VALIDATED, CHANGED AGAIN AFTER THE LAST CHECK, CHECKED THE OLD PROGRAM, CHECKED WITH NO TEST RESULT); test files | `ChangeValidationTest` |

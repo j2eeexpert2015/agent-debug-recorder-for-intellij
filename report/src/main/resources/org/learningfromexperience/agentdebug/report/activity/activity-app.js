@@ -44,7 +44,7 @@ function adCall(name,a,b){if(typeof window.adAction!=='function'){adToast('Not a
   try{adToast(window.adAction(name,a===undefined?'':String(a),b===undefined?'':String(b))||'');}catch(x){adToast('Failed: '+x);}return false;}
 function adToast(text){var t=document.getElementById('toast');if(!t)return false;t.textContent=text||'';clearTimeout(adToast.k);if(text)adToast.k=setTimeout(function(){t.textContent='';},4000);return false;}
 function adGo(e,cls,line){if(e){e.preventDefault();e.stopPropagation();}return adCall('open',cls,line);}
-function srcLink(cls,line,label){return M&&M.live?'<a href="#" class="srcl" title="Open in the editor" onclick="return adGo(event,\''+esc(cls).replace(/'/g,'')+'\','+(+line||0)+')">'+esc(label)+'</a>':esc(label);}
+function srcLink(cls,line,label,n){return M&&M.live?'<a href="#" class="srcl" title="'+(n?esc(lnTip(lnClass(cls),line,n,'Open in the editor')):'Open in the editor')+'" onclick="return '+(n?'lnOpen(event,\'open\',':'adGo(event,')+'\''+esc(cls).replace(/'/g,'')+'\','+(+line||0)+(n?','+n:'')+')">'+esc(label)+'</a>':esc(label);}
 var clearedId=null,lastModel=null;
 function clearHere(){endClose();clearedId=M.id;rplStop();RPL.on=false;RPL.i=-1;openId=null;D=null;sheet();draw(0);window.scrollTo(0,0);}
 function showHere(){clearedId=null;var m=lastModel;M=null;if(m)adUpdate(m);}
@@ -241,9 +241,58 @@ function fvParts(t){var p={lead:''},cur='lead',fence=false,bad=false;String(t||'
     if(cur)p[cur]+=l+'\n';});
   return !bad&&p.cause!=null&&p.fix!=null?p:null;}
 var FV_REF=/(^|[^\w$])((?:[\w.-]+\/)*[A-Za-z_][\w$]*\.(?:java|kt)):(\d{1,6})\b/g;
-function fvLinks(html){if(!(M&&M.live))return html;
-  return html.replace(/(<[^>]*>)|([^<]+)/g,function(all,tag,text){if(tag)return tag;
-    return text.replace(FV_REF,function(m,pre,f,n){return pre+'<a href="#" class="srcl" title="Open in IntelliJ IDEA (the file as it is now)" onclick="return adCall(\'openSource\',\''+f+'\',\''+n+'\')">'+f+':'+n+'</a>';});});}
+// REC-300 (Ayan, 29 Dec 2026 15:28-15:36): a place recorded before the agent changed the file has another line number now.
+// The recorded edits hold the file before and after, so the new number is worked out here, without the agent and without
+// tokens. The Conclusion shows it beside the old number; a click opens the new line. Only for a place that is certainly
+// of the old file (lnMeans); in doubt, or when an edit could not be read, nothing is added and the link is as before.
+var LN={d:null,k:'',F:{},M:{},on:null};
+function lnMemo(){var st=window.__st;if(!st||!D||!isIJ())return null;var k=st.seen.length+'|'+st.seen.filter(function(s){return st.done(s);}).length;
+  if(LN.d!==D||LN.k!==k){LN.d=D;LN.k=k;LN.F={};LN.M={};}return st;}
+function lnFile(file){var st=lnMemo();if(!st)return null;if(file in LN.F)return LN.F[file];
+  var E=edEntries(st.seen).filter(function(e){return String(e.file).split(/[\\\/]/).pop()===file;}),S=E.map(function(e){return D.steps[e.n-1];}),p={};
+  S.forEach(function(s){p[String(edArg(s,'file_path')||'?').replace(/\\/g,'/').toLowerCase()]=1;});
+  var net=E.length&&Object.keys(p).length===1&&E.every(function(e){return /^(Edit|MultiEdit|Write)$/.test(e.tool);})?cvNet(S):null;
+  return LN.F[file]=net&&!net.isNew?{E:E,S:S,before:net.before,after:net.after}:null;}
+// The line of the file as it was before step n (0: before the first change): {to, text, gone}; null: not known, or no change since.
+function lnMap(file,line,n){try{var F=lnFile(file);if(!F)return null;var c=F.E.filter(function(e){return n&&e.n<n;}).length;if(c===F.E.length)return null;
+    var mk=file+'|'+c,m=LN.M[mk];if(m===undefined){var x=c?cvNet(F.S.slice(0,c)):{after:F.before},a=x&&x.after,T=function(l){return l.trim();},ops=a&&cvDiff(a.map(T),F.after.map(T));m=null;
+      if(ops){m={a:a,to:[],gone:[]};var i=0,j=0,cnt=function(L,t){return L.filter(function(l){return l.trim()===t;}).length;};
+        ops.forEach(function(o){if(o[0]==='+'){j++;return;}i++;if(o[0]==='='){m.to[i]=++j;return;}
+          var t=o[1];if(t.length>7&&cnt(a,t)===1&&cnt(F.after,t)===1)m.to[i]=F.after.findIndex(function(l){return l.trim()===t;})+1;   // moved to another place
+          else{m.to[i]=Math.min(j+1,F.after.length);m.gone[i]=true;}});}
+      LN.M[mk]=m;}
+    line=+line;return m&&m.to[line]?{to:m.to[line],text:m.a[line-1].trim(),gone:!!m.gone[line]}:null;}catch(z){return null;}}
+// Is the number the agent wrote one of the file before its change? Yes when it is the place under "Where it starts" shown
+// from the old file, or was recorded before the change (a pause, a breakpoint, a logpoint), or the words written with it
+// are on the old line and not on the new one. Never when those words are only on the new line.
+function lnMeans(file,line){var C=LN.on,F=C&&lnFile(file);if(!F)return false;var was=F.before[line-1],now=F.after[line-1];if(was==null||!was.trim())return false;
+  if(C.where===file+':'+line)return true;if(pvPrefersNew(C.t,file,line,was,now))return false;
+  if(now==null||now.trim()!==was.trim()&&pvPrefersNew(C.t,file,line,now,was))return true;
+  if(!F.seen){F.seen={};D.steps.forEach(function(s){if(s.n>=F.E[0].n)return;if(s.kind==='STOP'&&s.cls)F.seen[String(s.cls).split('.').pop().split('$')[0]+'.'+file.split('.').pop()+':'+s.line]=1;
+      if(!/breakpoint|logpoint/i.test(s.title||''))return;(String(s.title).match(/[\w$]+\.(?:java|kt):\d+/g)||[]).forEach(function(x){F.seen[x]=1;});});}
+  return !!F.seen[file+':'+line];}
+function lnText(x,full){return x.gone?'changed by the '+agT():'line '+x.to+(full?' after the change by the '+agT():' after the change');}
+function lnMark(file,line,full,sure){if(!LN.on||!sure&&!lnMeans(file,+line))return '';var x=lnMap(file,line,0);if(!x||!x.gone&&x.to===+line)return '';
+  return ' <span class="lnnow" title="'+esc(file)+':'+(+line)+' is the line before the change by the '+esc(agT())+'">&#8594; '+esc(lnText(x,full))+'</span>';}
+function lnRow(file,line){var x=lnMark(file,line)&&lnMap(file,line,0);return !x?'':'<div class="lnrow"><span class="ln"></span><b>&#8627; '+(x.gone?'this line was changed by the '+esc(agT()):'now line '+x.to+': moved by the change of the '+esc(agT()))+'</b></div>';}
+function lnTip(file,line,n,tip){var x=lnMap(file,line,n);return x&&(x.gone||x.to!==+line)?tip+': '+lnText(x,true):tip;}
+// What a click sends: the number, and where the file changed since, the new number with the line's text, so that IntelliJ
+// can find the line itself, also when the change was taken back later ("64|repository.save(order);").
+function lnArg(file,line,n){var x=lnMap(file,line,n);return x?x.to+'|'+x.text:String(line);}
+function lnOpen(e,name,file,line,n){if(e){e.preventDefault();e.stopPropagation();}return adCall(name,file,lnArg(name==='open'?lnClass(file):String(file).split('/').pop(),line,n));}
+function lnStep(html,n){if(!(M&&M.live))return html;return html.replace(FV_REF,function(m,b,f,l){var file=f.split('/').pop();
+  return b+'<a href="#" class="srcl" title="'+esc(lnTip(file,l,n,'Open in IntelliJ IDEA'))+'" onclick="return lnOpen(event,\'openSource\',\''+f+'\','+l+','+n+')">'+f+':'+l+'</a>';});}
+function lnClass(c){var b=String(c).split('.').pop().split('$')[0];return lnFile(b+'.kt')?b+'.kt':b+'.java';}
+// marks: 'full' or 'short' puts the new number beside the place, else only the click and its hint know it (the agent's
+// running text stays as it wrote it)
+function fvLinks(html,marks){var live=M&&M.live,pre=0,had={},first=marks==='full';if(!live&&!LN.on)return html;
+  html=html.replace(/(<[^>]*>)|([^<]+)/g,function(all,tag,text){if(tag){if(/^<pre\b/i.test(tag))pre++;else if(/^<\/pre/i.test(tag))pre--;return tag;}
+    return text.replace(FV_REF,function(m,b,f,n,at){var file=f.split('/').pop(),k=file+':'+n,old=LN.on&&lnMeans(file,+n),range=/^\s*[-\u2013]\s*\d/.test(text.slice(at+m.length)),
+        mark=marks&&!pre&&!range&&!had[k]&&old?lnMark(file,n,first):'';if(mark){had[k]=mark;first=false;}
+      return b+(live?'<a href="#" class="srcl" title="'+(old?esc(lnTip(file,n,0,'Open in IntelliJ IDEA')):'Open in IntelliJ IDEA (the file as it is now)')+'" onclick="return '+(old?'lnOpen(event,\'openSource\',\''+f+'\','+n+',0)':'adCall(\'openSource\',\''+f+'\',\''+n+'\')')+'">'+f+':'+n+'</a>':f+':'+n)+(mark?'\u0002'+k+'\u0002':'');});});
+  // the mark stands after the code the place is written in, not inside it
+  for(var i=0;i<20&&/\u0002[^\u0002<]+\u0002[^<\u0002]*<\/code>/.test(html);i++)html=html.replace(/(\u0002[^\u0002<]+\u0002)([^<\u0002]*<\/code>)/g,'$2$1');
+  return html.replace(/\u0002([^\u0002]+)\u0002/g,function(_,k){return had[k]||'';});}
 function fvGo(n){if(typeof avOn!=='undefined'&&avOn)avSet(null,'tl');
   if(typeof tlfActive==='function'&&tlfActive())tlfClear();   // REC-198: a filtered list may not hold the step
   setTimeout(function(){var td=function(k){return [].slice.call(document.querySelectorAll('td.n')).filter(function(t){return t.textContent===String(k);})[0];},c=td(n);
@@ -1425,8 +1474,9 @@ function pvOtherEnd(row,o,st){var v=cvState(st),ph=pvPhase(row,st);if(!v||!o.m||
 function pvVisits(S,st,E){var out={},g={};
   S.forEach(function(s,i){if(!s.ref||!s.value||s.value.value==null||!s.value.name)return;var k=[s.ref[0].split('/').pop(),s.ref[1],s.to||'',s.value.name,s.value.value].join('|');(g[k]=g[k]||[]).push(i);});
   Object.keys(g).forEach(function(k){var I=g[k],s=S[I[0]],c=k.split('|')[0].replace(/\.(java|kt)$/,''),to=s.to||+s.ref[1],read={};if(I.length<2)return;
-    pvReads(st).forEach(function(r){if((!E.length||r.n<E[0].n)&&pvGives(r,s.value.name,s.value.value))read[r.p.n]=r.n;});var n=Object.keys(read).length;if(!n||n>=I.length)return;
+    pvReads(st).forEach(function(r){if((!E.length||r.n<E[0].n)&&pvGives(r,s.value.name,s.value.value))read[r.p.n]=r.n;});var n=Object.keys(read).length;if(!n||n>I.length)return;
     var P=st.seen.filter(function(x){return x.kind==='STOP'&&x.cls&&st.done(x)&&(!E.length||x.n<E[0].n)&&pvFrames(x).some(function(q){return q.c===c&&q.line>=+s.ref[1]&&q.line<=to;});}).map(function(x){return x.n;});
+    if(n===I.length&&(P.length!==n||P.some(function(x){return read[x]==null;})))return;   // REC-302: read at each of them: each box its own pause
     I.forEach(function(i,j){out[i]={at:P.length===I.length?P[j]:-1,read:Object.keys(read).map(function(x){return read[x];})};});});
   return out;}
 function pvTestTag(c,row,st){var o=pvRowTest(row,st);if(!o.m||c.ok===null)return null;var ph=pvPhase(row,st),v=cvState(st);if(!v)return null;
@@ -1446,7 +1496,7 @@ function pvKnown(st){var K={},add=function(c){return K[c]||(K[c]={n:0,m:{}});};
 function pvLink(label,name,K){var o=pvOwner(name),k=K[o.c],m=o.m;
   if(!k||o.c.charAt(0)==='.'){k=null;var one=!o.m&&K['.'+o.c]?Object.keys(K['.'+o.c].one):[];if(one.length===1){m=o.c;o={c:one[0],m:m};k=K[o.c];}}   // a method alone: only when one class has it
   if(!k)return label;
-  if(M&&M.live)return '<a href="#" class="pvl" title="Open '+esc(o.c+(m?'.'+m:''))+' in IntelliJ IDEA" onclick="return adCall(\'openSource\',\''+esc(k.f||o.c+'.java')+'\',\''+(m?'member:'+esc(m):'1')+'\')">'+label+'</a>';
+  if(M&&M.live)return '<a href="#" class="pvl" title="Open '+esc(o.c+(m?'.'+m:''))+' in IntelliJ IDEA" onclick="return adCall(\'openSource\',\''+esc(k.f||o.c+'.java')+'\',\''+'member:'+esc(m||o.c)+'\')">'+label+'</a>';
   var n=(m&&k.m[m])||k.n;return n?'<a href="#" class="pvl" title="Go to step '+n+' in the Timeline: the program paused in '+esc(o.c+(m&&k.m[m]?'.'+m:''))+'" onclick="return fvGo('+n+')">'+label+'</a>':label;}
 function fvNames(html,K){for(var k in K)return html.replace(/<code>([^<]*)<\/code>/g,function(all,t){return PV_NAME.test(t)?pvLink(all,t,K):all;});return html;}
 
@@ -1480,7 +1530,7 @@ function pvBox(c,o){var chain=!!c.expr||/\u0001\s*\.\s*[\w$]/.test(pvBare(c.name
 // tokens; no line at hand: the place alone.
 function pvInk(l){return esc(l).replace(/(&quot;|&#34;|")((?:(?!\1).)*)\1/g,'<i>$&</i>');}
 function pvCode(f,K,refs,line,name){if(!f)return '';var file=(K[f.c]&&K[f.c].f)||f.c+'.java',l=line!=null?line:refs&&refs[file+':'+f.line];
-  return '<span class="pvw">'+(l&&l.trim()?'<code>'+pvInk(l.trim())+'</code>':'')+'<span>'+(f.m&&name!==f.c+'.'+f.m?pvLink(esc(f.c+'.'+f.m+'()'),f.c+'.'+f.m,K)+' &#183; ':'')+fvLinks('<code>'+esc(file+':'+f.line)+'</code>')+'</span></span>';}
+  return '<span class="pvw">'+(l&&l.trim()?'<code>'+pvInk(l.trim())+'</code>':'')+'<span>'+(f.m&&name!==f.c+'.'+f.m?pvLink(esc(f.c+'.'+f.m+'()'),f.c+'.'+f.m,K)+' &#183; ':'')+fvLinks('<code>'+esc(file+':'+f.line)+'</code>','short')+'</span></span>';}
 // The place where it starts, for the box of what ran before: only when that box speaks of something in that line (its class,
 // its method or a name in the line), so a place that belongs elsewhere is not put there.
 function pvStart(c,src,st){if(!src||!src.lines||!src.lines.length||c.none)return null;var file=String(src.path||'').split('/').pop(),cl=file.replace(/\.(java|kt)$/,''),
@@ -1497,6 +1547,22 @@ function pvAdded(c,row,E){if(!pvAfterFix(row)||c.none)return [];var w=(c.text.ma
   var out=[];E.forEach(function(e){var b=(e.before||[]).slice(),L=(e.after||[]).filter(function(l){var i=b.indexOf(l);if(i>=0){b.splice(i,1);return false;}return !/^\s*import /.test(l)&&w.some(function(x){return l.indexOf(x)>=0;});});
     if(L.length)out.push({n:e.n,file:e.file,lines:L});});return out;}
 function pvArrow(k,at,off){return '<div class="pva '+k+(off?' pvoff':'')+'"'+at+' aria-hidden="true"><svg viewBox="0 0 46 20"><path d="M4 10H35" stroke="currentColor" stroke-width="2.5" fill="none"/><path d="M33 4l9 6-9 6z" fill="currentColor"/></svg></div>';}
+// REC-302 (run of 29 Dec 2026 16:14): the line where it starts stands in two boxes, the first request (as it should be) and
+// the retry. The one meant is told by the agent's own sentences that name the line ("While the retry was paused at line
+// 59"): the words that only one of the boxes has. Not told apart: on no box (-1).
+// REC-301 (Ayan, 29 Dec 2026 16:24: a click on "OrderService :59" opened the first line of the file): class and line are one
+// link, to that line; in the saved report to this box's own pause.
+function pvPlace(f,c,s,seen,K,ln){var F=lnFile(f),n=+s.ref[1],t=function(L){return L&&L[n-1]!=null?L[n-1].trim():null;},old=!!F&&(lnMeans(f,n)||!!ln&&!!ln.trim()&&t(F.before)===ln.trim()&&t(F.after)!==ln.trim()),
+    lab=esc(c)+'<span class="pvm"> :'+n+(s.to?'\u2013'+s.to:'')+'</span>';
+  return (M&&M.live?'<a href="#" class="pvl" title="'+(old?esc(lnTip(f,n,0,'Open in IntelliJ IDEA')):'Open in IntelliJ IDEA (the file as it is now)')+'" onclick="return '+(old?'lnOpen(event,\'openSource\',\''+esc(s.ref[0])+'\','+n+',0)':'adCall(\'openSource\',\''+esc(s.ref[0])+'\',\''+n+'\')')+'">'+lab+'</a>'
+    :seen.length?'<a href="#" class="pvl" title="Go to step '+seen[0]+' in the Timeline" onclick="return fvGo('+seen[0]+')">'+lab+'</a>':pvLink(lab,c,K))+(s.to?'':lnMark(f,n,false,old));}
+function pvStartBox(steps,where,cause){var W=String(where||'').split(':'),I=[];steps.forEach(function(s,i){if(s.ref&&s.ref[0].split('/').pop()===W[0]&&+W[1]>=+s.ref[1]&&+W[1]<=(s.to||+s.ref[1]))I.push(i);});
+  if(I.length<2)return I.length?I[0]:-1;
+  var T=function(t){var w={};(String(t).replace(/`[^`]*`/g,' ').toLowerCase().match(/[a-z]{4,}/g)||[]).forEach(function(x){w[x]=1;});return w;},own=I.map(function(i){return T(steps[i].text);}),
+    at=new RegExp('(?:line |:)'+W[1]+'(?!\\d)'),L=String(cause||'').split(/\n+|[.!?]\s+/).filter(function(l){return at.test(l);}),
+    pick=function(l){var said=T(l.join(' ')),n=own.map(function(w,j){return Object.keys(w).filter(function(x){return said[x]&&own.every(function(o,k){return k===j||!o[x];});}).length;}),m=Math.max.apply(null,n);
+      return m&&n.filter(function(x){return x===m;}).length===1?I[n.indexOf(m)]:-1;},b=pick(L.filter(function(l){return /deciding value/i.test(l);}));
+  return b>=0?b:pick(L);}
 function pvDraw(p,st,where,K,src,refs){var id=(M&&M.id)||'',mx=p.kind==='compare'?p.rows.length:p.steps.length;
   if(PV_STEP.id!==id)PV_STEP={id:id,n:0};var cur=PV_STEP.n>=mx?0:PV_STEP.n,off=function(i){return cur>0&&i+1>cur;},E=edEntries(st.seen),AG=pvTag('a'),h='';
   if(p.kind==='compare'){var c4=p.cols===4,firstBad=p.rows.findIndex(function(r){return r.result.ok===false;});
@@ -1515,7 +1581,7 @@ function pvDraw(p,st,where,K,src,refs){var id=(M&&M.id)||'',mx=p.kind==='compare
       h+=pvBox(r.value,{k:bad?'bad':'',at:at(c4?4:2),K:K,off:x,none:'Not read',here:!!sv,code:sv?pvCode(sv,K,refs,sv.code):vt&&!vt.not&&r.value.at?pvCode(r.value.at,K,refs):'',dash:!vt||!!vt.not,tag:r.value.none?'':vt?vt.not||vt:AG})+pvArrow(k,at(c4?5:3),x)
         +pvBox(r.result,{k:k,at:at(c4?6:4),K:K,off:x,code:pvCode(ck,K,refs,null,r.result.name.replace(/\(.*$/,'')),tag:rt||AG,method:true});});
     h+='</div>';}
-  else{var W=String(where||'').split(':'),hi=p.steps.findIndex(function(s){return s.ref&&s.ref[0].split('/').pop()===W[0]&&+W[1]>=+s.ref[1]&&+W[1]<=(s.to||+s.ref[1]);}),last=0,
+  else{var W=String(where||'').split(':'),hi=pvStartBox(p.steps,where,p.cause),last=0,
       wide=Math.floor((1150/mx-54)/7.4),long=mx>5||p.steps.some(function(s){return s.text.length>130||(s.text.match(/`[^`]+`/g)||[]).some(function(c){return c.split(/\s/).some(function(w){return w.length>wide;});});}),VS=pvVisits(p.steps,st,E);
     h='<div class="pvp'+(long?' col':'')+'" style="--n:'+mx+'">'+p.steps.map(function(s,i){var f=s.ref?s.ref[0].split('/').pop():'',c=f.replace(/\.(java|kt)$/,''),
         seen=s.ref?st.seen.filter(function(x){return x.kind==='STOP'&&x.cls&&st.done(x)&&pvFrames(x).some(function(q){return q.c===c&&q.line>=+s.ref[1]&&q.line<=(s.to||+s.ref[1]);})&&(!E.length||x.n<E[0].n)&&x.n>=last;}).map(function(x){return x.n;}):[];
@@ -1527,7 +1593,7 @@ function pvDraw(p,st,where,K,src,refs){var id=(M&&M.id)||'',mx=p.kind==='compare
       if(vis&&!vt&&vis.at<0)vt={not:pvTag('a','read '+fvSteps(vis.read)+', the recording does not show for which of these steps')};
       if(s.value&&(!vt||vt.not))vt=pvOutTag(s.value,row,st,true)||(vt?vt.not:null);
       return '<div class="pvb'+(i===hi||i===mx-1?' bad':'')+(off(i)?' pvoff':'')+'">'+(i===hi?'<span class="pvhere">Starts here</span>':'')
-        +'<span class="pvc"><span class="pvno">'+(i+1)+'</span>'+(c?pvLink(esc(c),c,K)+'<span class="pvm"> :'+esc(s.ref[1])+(s.to?'\u2013'+s.to:'')+'</span>':'')+'</span><span class="pvt">'+fvLinks(fvNames(mdInline(s.text),K))+'</span>'+(s.value&&s.value.value!=null?'<span class="pvm">'+esc(s.value.name)+'</span><span class="pvv'+(String(s.value.value).length>18?' long':'')+'">'+esc(s.value.value)+'</span>':'')+(s.value&&s.value.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(s.value.text),K))+'</span>':'')
+        +'<span class="pvc"><span class="pvno">'+(i+1)+'</span>'+(c?pvPlace(f,c,s,seen,K,ln):'')+'</span><span class="pvt">'+fvLinks(fvNames(mdInline(s.text),K))+'</span>'+(s.value&&s.value.value!=null?'<span class="pvm">'+esc(s.value.name)+'</span><span class="pvv'+(String(s.value.value).length>18?' long':'')+'">'+esc(s.value.value)+'</span>':'')+(s.value&&s.value.text?'<span class="pvt">'+fvLinks(fvNames(mdInline(s.value.text),K))+'</span>':'')
         +(ln&&ln.trim()?'<span class="pvw"><code>'+pvInk(ln.trim())+'</code></span>':'')
         +'<span class="pvf">'+(vt||(seen.length?pvTag('o','paused here '+fvSteps(seen))+(s.value&&s.value.value!=null?' '+pvTag('a','the value'):''):AG))+'</span></div>';}).join('')+'</div>';}
   return '<div class="fvp pv" id="pv"><h3>What happened<span class="pvbtn"><button class="xbtn" onclick="return pvNext('+mx+')">'+(cur?'Next ('+cur+' of '+mx+')':'Step by step')+'</button></span></h3>'+h
@@ -1561,12 +1627,12 @@ var PV_MEMO={},PV_AT=/^\s*(?:\d+[.)]\s*|[-*]\s+)?(?:\*\*|__)?\s*starts at\b.*$/i
 function pvPicture(p){if(p.happened==null)return pvSplit(p.cause);var q=pvSplit(p.happened);if(!q)return null;
   var c=String(p.cause).replace(PV_AT,''),i=c.search(/^\s*(?:\d+[.)]\s*)?(\*\*|__)?\s*deciding value/im),c0=(i<0?c:c.slice(0,i)).replace(/^\s*(?:\d+[.)]\s*)?(\*\*|__)?\s*in short\s*:?\s*(\*\*|__)?\s*:?[ \t]*/i,'');
   q.after=[i<0?'':c.slice(i).replace(/^\s*\d+[.)]\s*/,''),q.before,q.after].filter(function(x){return x&&x.trim();}).join('\n\n');q.before=c0.trim();return q;}
-function pvParts(a,p,t,ref,st){var m=PV_MEMO,k=[st.seen.length,st.seen.filter(function(s){return st.done(s);}).length,!!st.fin,!!(M&&M.live),PV_STEP.id,PV_STEP.n].join('|');
-  if(m.d===D&&m.t===t&&m.k===k)return m.r;
+function pvParts(a,p,t,ref,st){LN.on={t:t,where:''};var m=PV_MEMO,k=[st.seen.length,st.seen.filter(function(s){return st.done(s);}).length,!!st.fin,!!(M&&M.live),PV_STEP.id,PV_STEP.n].join('|');
+  var old=function(x){if(x&&x.src&&x.src.old)LN.on.where=x.where;return x;};if(m.d===D&&m.t===t&&m.k===k)return old(m.r);
   var r={src:a.source,refs:a.refs||null,K:{},pic:null,html:''};
   try{var s=pvSource(a.source,ref,p.cause,st),f=pvRefs(a.refs||null,t,st);r.src=s;r.refs=f;}catch(x){}
   r.where=r.src&&r.src.lines&&r.src.lines.length?String(r.src.path||'').split('/').pop()+':'+r.src.highlightFrom:(ref?ref[0].split('/').pop()+':'+ref[1]:'');
-  if(a.picture!==false&&String(p.cause).length<=20000)try{var K=pvKnown(st),pic=pvPicture(p),h=pic?pvDraw(pic,st,r.where,K,r.src,r.refs):'';r.K=K;r.pic=pic;r.html=h;}catch(x){}
+  old(r);if(a.picture!==false&&String(p.cause).length<=20000)try{var K=pvKnown(st),pic=pvPicture(p);if(pic)pic.cause=p.cause;var h=pic?pvDraw(pic,st,r.where,K,r.src,r.refs):'';r.K=K;r.pic=pic;r.html=h;}catch(x){}
   PV_MEMO={d:D,t:t,k:k,r:r};return r;}
 var PV_DEC=/^\s*(?:\d+[.)]\s*)?(?:\*\*|__)?\s*deciding value/im;   // REC-276: no Evidence section: the value under Root cause, else folded away
 // REC-277: the line about the regression test speaks of the test the agent wrote and names, when it wrote one: seen
@@ -1590,7 +1656,7 @@ function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
   // 1 · Understand
   var src=V.src,where=V.where,code;
   if(src&&src.lines&&src.lines.length)code='<div class="sub">'+esc(String(src.path||''))+' &#183; '+(src.old?'before the '+A+' changed it':src.changed?'after the change by the '+A:'as it was when the '+A+' answered; it may differ from the code that ran at the pause'+(src.moved?'. The '+A+' changed this file, so the line may have moved':''))+'</div><div class="src">'
-    +src.lines.map(function(l,j){var n=(src.from||1)+j;return '<div class="'+(n>=src.highlightFrom&&n<=src.highlightTo?'hl':'')+'"><span class="ln">'+n+'</span>'+esc(String(l).replace(/\t/g,'    '))+'</div>';}).join('')+'</div>';
+    +src.lines.map(function(l,j){var n=(src.from||1)+j;return '<div class="'+(n>=src.highlightFrom&&n<=src.highlightTo?'hl':'')+'"><span class="ln">'+n+'</span>'+esc(String(l).replace(/\t/g,'    '))+'</div>'+(src.old&&n===+src.highlightTo?lnRow(String(src.path||'').split('/').pop(),n):'');}).join('')+'</div>';
   else code=ref?'<div class="fvmiss">Not captured'+(M&&M.live?'; '+fvLinks(esc(ref[0]+':'+ref[1]))+' opens the file as it is now':' ('+esc(ref[0]+':'+ref[1])+' was not found exactly once in the project)')+'.</div>':'<div class="fvmiss">The '+A+' named no File.java:line.</div>';
   // REC-234: with a picture, the opening lines, the picture, then the rest of the agent's words folded (nothing left out)
   var refs=V.refs,pic=V.pic,open=pic&&(pic.before||p.lead),
@@ -1598,18 +1664,20 @@ function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
             +(pic.kind==='path'&&has(pic.after)?blk('What proves it',AG,mdx(pic.after)):'')
             +'<details class="more pvall" data-k="pvall"><summary>The root cause as the '+A+' wrote it</summary><div class="fvp">'+(has(p.lead)?mdx(p.lead):'')+mdx(p.cause)+(has(p.happened)?mdx('#### What happened\n'+p.happened):'')+'</div></details>'
           :(has(p.lead)?'<div class="fvlead">'+mdx(p.lead)+'</div>':'')+blk('Root cause',AG,has(p.cause)?mdx(p.cause):miss)+(has(p.happened)?blk('What happened',AG,mdx(p.happened)):''))
-       +blk('Where it starts'+(where?': <span class="fvw">'+fvLinks(esc(where))+'</span>':''),OB,code)
-       +blk('How the '+A+' knows',AG,!has(p.evidence)&&pic&&pic.kind!=='path'&&PV_DEC.test(p.cause)?mdx(String(p.cause).slice(String(p.cause).search(PV_DEC)).replace(/^\s*\d+[.)]\s*/,'')):has(p.evidence)?fvLinks(fvNames('<div class="md">'+md(fvWithLines(p.evidence,refs))+'</div>',K)):miss);
+       +blk('Where it starts'+(where?': <span class="fvw">'+fvLinks(esc(where),'full')+'</span>':''),OB,code)
+       +blk('How the '+A+' knows',AG,!has(p.evidence)&&pic&&pic.kind!=='path'&&PV_DEC.test(p.cause)?mdx(String(p.cause).slice(String(p.cause).search(PV_DEC)).replace(/^\s*\d+[.)]\s*/,'')):has(p.evidence)?fvLinks(fvNames('<div class="md">'+md(fvWithLines(p.evidence,refs))+'</div>',K),'full'):miss);
   // 2 · Fix
   // REC-265: a fix that was applied is not a suggestion, and what the recording knows about its tests is said with it
   var cv=cvState(st),done=!!(cv&&cv.CE.length),flips=done?cvFlips(cv):[],B=fvSets(p.fix),
       seen=flips.length?'<div class="fvlbl ok">OBSERVED &#183; '+flips.slice(0,3).map(function(x){return '<code>'+esc(x.name)+'</code> failed before the change '+fvStepLink(x.b)+', passed after it '+fvStepLink(x.a);}).join('; ')+(flips.length>3?'; and '+(flips.length-3)+' more':'')+'</div>':'',
       wt=done&&cv.files.some(function(x){return x.test;});
+  // the fix speaks of the old file or of the new one: its places stay as written (REC-300)
+  var ln=LN.on;LN.on=null;
   var f=blk(done?'Fix applied':'Suggested fix',AG,(done?seen:'<div class="fvlbl">AGENT &#183; not verified by this report</div>')+(has(p.fix)?fvPutSets(fvLinks('<div class="md">'+fvFixApplied(B.text,st)+'</div>'),B.sets,K):miss))+edBlock(st);
   // 3 · Verify
   var R=fvRepro(st),copy=[],items=R.map(function(r){
       if(r.start){copy.push('# '+r.text);return '<li class="fvst">'+esc(r.text)+' '+fvStepLink(r.n)+'</li>';}
-      if(r.bp){copy.push('# breakpoint: '+r.text);return '<li class="fvbp">Breakpoint: '+fvLinks(esc(r.text))+' '+fvStepLink(r.n)+'</li>';}
+      if(r.bp){copy.push('# breakpoint: '+r.text);return '<li class="fvbp">Breakpoint: '+lnStep(esc(r.text),r.n)+' '+fvStepLink(r.n)+'</li>';}
       if(!r.cut)copy.push(r.cmd);
       return '<li><div class="fvwhat">'+esc(r.what)+'</div>'+r.reqs.map(function(x,j){return fvReqHtml(x,r.loop&&j===0?'repeated in a loop':'');}).join('')+fvVarsNote(r.vars)
         +(r.partial?'<div class="note">and a further request whose address is cut off in the recording</div>':'')
@@ -1621,10 +1689,12 @@ function fixVerify(t,st){var p=fvParts(t);if(!p)return null;var a=an(),A=agT(),
       ?'<div class="fvnote small">Review before running: some of these requests change data.</div><ol class="fvrep">'+items.join('')+'</ol>'
        +'<div class="fvcopyrow"><button class="xbtn" onclick="return fvCopy(\'fvrepro\')">Copy all</button> <span class="note">complete commands only, in this order</span></div><pre id="fvrepro" hidden>'+esc(copy.join('\n'))+'</pre>'
       :(items.length?'<ol class="fvrep">'+items.join('')+'</ol>':'')+'<div class="fvmiss">No request or build command was recorded.</div>';   // launch and breakpoints still listed
+  LN.on=ln;
   var nrec=R.filter(function(r){return !r.start&&!r.bp;}).length;
-  var v=blk('How to check',AG,has(p.check)?mdx(p.check)+fvLinks(fvChecked(p.check,R.filter(function(r){return r.reqs;}))):miss)
+  var v=blk('How to check',AG,has(p.check)?fvLinks(fvNames('<div class="md">'+md(p.check)+'</div>',K),'full')+fvLinks(fvChecked(p.check,R.filter(function(r){return r.reqs;}))):miss)
        +blk(wt||flips.length?'Regression test':'Suggested regression test',AG,has(p.test)?(fvNewTests(cv,p.test)||seen||'<div class="fvlbl">AGENT &#183; execution not verified by this report</div>')+mdx(p.test):miss)
        +blk('Reproduce the problem: as recorded',OB,R.length?'<details class="more fvrd" data-k="fvrep"><summary>Show the '+R.length+' recorded step'+(R.length>1?'s':'')+(nrec?' ('+nrec+' command'+(nrec>1?'s':'')+')':'')+', in order</summary>'+rep+'</details>':rep);
+  LN.on=null;
   return '<div class="fv"><div class="fvnote">'+(done?'<b>Review the change:</b> the fix and its tests come from the '+A+'. This report shows what was recorded; it does not judge whether the fix is right.':'<b>Review before applying:</b> the proposed fix and regression test come from the '+A+'. This report does not check whether they are correct.')+'</div>'
     +q(1,'Understand','Why did the problem happen?',u)+q(2,'Fix','What should I change?',f)+q(3,'Verify','How can I check that the change works?',v)+'</div>';}
 function dtitle(s){var t=s.title||'',k=akind(s),tool=s.tool||'',A=AgT();if(!k)return t;
@@ -1851,7 +1921,7 @@ function mapMixed(st,E){
     if(k[0]==='loop')kinds.loop=1;else if(k[0]!=='next'||!/^\+/.test(k[1]))kinds[k[0]]=k[1].replace(/ [A-Z]\w*\.\w+$/,' the caller');else kinds.gap=1;
     var band=e.log?'LOGGED · '+clk10(e.start)+(e.hits.length>1?'–'+clk10(e.end):''):'PAUSED · '+clk10(e.start);
     sv+='<g class="band '+(e.log?'bl':'bpz')+'"><rect x="'+(cx-bw/2)+'" y="'+(y-13)+'" width="'+bw+'" height="12" rx="3"/><text x="'+(cx-bw/2+6)+'" y="'+(y-4)+'">'+band+'</text></g>';
-    if(e.log){var file=e.place.replace(/:\d+$/,''),click=live?' onclick="return tlOpen(event,\''+esc(file).replace(/'/g,'')+'\',\''+e.line+'\')"':'';
+    if(e.log){var file=e.place.replace(/:\d+$/,''),click=live?' onclick="return tlOpen(event,\''+esc(file).replace(/'/g,'')+'\',\''+e.line+'\','+(st.seen.filter(function(x){return x.start<=e.start;}).pop()||{n:0}).n+')"':'';
       sv+='<g class="box lg'+(live?'':' nolink')+'" style="'+lc(e.cls)+'"'+click+'><title>'+esc('Logpoint at '+e.place+(e.hits.length>1?': '+e.hits.length+' hits in a row':'')+(live?'. Click to open it in the editor.':''))+'</title><rect x="'+(cx-bw/2)+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="6"/>'
         +'<text class="n" x="'+(cx-bw/2+7)+'" y="'+(y+13)+'">'+(i<9?'0':'')+(i+1)+'</text><text class="l" x="'+(cx+bw/2-7)+'" y="'+(y+13)+'" text-anchor="end">line '+e.line+(e.hits.length>1?' ×'+e.hits.length:'')+'</text>'
         +'<text class="m" x="'+(cx-bw/2+7)+'" y="'+(y+28)+'">'+esc(e.method?e.method+'()':e.place)+'</text></g>';
@@ -1973,7 +2043,7 @@ function card(st){
       +' <span class="ch">&#183; '+p.vars.length+' variables'+(exc?' &#183; exception':'')+(reading?' &#183; reading '+esc(reading.args.path||'')+'…':'')+'</span></span>'
       +(root?'<span class="here" style="--cc:#b91c1c" title="The agent&#39;s root cause: line '+esc(rootLine())+'">ROOT CAUSE'+(rootLine()&&rootLine()!==String(p.line)?' &#183; LINE '+esc(rootLine()):'')+'</span>':isCur?'<span class="ldot" style="--d:var(--cc)"></span><span class="here">PAUSED HERE</span>':'')+GMARK('p'+pi)+'<span class="at">'+clk(p.start)+' – '+clk(pend.at)+'</span></div>'+GSLOT('p'+pi);anchors.push({g:'p'+pi,t:p.end,own:p});
     var bpPurpose=st.bps[p.cls+':'+p.line]||'',f=st.fin&&an().findings?an().findings.filter(function(f){return f.at===p.cls+'.'+p.method+':'+p.line;})[0]:null;
-    det['p'+pi]={t:'Pause '+(pi+1)+' &#183; <span style="font-family:var(--mono)">'+srcLink(p.cls,p.line,p.cls+'.'+p.method+':'+p.line)+'</span>',h:
+    det['p'+pi]={t:'Pause '+(pi+1)+' &#183; <span style="font-family:var(--mono)">'+srcLink(p.cls,p.line,p.cls+'.'+p.method+':'+p.line,p.n)+'</span>',h:
       '<div class="sub">waited '+clk(p.start)+' – '+clk(p.end)+' &#183; called from '+esc(p.frames[1]||'')+' &#183; thread '+esc((p.thread||'').replace(/ \(index.*\)/,''))+'</div>'
       +(bpPurpose?'<h3>Why the agent paused here <span class="tag agent">AGENT</span></h3><div class="prose agenttext">'+il(bpPurpose)+'</div>':'')
       +(f?'<h3>What the agent found here <span class="tag agent">AGENT</span></h3><div class="prose agenttext">'+il(f.text)+'</div>':'')
@@ -2140,21 +2210,21 @@ function tlLogOut(s){var r=s.reader||[],i=-1,n=0;
 // More than 10 lines: the first 8, the rest behind "show N more" (REC-209: a logpoint in a loop prints up to 200 a place)
 // 0.5.9 (Ayan, 20 Dec 2026 01:43): the place a logpoint line was printed at (File.java:line) opens the code in the live
 // view, like a breakpoint's place in its row; the saved report keeps it as text.
-function tlLogPlace(p){var m=/^(\S+\.(?:java|kt)):(\d+)$/.exec(p);if(!m||!(isIJ()&&M&&M.live))return esc(p);
-  return '<a href="#" class="srcl" title="Open in the editor" onclick="return tlOpen(event,\''+esc(m[1].split('/').pop()).replace(/'/g,'')+'\',\''+m[2]+'\')">'+esc(p)+'</a>';}
-function tlLogOutBox(lo){var row=function(l){var m=/^(\S+:\d+) \u00b7 (.*)$/.exec(l);return '<div class="tlvr">'+(m?'<span class="tlvy">'+tlLogPlace(m[1])+' &#183;</span> <span class="tlvv">'+esc(m[2])+'</span>':'<span class="tlvv">'+esc(l)+'</span>')+'</div>';};
+function tlLogPlace(p,n){var m=/^(\S+\.(?:java|kt)):(\d+)$/.exec(p);if(!m||!(isIJ()&&M&&M.live))return esc(p);
+  return '<a href="#" class="srcl" title="Open in the editor" onclick="return tlOpen(event,\''+esc(m[1].split('/').pop()).replace(/'/g,'')+'\',\''+m[2]+'\','+(n||0)+')">'+esc(p)+'</a>';}
+function tlLogOutBox(lo,n){var row=function(l){var m=/^(\S+:\d+) \u00b7 (.*)$/.exec(l);return '<div class="tlvr">'+(m?'<span class="tlvy">'+tlLogPlace(m[1],n)+' &#183;</span> <span class="tlvv">'+esc(m[2])+'</span>':'<span class="tlvv">'+esc(l)+'</span>')+'</div>';};
   var head='<div class="tlv tllo"><div class="tlvh">Logpoint output &#183; '+lo.n+' line'+(lo.n===1?'':'s')+' <span class="tag obs">OBSERVED</span></div>';
   if(lo.lines.length>10)return head+lo.lines.slice(0,8).map(row).join('')+'<details class="lpmore"><summary>show '+(lo.lines.length-8)+' more</summary>'+lo.lines.slice(8).map(row).join('')+'</details></div>';
   return head+lo.lines.map(row).join('')+'</div>';}
 function tlReadsBox(list,checked){return '<div class="tlchk tlrd"><div class="tlchh">'+(checked?'Also read here':'Read while paused here')+' <span class="tag obs">OBSERVED</span></div>'+list.map(tlReadHtml).join('')+'</div>';}
 // Timeline rows with a code place open it in the editor (REC-126, Ayan 6 Dec 02:03-02:06): breakpoints and logpoints
 // by File.java:line, pauses by class and line. Live view only; the saved report keeps the text.
-function tlOpen(e,f,n){if(e){e.preventDefault();e.stopPropagation();}return adCall('openSource',f,n);}
+function tlOpen(e,f,n,at){return at?lnOpen(e,'openSource',f,+n,at):(e&&(e.preventDefault(),e.stopPropagation()),adCall('openSource',f,n));}
 function tlTitle(s,ak){var t=esc(dtitle(s));if(!(isIJ()&&M&&M.live))return t;
   if(ak==='ps'&&s.cls&&s.line){var lab=s.cls+'.'+s.method+':'+s.line,i=t.indexOf(esc(lab));
-    return i<0?t:t.slice(0,i)+srcLink(s.cls,s.line,lab)+t.slice(i+esc(lab).length);}
+    return i<0?t:t.slice(0,i)+srcLink(s.cls,s.line,lab,s.n)+t.slice(i+esc(lab).length);}
   if(ak==='bp'||ak==='lp'||ak==='bpx')return t.replace(FV_REF,function(m,pre,f,n){var b=f.split('/').pop();
-    return pre+'<a href="#" class="srcl" title="Open in the editor" onclick="return tlOpen(event,\''+esc(b).replace(/'/g,'')+'\',\''+n+'\')">'+esc(f)+':'+n+'</a>';});
+    return pre+'<a href="#" class="srcl" title="'+esc(lnTip(b,n,s.n,'Open in the editor'))+'" onclick="return tlOpen(event,\''+esc(b).replace(/'/g,'')+'\',\''+n+'\','+s.n+')">'+esc(f)+':'+n+'</a>';});
   return t;}
 // REC-207 (Ayan, 9 Dec 20:46-20:56, mockup left-running.html): shell commands the agent started in the background and
 // left running at its latest answer (a server holding its port), from that answer's LeftRunning field. Each has its
@@ -2195,7 +2265,7 @@ function callRow(st,s,k,L,cur,live){
       +(lr?'<div class="lrl">'+(lr.what?esc(lr.what)+' &#183; ':'')+'started in the background, not stopped by the '+esc(agT())+'</div>':'')
       +(pc?' <span class="rqn">&#183; '+[].concat.apply([],pc).length+' value'+([].concat.apply([],pc).length>1?'s':'')+' checked</span>':'')
       +(rd.length?' <span class="rqn">&#183; '+rd.length+(pc?' other':'')+' read'+(rd.length>1?'s':'')+'</span>':'')
-      +(lo?(ak==='lp'?' <span class="rqn">&#183; '+lo.n+' logpoint line'+(lo.n===1?'':'s')+'</span>':' <span class="akl ak-lp lpl">&#9675; '+lo.n+' logpoint line'+(lo.n===1?'':'s')+'</span>')+tlLogOutBox(lo):'')
+      +(lo?(ak==='lp'?' <span class="rqn">&#183; '+lo.n+' logpoint line'+(lo.n===1?'':'s')+'</span>':' <span class="akl ak-lp lpl">&#9675; '+lo.n+' logpoint line'+(lo.n===1?'':'s')+'</span>')+tlLogOutBox(lo,s.n):'')
       +(pc?tlChecksBox(pc,s.start,pe):'')+(rd.length?tlReadsBox(rd,!!pc):'')
       +(vs.length?(pc||rd.length?'<details class="tlv in"><summary>Variables when it paused ('+vs.length+') <span class="tag obs">OBSERVED</span></summary>'+tlVarsHtml(vs)+'</details>'
         :'<div class="tlv"><div class="tlvh">Variables when it paused <span class="tag obs">OBSERVED</span> <span class="tlvw">&#183; the '+esc(agT())+' read nothing here</span></div>'+tlVarsHtml(vs)+'</div>'):'')

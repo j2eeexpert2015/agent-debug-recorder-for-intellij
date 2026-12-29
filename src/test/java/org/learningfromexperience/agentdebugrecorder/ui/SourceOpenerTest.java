@@ -37,6 +37,22 @@ class SourceOpenerTest {
         assertEquals(5, SourceOpener.declarationLine(text, "memberPrice"));
         assertEquals(4, SourceOpener.declarationLine(text, "ACTIVE"), "a field");
         assertEquals(1, SourceOpener.declarationLine(text, "bestRate"), "only called here");
+        assertEquals(3, SourceOpener.declarationLine(text, "PriceCalculator"), "the class itself (REC-301)");
+        assertEquals(3, SourceOpener.declarationLine("package demo;\n@Service\npublic class Shop {\n    public Shop(Clock c) {\n", "Shop"), "not its constructor");
         assertEquals(8, SourceOpener.declarationLine(text.replace("\n", "\r\n"), "priceOf"), "Windows line endings");
+    }
+
+    @Test
+    @DisplayName("U-121 (REC-300): a line sent with its text is found by the text, nearest to the number: after the change, after the change was taken back, and with more lines above; the number when the text is not there or says too little")
+    void nearestLine() {
+        String before = "class A {\n    void a() {\n        save(order);\n    }\n}\n";
+        String after = "class A {\n    // one\n    // two\n    void a() {\n        synchronized (lock) {\n            save(order);\n        }\n    }\n}\n";
+        assertEquals(6, SourceOpener.nearestLine(after, 6, "save(order);"));
+        assertEquals(3, SourceOpener.nearestLine(before, 6, "save(order);"), "the change was taken back");
+        assertEquals(7, SourceOpener.nearestLine("// more\n" + after, 6, "save(order);"), "edited again");
+        assertEquals(6, SourceOpener.nearestLine(after, 6, "store(order);"), "not there");
+        assertEquals(6, SourceOpener.nearestLine(after, 6, "}"), "says too little");
+        assertEquals(5, SourceOpener.nearestLine("save(order);\n\n\n\nsave(order);\n", 6, "save(order);"), "the nearest of two");
+        assertEquals(6, SourceOpener.nearestLine(after.replace("\n", "\r\n"), 6, "save(order);"), "Windows line endings");
     }
 }
