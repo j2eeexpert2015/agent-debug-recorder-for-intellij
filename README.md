@@ -18,15 +18,52 @@ Created by **Ayan Dutta** ([Learning From Experience](https://learningfromexperi
 > **Tested on Windows only (Windows 11, IntelliJ IDEA 2026.2.5, 2026.2.6 and 2026.3, JDK 21 and 25, Claude Code). Linux and
 > macOS are not tested yet and may not work as described.**
 
+## Install
+
+Two ways to install, then go on with the [quick start](#quick-start).
+
+### From GitHub, with updates (recommended)
+
+1. In IntelliJ IDEA: **Settings > Plugins > ⚙ > Manage Plugin Repositories… > +**, add
+   ```
+   https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases/latest/download/updatePlugins.xml
+   ```
+   and click **OK**.
+2. Type **Agent Debug Recorder** in the search box at the top of the Plugins page. It appears in the results, from the
+   repository you added. Click **Install**, then restart the IDE.
+
+New versions: IntelliJ offers them as updates. Under **Installed** on the Plugins page, Agent Debug Recorder shows an
+**Update** button and the versions (for example `0.5.13 → 0.5.14`); IntelliJ also shows an update notification.
+
+### From a zip (when your network blocks GitHub downloads in the IDE)
+
+1. On the [Releases page](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases/latest), under
+   **Assets**, download `agent-debug-recorder-for-intellij-<version>.zip`. Not *Source code (zip)*.
+2. **Settings > Plugins > ⚙ > Install Plugin from Disk…** > pick the zip (do not unzip it) > restart the IDE.
+
+New versions: install the newer zip the same way.
+
+Only releases marked **Latest** are offered as updates. The pre-releases (`<version>-build.<n>`) are built from every
+change merged into `main`, for trying a change early.
+
+### What you need
+
+| | |
+|---|---|
+| IntelliJ IDEA | 2026.2 or later (build 262+, no upper limit), with its MCP server on (Settings > Tools > MCP Server; in 2026.3 Settings > AI > MCP Server) |
+| Java | For the program you debug: tested with JDK 21 and 25. The plugin itself runs on the IDE's own runtime |
+| Agent | Claude Code, set up for IntelliJ's MCP server |
+| Windows | Git for Windows (Claude Code needs it for its shell commands) |
+| Operating system | Windows (tested). Linux and macOS: not tested yet |
+
 ## Quick start
 
-You need IntelliJ IDEA 2026.2 or later and [Claude Code](https://code.claude.com/docs), installed and signed in.
+The plugin is [installed](#install), and [Claude Code](https://code.claude.com/docs) is installed and signed in.
 
-1. **Install the plugin** from this repository ([two ways](#install)) and restart the IDE.
-2. **Connect Claude Code to IntelliJ (once):** in the MCP Server settings (Settings > Tools > MCP Server; in 2026.3
+1. **Connect Claude Code to IntelliJ (once):** in the MCP Server settings (Settings > Tools > MCP Server; in 2026.3
    Settings > AI > MCP Server) click **Enable MCP Server**, then **Auto-Configure** for Claude Code.
-3. **Set up your project (once):** **Tools > Agent Debug Recorder > Set Up Agent Recording (Claude Code)…** > **Set Up**.
-4. **Ask for a debugging session:** open the terminal, start `claude`, and describe the problem in plain words:
+2. **Set up your project (once):** **Tools > Agent Debug Recorder > Set Up Agent Recording (Claude Code)…** > **Set Up**.
+3. **Ask for a debugging session:** open the terminal, start `claude`, and describe the problem in plain words:
 
    > Checkout failed because the headphones are out of stock, but the order still shows in My Orders as placed. Can you
    > debug this with the IntelliJ IDEA debugger and show me what is happening?
@@ -60,16 +97,6 @@ tabs.
 *An independent open-source project, not affiliated with or endorsed by JetBrains, Anthropic or GitHub. Releases before
 1.0.0 may still change.*
 
-## Requirements
-
-| | |
-|---|---|
-| IntelliJ IDEA | 2026.2 or later (build 262+, no upper limit), with its MCP server on (Settings > Tools > MCP Server; in 2026.3 Settings > AI > MCP Server) |
-| Java | For the program you debug: tested with JDK 21 and 25. The plugin itself runs on the IDE's own runtime |
-| Agent | Claude Code, set up for IntelliJ's MCP server |
-| Windows | Git for Windows (Claude Code needs it for its shell commands) |
-| Operating system | Windows (tested). Linux and macOS: not tested yet |
-
 ## How it works
 
 Claude Code → **IntelliJ IDEA's MCP server** → IntelliJ's debugger. The recorder is not in that path: it listens.
@@ -82,32 +109,6 @@ Claude Code → **IntelliJ IDEA's MCP server** → IntelliJ's debugger. The reco
 Your prompt starts a recording; each answer of the agent writes the report; a reply in the same conversation with
 the agent (Claude) continues it. Debugging without a prompt (by hand, or with another agent) is not recorded. Nothing
 leaves your machine.
-
-## Install
-
-### From GitHub, with updates (recommended)
-
-1. In IntelliJ IDEA: **Settings > Plugins > ⚙ > Manage Plugin Repositories… > +**, add
-   ```
-   https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases/latest/download/updatePlugins.xml
-   ```
-   and click **OK**.
-2. Type **Agent Debug Recorder** in the search box at the top of the Plugins page. It appears in the results, from the
-   repository you added. Click **Install**, then restart the IDE.
-
-New versions: IntelliJ offers them as updates. Under **Installed** on the Plugins page, Agent Debug Recorder shows an
-**Update** button and the versions (for example `0.5.13 → 0.5.14`); IntelliJ also shows an update notification.
-
-### From a zip (when your network blocks GitHub downloads in the IDE)
-
-1. On the [Releases page](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/releases/latest), under
-   **Assets**, download `agent-debug-recorder-for-intellij-<version>.zip`. Not *Source code (zip)*.
-2. **Settings > Plugins > ⚙ > Install Plugin from Disk…** > pick the zip (do not unzip it) > restart the IDE.
-
-New versions: install the newer zip the same way.
-
-Only releases marked **Latest** are offered as updates. The pre-releases (`<version>-build.<n>`) are built from every
-change merged into `main`, for trying a change early.
 
 ## Use with Claude Code
 
