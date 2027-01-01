@@ -37,6 +37,14 @@ public final class TelemetrySettings {
      * ({@code unavailable}: the user's own telemetry, or a file that can't be read).
      */
     public record State(@NotNull Path file, @Nullable SettingsFile.Snapshot snapshot, boolean on, @Nullable String unavailable) {
+
+        /**
+         * REC-304: whether Set Up's box starts ticked: only when the user has turned tokens and cost on before. It changes
+         * the user's settings for all projects, so it is never chosen for them (Marketplace guideline 2.2: explicit permission).
+         */
+        public boolean ticked() {
+            return unavailable == null && on;
+        }
     }
 
     /** Reads the user settings for Set Up; never throws. */

@@ -8,8 +8,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Names the method a pause is in, from the source code at the paused line: {@code package.Class.method}. One
- * implementation per language plugin, registered only when that plugin is installed (the Java one in
- * {@code agentDebugRecorder-java.xml}, an optional dependency on the Java plugin). The debugger's own frame text is
+ * implementation per language, registered in {@code plugin.xml} (the Java one; the Java plugin is required since
+ * 0.5.20). The debugger's own frame text is
  * not used for this: its format is not part of any API and differs between IntelliJ versions (Test B, 1 Dec 2026:
  * every pause showed as {@code unknown}).
  *

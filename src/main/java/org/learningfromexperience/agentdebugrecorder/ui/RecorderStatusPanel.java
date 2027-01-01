@@ -134,7 +134,7 @@ final class RecorderStatusPanel implements Disposable {
             label.setForeground(UIUtil.getContextHelpForeground());
             reports.add(label);
             for (Path report : newest) {
-                ActionListener browse = e -> BrowserUtil.browse(report.toFile());
+                ActionListener browse = e -> BrowserUtil.browse(report.toUri().toString());
                 ActionLink link = new ActionLink(report.getFileName().toString(), browse);
                 link.setToolTipText(report.toString());
                 reports.add(link);

@@ -1318,7 +1318,7 @@ public final class RecorderService implements Disposable {
                 .createNotification(AgentDebugRecorderBundle.message("notification.report.written", file.getFileName()),
                         NotificationType.INFORMATION)
                 .addAction(NotificationAction.createSimpleExpiring(
-                        AgentDebugRecorderBundle.message("notification.report.open"), () -> BrowserUtil.browse(file.toFile())))
+                        AgentDebugRecorderBundle.message("notification.report.open"), () -> BrowserUtil.browse(file.toUri().toString())))
                 .notify(project);
     }
 
