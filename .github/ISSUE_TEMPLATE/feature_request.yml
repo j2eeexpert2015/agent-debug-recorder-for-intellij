@@ -1,0 +1,11 @@
+name: Idea
+description: Something you would like the recorder to do
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to see or do?
+      description: What were you debugging, and what was missing?
+    validations:
+      required: true

@@ -47,9 +47,23 @@ description, change notes) and writes the file in the format of
 download link of the release's zip. It runs on every build and prints the file in the run's log, so a mistake shows
 up on a work branch before a release.
 
-## Not used
+## JetBrains Marketplace (REC-303)
 
-`.github/workflows/release.yml` comes from the JetBrains template: it publishes to JetBrains Marketplace when a
-release is published. GitHub does not start it for releases made by the Build workflow (GitHub's own token), and
-Marketplace needs secrets that are not set (REC-14). A release created by hand on the Releases page would start it,
-and it would fail at "Publish Plugin"; use the Build workflow instead.
+Marketplace takes nothing from GitHub by itself. It has only the zips that Ayan uploads, so it can stay on one version
+while GitHub moves on.
+
+1. Make the release on GitHub first (above), and use it for a few days.
+2. GitHub: **Actions > Build > Run workflow**, tick **verify**. The Plugin Verifier's report (Artifacts) must show no
+   compatibility problems and no internal API.
+3. Download the release's zip from the Releases page. Not *Source code (zip)*.
+4. The first time: [plugins.jetbrains.com](https://plugins.jetbrains.com) > your name > **Upload plugin**. Later: the
+   plugin's page > **Upload Update**.
+
+Rules to keep in mind:
+
+- A version number can be uploaded once. A correction needs a new number.
+- JetBrains reviews every upload, usually within two business days.
+- An update must keep working with the hooks and the skill of an earlier Set Up. If it does not, the changelog says so.
+- Work that is not ready (another agent, for example) stays on its own branch: releases are made from `main`.
+
+Signing by us is not set up. Marketplace signs the plugins it offers.

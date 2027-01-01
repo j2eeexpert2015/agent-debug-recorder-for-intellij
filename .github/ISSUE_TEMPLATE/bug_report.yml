@@ -1,0 +1,47 @@
+name: Problem
+description: Something does not work, or a report shows something wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for writing. A report contains your code, commands and variable values: read it before you attach it.
+        Never paste the token from `.claude/settings.local.json`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I see it too?
+      description: The steps, and the prompt you gave the agent if it matters.
+  - type: input
+    id: plugin
+    attributes:
+      label: Agent Debug Recorder version
+      description: Settings > Plugins > Agent Debug Recorder
+      placeholder: 0.5.19
+    validations:
+      required: true
+  - type: input
+    id: ide
+    attributes:
+      label: IntelliJ IDEA version
+      placeholder: 2026.3
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Claude Code version
+      description: claude --version
