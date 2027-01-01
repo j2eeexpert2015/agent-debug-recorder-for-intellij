@@ -6,35 +6,65 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Build](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/actions/workflows/build.yml/badge.svg)](https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/actions/workflows/build.yml)
 
-> [!IMPORTANT]
-> **Tested on Windows only (Windows 11, IntelliJ IDEA 2026.2.5, 2026.2.6 and 2026.3, JDK 21 and 25, Claude Code). Linux and
-> macOS are not tested yet and may not work as described.**
-
-**Preview:** releases before 1.0.0 may still change. Not on JetBrains Marketplace yet; install from GitHub (below).
+![The live Timeline follows the agent: breakpoints, the launch, and a pause with its values](docs/images/timeline.gif)
 
 IntelliJ IDEA lets an AI agent debug your code with its **real debugger**, through IntelliJ's own MCP server. Agent
 Debug Recorder shows you **what the agent did**: every debugger call, every pause with its values, and the agent's
 conclusion, live while it works and as an HTML report afterwards.
 
+Created by **Ayan Dutta** ([Learning From Experience](https://learningfromexperience.org)). Free and open source.
+
+> [!IMPORTANT]
+> **Tested on Windows only (Windows 11, IntelliJ IDEA 2026.2.5, 2026.2.6 and 2026.3, JDK 21 and 25, Claude Code). Linux and
+> macOS are not tested yet and may not work as described.**
+
+## Quick start
+
+You need IntelliJ IDEA 2026.2 or later and [Claude Code](https://code.claude.com/docs), installed and signed in.
+
+1. **Install the plugin** from this repository ([two ways](#install)) and restart the IDE.
+2. **Connect Claude Code to IntelliJ (once):** in the MCP Server settings (Settings > Tools > MCP Server; in 2026.3
+   Settings > AI > MCP Server) click **Enable MCP Server**, then **Auto-Configure** for Claude Code.
+3. **Set up your project (once):** **Tools > Agent Debug Recorder > Set Up Agent Recording (Claude Code)…** > **Set Up**.
+4. **Ask for a debugging session:** open the terminal, start `claude`, and describe the problem in plain words:
+
+   > Checkout failed because the headphones are out of stock, but the order still shows in My Orders as placed. Can you
+   > debug this with the IntelliJ IDEA debugger and show me what is happening?
+
+The recording opens by itself. When the agent answers, click **Open report**.
+
+## What it looks like
+
+These pictures are from the report of one real session: a retry that created a second order. The live view has the same
+tabs.
+
+**Communication and Call Log:** who talks to whom, message by message.
+
+![Messages between the agent, the MCP server, the debugger and the program](docs/images/communication.gif)
+
+| | |
+|---|---|
+| **Conclusion:** the cause, the fix, and how to check it ![Conclusion](docs/images/screenshots/5-conclusion.png) | **Runtime Sequence:** where the program paused or logged ![Runtime Sequence](docs/images/screenshots/3-runtime-sequence.png) |
+| **Changes & Validation:** what changed, and what ran afterwards ![Changes and Validation](docs/images/screenshots/4-changes-and-validation.png) | **Overview:** the problem, the cause and the change on one page ![Overview](docs/images/screenshots/6-overview.png) |
+
+## In short
+
 - **Records:** your prompt, every call the agent makes to IntelliJ's debugger tools, its shell and PowerShell commands
-  (`curl`, `mvn`, ...), the code it reads, each pause (class, method, line, thread, stack, variables) and breakpoint changes, and the agent's answer
-- **Agent:** Claude Code (in a terminal). Other agents are not recorded yet
-- **You see:** the recording live in the **Agent Debug Recorder** tool window, in an editor tab or a window of its own,
-  and an HTML report of each investigation in the project's `debug-reports` folder
+  (`curl`, `mvn`, ...), the code it reads and changes, each pause (class, method, line, thread, stack, variables) and
+  breakpoint changes, and the agent's answer
+- **Agent:** Claude Code (in a terminal). Other agents, and debugging without an agent, are not recorded
 - **Only watches:** IntelliJ IDEA and the agent do all the debugging. The recorder never starts, pauses, steps or
   changes your program, and never edits IntelliJ's settings
 - **No extra AI model:** it works with the agent you already use
 
-Ask the agent why an endpoint returns the wrong total; afterwards you can see exactly which breakpoints it set, where
-the program stopped and which values led it to its answer.
-
-*An independent open-source project, not affiliated with or endorsed by JetBrains, Anthropic or GitHub.*
+*An independent open-source project, not affiliated with or endorsed by JetBrains, Anthropic or GitHub. Releases before
+1.0.0 may still change.*
 
 ## Requirements
 
 | | |
 |---|---|
-| IntelliJ IDEA | 2026.2 or later (build 262+, no upper limit), with its MCP server on (Settings > Tools > MCP Server) |
+| IntelliJ IDEA | 2026.2 or later (build 262+, no upper limit), with its MCP server on (Settings > Tools > MCP Server; in 2026.3 Settings > AI > MCP Server) |
 | Java | For the program you debug: tested with JDK 21 and 25. The plugin itself runs on the IDE's own runtime |
 | Agent | Claude Code, set up for IntelliJ's MCP server |
 | Windows | Git for Windows (Claude Code needs it for its shell commands) |
@@ -81,7 +111,7 @@ change merged into `main`, for trying a change early.
 
 ## Use with Claude Code
 
-1. **Connect Claude Code to IntelliJ (once):** Settings > Tools > **MCP Server** > **Enable MCP Server**, then
+1. **Connect Claude Code to IntelliJ (once):** Settings > Tools > **MCP Server** (in 2026.3: Settings > AI > **MCP Server**) > **Enable MCP Server**, then
    **Auto-Configure** for Claude Code. This registers IntelliJ's server for all your projects (Claude Code's user
    level). Restart running Claude Code sessions afterwards.
 2. **Set up recording (once per project):** **Tools > Agent Debug Recorder > Set Up Agent Recording (Claude Code)…**
@@ -106,7 +136,8 @@ IntelliJ shows *Debugging report written* with **Open report**.
 - The entries hold a private token. The setup keeps the file out of git (`.git/info/exclude`); if git already tracks
   the file, the setup refuses.
 - The hooks cover IntelliJ's MCP tools and these Claude Code tools: `Bash`, `PowerShell` and `Monitor` (commands),
-  `Read`, `Grep`, `Glob` and `LSP` (reading code). Other tools (Edit, Write, web, subagents, other MCP servers) are not
+  `Read`, `Grep`, `Glob` and `LSP` (reading code), `Edit`, `Write`, `MultiEdit` and `NotebookEdit` (changing code), and
+  `Skill`. Other tools (web, subagents, other MCP servers) are not
   sent. After an update that adds tools, Set Up shows "update" once; run it again.
 - It also adds a Claude Code skill, `.claude/skills/agent-debug-recorder/SKILL.md` (on by default; named `intellij-debugging` before 0.5.10). It tells the agent how
   to wait for a slow debug launch (IntelliJ builds first, and the agent's call can time out) instead of launching
@@ -182,7 +213,7 @@ Up Agent Recording (Claude Code)** once more in your projects.
 
 | Problem | What to do |
 |---|---|
-| Claude Code shows `ECONNREFUSED 127.0.0.1:<port>` for IntelliJ's tools | IntelliJ's MCP server is off or its port changed: Settings > Tools > MCP Server, enable it, **Auto-Configure** Claude Code again, restart Claude Code |
+| Claude Code shows `ECONNREFUSED 127.0.0.1:<port>` for IntelliJ's tools | IntelliJ's MCP server is off or its port changed: open the MCP Server settings, enable it, **Auto-Configure** Claude Code again, restart Claude Code |
 | `/mcp` shows `idea ✗`, or IntelliJ reports a port mismatch (for example 64342 and 64343) | Two IntelliJ IDEA windows from different installations or sandboxes are running (for example your IntelliJ and a test IDE), each with its own MCP port, and Claude Code holds one address. Close the other IntelliJ, or **Auto-Configure** Claude Code again in the IntelliJ you use, then `/mcp` > Reconnect or start a new `claude` session |
 | Claude Code shows "hook failed" or "hook error" | The project's hooks point at an old recorder (after an IDE restart or update): run **Set Up Agent Recording (Claude Code)** again and restart Claude Code. With the plugin disabled: Remove the setup |
 | The agent works but nothing is recorded | Set Up done for this project? The agent (Claude) started in the project folder? Recording turned on (tool window)? A prompt is needed: debugging without one is not recorded |

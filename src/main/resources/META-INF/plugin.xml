@@ -2,18 +2,46 @@
 <idea-plugin>
     <id>org.learningfromexperience.agentdebugrecorder</id>
     <name>Agent Debug Recorder</name>
-    <vendor email="mrayandutta@gmail.com" url="https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij">Learning From Experience</vendor>
+    <vendor email="mrayandutta@gmail.com" url="https://learningfromexperience.org">Ayan Dutta</vendor>
     <description><![CDATA[
-        <p>Records what happens when an AI agent (or you) debugs with the IntelliJ IDEA debugger, and shows it as a live
-        timeline and a self-contained HTML report.</p>
+        <p>Records how an AI agent (Claude Code) debugs with the IntelliJ IDEA debugger, and shows it as a live timeline
+        and an HTML report.</p>
+        <p>IntelliJ IDEA lets Claude Code use its debugger through the built-in MCP server. This plugin shows you what the
+        agent did there, while it works and afterwards.</p>
         <ul>
-            <li>Watches debug sessions, pauses (file, line, method, thread) and breakpoint changes. It never steps,
-            evaluates or changes anything in the debugger.</li>
-            <li>Optionally receives Claude Code hook events, so every call to IntelliJ IDEA's MCP tools appears in the
-            call log. <b>Set Up Agent Recording (Claude Code)</b> writes the hooks into the project's personal Claude Code
-            settings after showing exactly what changes; Claude Code itself is not changed.</li>
-            <li>Writes the report to the <code>debug-reports</code> folder of the project.</li>
+            <li><b>Timeline:</b> every debugger call, breakpoint, logpoint, pause and command, in order, with the values
+            that were read</li>
+            <li><b>Communication and Call Log:</b> who talked to whom: the agent, the MCP server, the debugger and your
+            program</li>
+            <li><b>Runtime Sequence:</b> where the program paused or logged, in order</li>
+            <li><b>Changes &amp; Validation:</b> what the agent changed in the code, and which tests and requests ran
+            afterwards</li>
+            <li><b>Conclusion:</b> the agent's root cause, its fix and how to check it</li>
+            <li><b>Report:</b> one HTML file per investigation in the project's <code>debug-reports</code> folder, which you
+            can replay step by step</li>
         </ul>
+        <p><b>Getting started</b></p>
+        <ol>
+            <li>In IntelliJ IDEA's MCP Server settings, enable the server and click <b>Auto-Configure</b> for Claude
+            Code.</li>
+            <li>In your project: <b>Tools | Agent Debug Recorder | Set Up Agent Recording (Claude Code)</b>.</li>
+            <li>Start <code>claude</code> in the project folder, describe a bug and ask it to debug with the IntelliJ IDEA
+            debugger. The recording opens by itself.</li>
+        </ol>
+        <p><b>Good to know</b></p>
+        <ul>
+            <li>Needs Claude Code. Other agents, and debugging without an agent, are not recorded.</li>
+            <li>Tested on Windows. Not tested on macOS and Linux yet.</li>
+            <li>The plugin does not step, evaluate or change your program. Set Up shows every change before it writes the
+            hooks and a debugging skill into the project's Claude Code files; the same menu removes them. If
+            the agent starts to debug without that skill, the plugin reminds it once.</li>
+            <li>Recordings and reports stay on your computer. They contain code, commands and variable values, so read a
+            report before you share it.</li>
+        </ul>
+        <p><a href="https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij#readme">Documentation</a> |
+        <a href="https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/issues">Issues</a> |
+        <a href="https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij">Source code</a></p>
+        <p>An independent open-source project, not affiliated with JetBrains or Anthropic.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

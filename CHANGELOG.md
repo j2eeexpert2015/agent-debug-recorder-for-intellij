@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.5.19] - 2027-01-01
+
+### Changed
+
+- The plugin's description in Settings > Plugins says what each view shows, how to start, and what is not recorded
+  (debugging without an agent). The vendor is now Ayan Dutta.
+
 ## [0.5.18] - 2026-12-29
 
 ### Added
