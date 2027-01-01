@@ -137,7 +137,7 @@ final class ActivityPanel implements Disposable {
             case "stopRecording" -> recorder.stopRecording();
             case "openReport" -> {
                 Path file = report();
-                if (file != null) BrowserUtil.browse(file.toUri().toString());
+                if (file != null) BrowserUtil.browse(file);
             }
             case "copyReportPath" -> {
                 Path file = report();

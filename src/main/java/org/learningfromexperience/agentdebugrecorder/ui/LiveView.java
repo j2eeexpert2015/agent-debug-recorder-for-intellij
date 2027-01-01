@@ -4,6 +4,7 @@ import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.components.Service;
 import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.registry.Registry;
@@ -48,7 +49,16 @@ public final class LiveView {
 
     /** Opens the tab, or brings it to the front, and gives it the keyboard focus (the user asked for it). On the UI thread. */
     public void open() {
-        FileEditorManager.getInstance(project).openFile(file, true);
+        openTab(true);
+    }
+
+    /**
+     * REC-305: through {@link OpenFileDescriptor}, because 2026.3 deprecates every {@code FileEditorManager.openFile} that
+     * 2026.2 has, and what it names instead is experimental or not in 2026.2. {@code setUseCurrentWindow(true)}: the tab opens
+     * exactly where {@code openFile} opened it.
+     */
+    private void openTab(boolean focus) {
+        new OpenFileDescriptor(project, file).setUseCurrentWindow(true).navigateInEditor(project, focus);
     }
 
     /**
@@ -110,8 +120,7 @@ public final class LiveView {
                 if (tool != null && !tool.isVisible() && LiveViewPlacement.showOnStart(elsewhere())) tool.show(null);
             }
             if (Registry.is(OPEN_ON_START_KEY, false)) {
-                FileEditorManager editors = FileEditorManager.getInstance(project);
-                if (!editors.isFileOpen(file)) editors.openFile(file, false);
+                if (!FileEditorManager.getInstance(project).isFileOpen(file)) openTab(false);
             }
         }, ModalityState.nonModal(), project.getDisposed());
     }

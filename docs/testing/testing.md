@@ -53,6 +53,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | BR-03 | A recorded (IntelliJ) investigation shows no "Eclipse" text in the report or the live view | `ActivityBrowserTest.recordedModeSaysNothingAboutEclipse` |
 | BR-04 | At the editor-tab sizes 510×418, 1023×418, 1363×618, 1580×730, 1918×968: no sideways scrolling, no cut-off status, time or title; the conclusion first; Markdown tables as tables. Screenshots in `report/build/screenshots` | `ActivityBrowserTest.editorTabSizes` |
 | UI-01 | The live view's editor tab opens only the recorder's own file, one per project | `RecordingFileEditorProviderTest` |
+| UI-02 | REC-305: Open in Editor opens the recorder's own editor, and the file counts as open (that a second click adds no tab is checked by hand) | `RecordingFileEditorProviderTest.testOpenInEditorOpensTheRecordersTab` |
+| SP-01 | REC-305: the settings page opens with all seven hints; a long hint has a width at which it wraps | `RecorderSettingsPageTest` |
 
 **Checking the look by hand.** `docs/developer/tools/ide-view-simulator.html` shows a report inside a drawn IntelliJ window at laptop, Full HD or QHD size: Load a report, then double-click the tab to maximize, or Split editor. The page size it shows is the one BR-04 tests.
 

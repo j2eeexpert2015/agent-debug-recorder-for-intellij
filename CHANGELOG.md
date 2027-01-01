@@ -16,7 +16,8 @@
 
 ### Fixed
 
-- **Open report** no longer uses a call that a later IntelliJ version will remove.
+- **Open report** no longer uses a call that a later IntelliJ version will remove, and four calls that IntelliJ 2026.3
+  marks as outdated are replaced.
 
 ## [0.5.19] - 2027-01-01
 
