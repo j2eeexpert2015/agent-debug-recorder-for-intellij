@@ -143,6 +143,8 @@ IntelliJ shows *Debugging report written* with **Open report**.
   to wait for a slow debug launch (IntelliJ builds first, and the agent's call can time out) instead of launching
   twice, and how long to wait for the started program to be ready (5 minutes each by default), never with a fixed
   sleep. The skill holds no token and may be committed. A skill you edited is never changed or removed.
+- **Show tokens and cost** is off until you tick it. It adds Claude Code's telemetry settings to your **own** Claude Code
+  settings (`~/.claude/settings.json`), so it applies to all your projects; the data goes only to this IDE (127.0.0.1).
 - **Remove Agent Recording Setup (Claude Code)…** takes only the recorder's entries and skill out again.
   **Copy Agent Recording Hooks (Claude Code)** copies the entries, to add them to a settings file yourself.
 - Claude Code itself is not changed.
@@ -186,6 +188,8 @@ IntelliJ shows *Debugging report written* with **Open report**.
 
 ## Privacy and safety
 
+- **Nothing is sent over the internet.** The plugin has no account and no usage statistics, and its author receives no data.
+  Claude Code talks to its own service as it does without this plugin.
 - **Reports stay on your machine.** They contain what you debugged: class and file names, variable values, command
   lines and the agent's messages. Tool arguments whose names look secret (password, token, secret, API key,
   authorization and similar) are shown as `******`; other values, including variables at a pause, are not. Read a

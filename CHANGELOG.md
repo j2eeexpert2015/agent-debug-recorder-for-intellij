@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+## [0.5.20] - 2027-01-01
+
+### Changed
+
+- **Show tokens and cost** in Set Up is no longer ticked for you, because it changes your own Claude Code settings for all
+  projects. If you have turned it on before, it stays on.
+- The plugin now needs IntelliJ's Java plugin, which IntelliJ IDEA has. Before, other JetBrains IDEs were offered it too,
+  where it was never tried.
+- The plugin's description says what **Show tokens and cost** changes, and that nothing is sent over the internet.
+
+### Fixed
+
+- **Open report** no longer uses a call that a later IntelliJ version will remove, and four calls that IntelliJ 2026.3
+  marks as outdated are replaced.
+
 ## [0.5.19] - 2027-01-01
 
 ### Changed

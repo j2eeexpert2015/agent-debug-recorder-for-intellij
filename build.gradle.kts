@@ -30,7 +30,7 @@ dependencies {
         testFramework(TestFrameworkType.Platform)
         // Since 2026.2 the embedded browser (JCEF) is a bundled plugin; the live view uses it.
         bundledPlugin("com.intellij.modules.jcef")
-        // Optional at runtime (plugin.xml): names a pause's method from the Java code.
+        // Required (plugin.xml, REC-304): names a pause's method from the running JVM or the Java code.
         bundledPlugin("com.intellij.java")
         // REC-152 (G1): IntelliJ's test results (SMTRunnerEventsListener) are in the platform module
         // intellij.platform.smRunner, which is not on the compile classpath by itself (fv-2a build, 7 Dec)

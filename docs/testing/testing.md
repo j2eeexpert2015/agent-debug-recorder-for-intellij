@@ -53,6 +53,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | BR-03 | A recorded (IntelliJ) investigation shows no "Eclipse" text in the report or the live view | `ActivityBrowserTest.recordedModeSaysNothingAboutEclipse` |
 | BR-04 | At the editor-tab sizes 510×418, 1023×418, 1363×618, 1580×730, 1918×968: no sideways scrolling, no cut-off status, time or title; the conclusion first; Markdown tables as tables. Screenshots in `report/build/screenshots` | `ActivityBrowserTest.editorTabSizes` |
 | UI-01 | The live view's editor tab opens only the recorder's own file, one per project | `RecordingFileEditorProviderTest` |
+| UI-02 | REC-305: Open in Editor opens the recorder's own editor, and the file counts as open (that a second click adds no tab is checked by hand) | `RecordingFileEditorProviderTest.testOpenInEditorOpensTheRecordersTab` |
+| SP-01 | REC-305: the settings page opens with all seven hints; a long hint has a width at which it wraps | `RecorderSettingsPageTest` |
 
 **Checking the look by hand.** `docs/developer/tools/ide-view-simulator.html` shows a report inside a drawn IntelliJ window at laptop, Full HD or QHD size: Load a report, then double-click the tab to maximize, or Split editor. The page size it shows is the one BR-04 tests.
 
@@ -341,6 +343,8 @@ All with a fake port and token. Classes in `src/test/java/.../setup` and `.../ho
 | MU-3 | C15 (REC-225): a prompt whose id the telemetry does not use, or without an id, names the calls under the first unknown id | `ModelUsageTest.promptIdsDiffer` |
 | MU-1, MU-2 | C15: Claude Code's `api_request` events from an OTLP/HTTP JSON logs body (session from the resource, numbers as strings or numbers, other events skipped); totals and per prompt, a call sent again counted once | `ModelUsageTest` |
 | TS-1..TS-3 | C15 (TS-3: Set Up's box, REC-163): the telemetry entries in the user settings: on (logs to this IDE, token header, metrics none), up to date on a new port, off takes out only ours; the user's own telemetry or a switched-off telemetry left alone | `TelemetrySettingsTest` |
+| TS-4 | C15, REC-304: Set Up's "Show tokens and cost" box starts unticked, and ticked only when it is on already | `TelemetrySettingsTest.boxIsNeverTickedForTheUser` |
+| MP-1..MP-3 | REC-304: what JetBrains Marketplace checks in `plugin.xml`: name, id and vendor; the description (Latin letters, length of its first line, https links); Java required, no dependency twice | `MarketplaceDescriptorTest` |
 | US-1 | E17: the usage event replaces the one before, is not the agent's activity, reaches the model and the Markdown | `UsageTest` |
 | BR-39 | E17: tokens and cost in the Overview, total and per prompt, OBSERVED; nothing without telemetry | `ActivityBrowserTest.tokensInOverview` |
 | R-21 | Stop Recording (End Investigation until v0.3-40, Mark as Finished until v0.3-37): the recording ends with the "Recording stopped (from recorder - Stop Recording)" step, the report is written again in place, later events of that conversation are ignored, the next prompt starts a new investigation | `RecorderServiceTest.testMarkAsFinished` |

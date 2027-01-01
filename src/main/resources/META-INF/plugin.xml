@@ -30,13 +30,17 @@
         </ol>
         <p><b>Good to know</b></p>
         <ul>
-            <li>Needs Claude Code. Other agents, and debugging without an agent, are not recorded.</li>
+            <li>Needs Claude Code, and IntelliJ IDEA with its Java plugin. Other agents, and debugging without an agent, are
+            not recorded.</li>
             <li>Tested on Windows. Not tested on macOS and Linux yet.</li>
             <li>The plugin does not step, evaluate or change your program. Set Up shows every change before it writes the
-            hooks and a debugging skill into the project's Claude Code files; the same menu removes them. If
-            the agent starts to debug without that skill, the plugin reminds it once.</li>
-            <li>Recordings and reports stay on your computer. They contain code, commands and variable values, so read a
-            report before you share it.</li>
+            hooks and a debugging skill into the project's Claude Code files; the same menu removes them.</li>
+            <li>If the agent starts to debug without that skill, the plugin tells it once, and sends one debugger call back
+            if it goes on without.</li>
+            <li><b>Show tokens and cost</b> is off until you turn it on. It adds Claude Code's telemetry settings to your
+            own Claude Code settings, for all projects, and the data goes only to this IDE.</li>
+            <li>The plugin sends nothing over the internet. Recordings and reports stay on your computer. They contain code,
+            commands and variable values, so read a report before you share it.</li>
         </ul>
         <p><a href="https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij#readme">Documentation</a> |
         <a href="https://github.com/j2eeexpert2015/agent-debug-recorder-for-intellij/issues">Issues</a> |
@@ -50,8 +54,9 @@
     <depends>com.intellij.modules.lang</depends>
     <!-- Since 2026.2 the embedded browser (JCEF) is the bundled Web Browser (JCEF) plugin; needed by the live view. -->
     <depends>com.intellij.modules.jcef</depends>
-    <!-- Optional: with the Java plugin, a pause is named by its method from the source code (JavaFrameNamer). -->
-    <depends optional="true" config-file="agentDebugRecorder-java.xml">com.intellij.java</depends>
+    <!-- Required since 0.5.20 (REC-304): JetBrains Marketplace offers a plugin for every IDE that has what it depends on,
+         and the recorder is tried with Java in IntelliJ IDEA only. It names a pause by its method (see below). -->
+    <depends>com.intellij.java</depends>
     <!-- REC-152 (G1): IntelliJ's test results (TestRunListener) come from the platform module intellij.platform.smRunner,
          a module of its own since 2026.2 (as IntelliJ's bundled JUnit plugin declares it) -->
     <dependencies>
@@ -102,6 +107,12 @@
                      description="Agent Debug Recorder: when the agent starts to use the debugger without the debugging skill this project has, tell it once, and send one later debugger call back if it still goes on without. Off: nothing is said."/>
         <registryKey key="agent.debug.recorder.refresh.edited.files" defaultValue="true" restartRequired="false"
                      description="Agent Debug Recorder: after the agent edits a project file, make IntelliJ see the change (up to 1 s) before its next call, so builds and test runs use the new code. Off: IntelliJ notices the change at its next refresh, as before."/>
+    </extensions>
+
+    <!-- The method of a pause in Java: from the running JVM (JvmPauseWatcher), else from the source code (JavaFrameNamer) -->
+    <extensions defaultExtensionNs="org.learningfromexperience.agentdebugrecorder">
+        <frameNamer implementation="org.learningfromexperience.agentdebugrecorder.java.JavaFrameNamer"/>
+        <debugSessionWatcher implementation="org.learningfromexperience.agentdebugrecorder.java.JvmPauseWatcher"/>
     </extensions>
 
     <projectListeners>

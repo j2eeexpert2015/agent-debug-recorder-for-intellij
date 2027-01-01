@@ -77,4 +77,13 @@ class TelemetrySettingsTest {
         assertNull(TelemetrySettings.apply(theirs, true, URL, "H", "T"));
         assertEquals(before, Files.readString(file), "unavailable: the file is not touched");
     }
+
+    @Test
+    @DisplayName("TS-4: Set Up's box starts unticked; ticked only when tokens and cost are on already (REC-304)")
+    void boxIsNeverTickedForTheUser() {
+        Path file = Path.of("settings.json");
+        assertFalse(new TelemetrySettings.State(file, null, false, null).ticked(), "a new user");
+        assertTrue(new TelemetrySettings.State(file, null, true, null).ticked(), "turned on before: stays on");
+        assertFalse(new TelemetrySettings.State(file, null, false, "the user's own telemetry").ticked(), "not available");
+    }
 }

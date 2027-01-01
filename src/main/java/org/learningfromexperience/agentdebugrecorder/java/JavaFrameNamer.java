@@ -18,8 +18,7 @@ import org.learningfromexperience.agentdebugrecorder.debugger.FrameNamer;
 
 /**
  * Names a Java pause from the code model: the method (or constructor, as {@code <init>}) that contains the first
- * code on the paused line, with its class. Registered only when the Java plugin is installed
- * ({@code agentDebugRecorder-java.xml}). Read-only, in a non-blocking read action (the replacement JetBrains gives
+ * code on the paused line, with its class. Registered in {@code plugin.xml}. Read-only, in a non-blocking read action (the replacement JetBrains gives
  * for the deprecated blocking read actions, 2026.1).
  */
 public final class JavaFrameNamer implements FrameNamer {

@@ -3,11 +3,13 @@ package org.learningfromexperience.agentdebugrecorder.settings;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
-import com.intellij.openapi.ui.panel.ComponentPanelBuilder;
 import com.intellij.ui.JBIntSpinner;
 import com.intellij.ui.components.JBCheckBox;
+import com.intellij.ui.components.JBLabel;
 import com.intellij.util.ui.FormBuilder;
+import com.intellij.util.ui.JBFont;
 import com.intellij.util.ui.JBUI;
+import com.intellij.util.ui.UIUtil;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.ui.TitledSeparator;
 import org.jetbrains.annotations.Nls;
@@ -21,6 +23,8 @@ import org.learningfromexperience.agentdebugrecorder.setup.DebugSkill;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.SwingConstants;
+import javax.swing.plaf.LabelUI;
 
 /**
  * Settings | Tools | Agent Debug Recorder (v0.3-32, Ayan 2 Dec 11:04): recording on or off for this project (v0.3-40,
@@ -29,6 +33,9 @@ import javax.swing.JPanel;
  * they change and this project has the recorder's unedited skill, Apply asks whether to update it now.
  */
 public final class RecorderSettingsConfigurable implements Configurable {
+
+    /** Characters a line of a comment has at most (JetBrains' UI guidelines: about 70). */
+    private static final int COMMENT_CHARS = 70;
 
     private final Project project;
     private JBCheckBox recording;
@@ -134,14 +141,27 @@ public final class RecorderSettingsConfigurable implements Configurable {
     }
 
     /**
-     * A comment under its control, made by the platform ({@link ComponentPanelBuilder#createCommentComponent}): IntelliJ's
-     * comment font and colour, wrapped at {@link ComponentPanelBuilder#MAX_COMMENT_WIDTH} characters a line, as JetBrains'
-     * guidelines ask. An auto-wrapping label alone took its whole text's width in this form, so the ready-wait hint was
-     * cut off at the page's edge ("never with a fixed", Ayan, 5 Dec 12:34).
+     * A comment under its control: IntelliJ's help text font and colour, wrapped at {@link #COMMENT_CHARS} characters a
+     * line, as JetBrains' guidelines ask. An auto-wrapping label alone took its whole text's width in this form, so the
+     * ready-wait hint was cut off at the page's edge ("never with a fixed", Ayan, 5 Dec 12:34). Made here since 0.5.20
+     * (REC-305), with the same settings as the platform's ComponentPanelBuilder, which is deprecated.
      */
     private static JComponent comment(String key) {
-        JComponent label = ComponentPanelBuilder.createCommentComponent(
-                StringUtil.escapeXmlEntities(AgentDebugRecorderBundle.message(key)), true);
+        String text = StringUtil.escapeXmlEntities(AgentDebugRecorderBundle.message(key));
+        JBLabel label = new JBLabel("") {
+            @Override
+            public void setUI(LabelUI ui) {   // also when the theme changes while the page is open
+                super.setUI(ui);
+                setFont(JBFont.medium());
+            }
+        };
+        label.setForeground(UIUtil.getContextHelpForeground());
+        label.setCopyable(true).setAllowAutoWrapping(true);
+        label.setVerticalTextPosition(SwingConstants.TOP);
+        label.setFocusable(false);
+        String size = text.length() <= COMMENT_CHARS ? ""
+                : " width=\"" + label.getFontMetrics(label.getFont()).stringWidth(text.substring(0, COMMENT_CHARS)) + "\"";
+        label.setText("<html><body><div" + size + ">" + text + "</div></body></html>");
         label.setBorder(JBUI.Borders.empty(0, 24, 6, 0));   // JBUI.Borders scales for HiDPI itself
         return label;
     }

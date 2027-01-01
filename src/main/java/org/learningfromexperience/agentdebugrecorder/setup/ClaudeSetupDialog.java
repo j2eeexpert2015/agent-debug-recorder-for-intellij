@@ -70,7 +70,7 @@ final class ClaudeSetupDialog extends DialogWrapper {
     private final int fixAttempts;
     /** REC-237: set in Settings only, too. */
     private final boolean picture;
-    /** REC-163: tokens and cost (Claude Code's telemetry in the user settings), ticked by default (Ayan, 7 Dec 18:31). */
+    /** REC-163: tokens and cost (Claude Code's telemetry in the user settings), ticked only when already on (REC-304). */
     private final JBCheckBox showTokens = new JBCheckBox(AgentDebugRecorderBundle.message("setup.dialog.tokens"));
     private final @Nullable TelemetrySettings.State telemetry;
     private JBLabel intro;
@@ -87,7 +87,7 @@ final class ClaudeSetupDialog extends DialogWrapper {
         this.preview = preview;
         this.telemetry = telemetry;
         boolean available = telemetry != null && telemetry.unavailable() == null;
-        showTokens.setSelected(available);
+        showTokens.setSelected(telemetry != null && telemetry.ticked());
         showTokens.setEnabled(available);
         showTokens.addActionListener(e -> refresh());
         ClaudeSetupState saved = ClaudeSetupState.getInstance(project);
